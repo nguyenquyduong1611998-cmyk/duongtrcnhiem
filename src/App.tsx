@@ -27,6 +27,7 @@ import { Navbar } from './components/Navbar';
 import { QuizFlow } from './components/QuizFlow';
 import { TopicsView } from './components/TopicsView';
 import { DEFAULT_ACCOUNTS } from './data/defaultData';
+import { selectAuthenticatedDemoSession } from './utils/phase8aDemoSession';
 import {
   BOOTSTRAPPED_ADMIN_EMAIL,
   BOOTSTRAPPED_ADMIN_UID,
@@ -218,8 +219,11 @@ export default function App() {
     };
   }, []);
 
-  const currentUser =
-    accounts.find((a) => a.id === currentUserId && a.active) || null;
+  const currentUser = selectAuthenticatedDemoSession(
+    accounts.find((a) => a.id === currentUserId && a.active) || null,
+    IS_FIREBASE_STAGING, cloudState.authReady,
+    firebaseUser?.uid ?? null, auth.currentUser?.uid ?? null,
+  );
 
   // A browser-local 'admin' role alone cannot grant Admin panel access on staging.
   // Sensitive operations continue to be enforced by Firebase Security Rules.
@@ -279,7 +283,10 @@ export default function App() {
 
   // Listen to Firebase Auth state changes
   useEffect(() => {
+    let generation = 0;
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
+      const observedGeneration = ++generation;
+      if (user?.uid !== auth.currentUser?.uid) return;
       console.info('[Firebase Auth]', {
   hasUser: Boolean(user),
   hasEmail: Boolean(user?.email),
@@ -316,6 +323,7 @@ export default function App() {
         console.error('Admin check failed:', err);
       }
 
+      if (observedGeneration !== generation || auth.currentUser?.uid !== user.uid) return;
       setCloudState((prev) => ({
         ...prev,
         authReady: true,
@@ -328,7 +336,7 @@ export default function App() {
       }));
     });
 
-    return () => unsubscribe();
+    return () => { generation++; unsubscribe(); };
   }, []);
 
   // Public real-time Firestore subscription on ALL student/guest devices (NO Google Sign-In required!)

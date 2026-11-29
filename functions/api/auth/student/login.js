@@ -1,3 +1,4 @@
+import {recordLoginFailure} from '../../../_shared/login-failure-counter.mjs';
 import {bindStagingDatabaseForRequest} from '../../../_shared/staging-db-binding.mjs';
 import {
   requireStaging,json,checkRequest,smallJson,usernameKey,pbkdf2,equalSecret,
@@ -5,19 +6,8 @@ import {
 } from '../../../_shared/auth.mjs';
 // Dummy record uses the same versioned KDF path as a real demo record.
 const DUMMY_SALT='cf-chain-v1.AAAAAAAAAAAAAAAAAAAAAA';
-const WINDOW_SECONDS=15*60;
-const MAX_FAILURES=5;
 
-async function updateFailures(db,username,old,now){
-  const recent=old && now-old.first_failed<=WINDOW_SECONDS;
-  const count=recent?old.failures+1:1;
-  const first=recent?old.first_failed:now;
-  const locked=count>=MAX_FAILURES?now+WINDOW_SECONDS:0;
-  await db.prepare(
-    'INSERT INTO login_attempts (username, failures, first_failed, locked_until) VALUES (?, ?, ?, ?) '+
-    'ON CONFLICT(username) DO UPDATE SET failures=excluded.failures, first_failed=excluded.first_failed, locked_until=excluded.locked_until'
-  ).bind(username,count,first,locked).run();
-}
+
 export async function onRequestPost({request,env}){
   env=bindStagingDatabaseForRequest(env,request);
   const invalid=checkRequest(request);
@@ -40,7 +30,7 @@ export async function onRequestPost({request,env}){
     ).bind(username).first();
     const hash=await pbkdf2(password,user?.password_salt||DUMMY_SALT,user?.kdf_iterations||310000);
     if(!user || user.active!==1 || !equalSecret(hash,user.password_hash)){
-      await updateFailures(env.AUTH_DB,username,old,now);
+      await recordLoginFailure(env.AUTH_DB,username,now);
       return json({error:GENERIC_LOGIN_ERROR},401);
     }
     await env.AUTH_DB.prepare('DELETE FROM login_attempts WHERE username=?').bind(username).run();

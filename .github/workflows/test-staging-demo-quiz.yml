@@ -191,6 +191,8 @@ jobs:
         run: bun test tests/phase8a-direct-google-admin.test.ts
       - name: Phase 8A strict Preview session and legacy password denial (offline)
         run: bun test tests/phase8a-preview-session.test.ts
+      - name: Phase 8B atomic login failure counter (local SQLite, no network)
+        run: node --test tests/phase8b-login-failure-counter.test.mjs
       - name: Build website
         run: bun run build
       - name: Build staging website

@@ -189,6 +189,8 @@ jobs:
         run: bun test tests/phase8a-demo-session.test.ts
       - name: Phase 8A direct Google Admin identity and server verification (offline)
         run: bun test tests/phase8a-direct-google-admin.test.ts
+      - name: Phase 8A strict Preview session and legacy password denial (offline)
+        run: bun test tests/phase8a-preview-session.test.ts
       - name: Build website
         run: bun run build
       - name: Build staging website

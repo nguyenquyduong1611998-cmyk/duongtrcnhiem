@@ -24,6 +24,8 @@ export async function registerPhase6fPreviewPwa(flag:unknown):Promise<boolean>{
     if(!document.querySelector('link[data-phase6f-preview-manifest]')){
       const link=document.createElement('link');
       link.rel='manifest';
+      // Cloudflare Access requires the same-origin manifest request to include cookies.
+      link.crossOrigin='use-credentials';
       link.href='/phase6f-preview.webmanifest';
       link.setAttribute('data-phase6f-preview-manifest','');
       document.head.appendChild(link);

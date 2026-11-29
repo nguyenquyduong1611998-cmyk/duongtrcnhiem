@@ -187,6 +187,8 @@ jobs:
           node scripts/phase7g-preview-acceptance-gate.mjs
       - name: Phase 8A cached DEMO identity and auth callback guards (offline)
         run: bun test tests/phase8a-demo-session.test.ts
+      - name: Phase 8A direct Google Admin identity and server verification (offline)
+        run: bun test tests/phase8a-direct-google-admin.test.ts
       - name: Build website
         run: bun run build
       - name: Build staging website

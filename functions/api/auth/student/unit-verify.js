@@ -1,3 +1,4 @@
+import {recordLoginFailure} from '../../../_shared/login-failure-counter.mjs';
 import {bindStagingDatabaseForRequest} from '../../../_shared/staging-db-binding.mjs';
 import {
   requireStaging, json, checkRequest, smallJson, pbkdf2, equalSecret,
@@ -8,19 +9,8 @@ import {
 // Never issues a Firebase custom token or an app session.
 const TEST_USERNAME = /^test_unit_[a-f0-9]{12}$/;
 const DUMMY_SALT='cf-chain-v1.AAAAAAAAAAAAAAAAAAAAAA';
-const WINDOW_SECONDS=15*60;
-const MAX_FAILURES=5;
 
-async function countFailedAttempt(db,username,attempt,now) {
-  const recent=attempt && now-attempt.first_failed<=WINDOW_SECONDS;
-  const failures=recent?attempt.failures+1:1;
-  const firstFailed=recent?attempt.first_failed:now;
-  const lockedUntil=failures>=MAX_FAILURES?now+WINDOW_SECONDS:0;
-  await db.prepare(
-    'INSERT INTO login_attempts (username, failures, first_failed, locked_until) VALUES (?, ?, ?, ?) '+
-    'ON CONFLICT(username) DO UPDATE SET failures=excluded.failures, first_failed=excluded.first_failed, locked_until=excluded.locked_until'
-  ).bind(username,failures,firstFailed,lockedUntil).run();
-}
+
 
 export async function verifySyntheticUnitCredential(db, data) {
   if (!data || typeof data !== 'object' || Array.isArray(data) ||
@@ -49,7 +39,7 @@ export async function verifySyntheticUnitCredential(db, data) {
   const hash=await pbkdf2(password,user?.password_salt||DUMMY_SALT,user?.kdf_iterations||310000);
   if (!user || user.role!=='student' || user.active!==1 ||
       !equalSecret(hash,user.password_hash)) {
-    await countFailedAttempt(db,username,attempt,now);
+    await recordLoginFailure(db,username,now);
     return json({error:GENERIC_LOGIN_ERROR},401);
   }
   await db.prepare('DELETE FROM login_attempts WHERE username=?').bind(username).run();

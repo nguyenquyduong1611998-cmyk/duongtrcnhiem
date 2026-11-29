@@ -27,7 +27,7 @@ import { Navbar } from './components/Navbar';
 import { QuizFlow } from './components/QuizFlow';
 import { TopicsView } from './components/TopicsView';
 import { DEFAULT_ACCOUNTS } from './data/defaultData';
-import { selectAuthenticatedDemoSession } from './utils/phase8aDemoSession';
+import { selectPreviewSession, legacyPasswordBlocked } from './utils/phase8aPreviewSession';
 import { isDirectGoogleAdminEnabled, verifyDirectGoogleAdmin, findDirectAdminAccount } from './utils/phase8aDirectGoogleAdmin';
 import { readPhase6AdminSummary } from './utils/phase6Results';
 import {
@@ -178,6 +178,11 @@ export default function App() {
 
   // Firebase Auth & Firestore Cloud Sync state
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
+  // In-memory proof of successful direct Admin verification, never persisted.
+  const [verifiedAdminUid, setVerifiedAdminUid] = useState<string | null>(null);
+  const directGoogleAdminEnabled = isDirectGoogleAdminEnabled(
+    IS_FIREBASE_STAGING, typeof window === 'undefined' ? '' : window.location.hostname,
+  );
   const [cloudState, setCloudState] = useState<CloudStorageState>({
     authReady: false,
     connected: false,
@@ -221,10 +226,11 @@ export default function App() {
     };
   }, []);
 
-  const currentUser = selectAuthenticatedDemoSession(
+  const currentUser = selectPreviewSession(
     accounts.find((a) => a.id === currentUserId && a.active) || null,
-    IS_FIREBASE_STAGING, cloudState.authReady,
+    directGoogleAdminEnabled, IS_FIREBASE_STAGING, cloudState.authReady,
     firebaseUser?.uid ?? null, auth.currentUser?.uid ?? null,
+    BOOTSTRAPPED_ADMIN_UID, verifiedAdminUid,
   );
 
   // A browser-local 'admin' role alone cannot grant Admin panel access on staging.
@@ -290,6 +296,7 @@ export default function App() {
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
       const observedGeneration = ++generation;
       if (user?.uid !== auth.currentUser?.uid) return;
+      if (user?.uid !== BOOTSTRAPPED_ADMIN_UID) setVerifiedAdminUid(null);
       console.info('[Firebase Auth]', {
   hasUser: Boolean(user),
   hasEmail: Boolean(user?.email),
@@ -610,6 +617,10 @@ export default function App() {
   }, []);
 
   const handleConnectCloud = useCallback(async () => {
+    if (directGoogleAdminEnabled) {
+      setCloudState(prev => ({...prev, error:'Preview: hãy đăng nhập bằng nút Google Admin ở màn hình đăng nhập.'}));
+      return;
+    }
     if (IS_FIREBASE_STAGING && currentUser?.role !== 'admin') {
       setCloudState((prev) => ({
         ...prev,
@@ -680,9 +691,10 @@ const isAdmin = await checkIsCloudAdmin(signedInUser).catch(() => false);
         error: formatCloudErrorMessage(err),
       }));
     }
-  }, [currentUser?.role]);
+  }, [currentUser?.role, directGoogleAdminEnabled]);
 
   const handleDisconnectCloud = useCallback(async () => {
+    setVerifiedAdminUid(null);
     setCloudState((prev) => ({ ...prev, syncing: true, error: null }));
     try {
       await signOutGoogleCloud();
@@ -880,11 +892,7 @@ const isAdmin = await checkIsCloudAdmin(signedInUser).catch(() => false);
     }
   };
 
-  // Phase 8A.2: add direct Google Admin entry on the approved Preview.
-  // Retain the old entry until actual browser acceptance is complete.
-  const directGoogleAdminEnabled = isDirectGoogleAdminEnabled(
-    IS_FIREBASE_STAGING, typeof window === 'undefined' ? '' : window.location.hostname,
-  );
+  // Phase 8A.3: direct Google Admin is the only Admin entry on the approved Preview.
   const handleDirectGoogleAdmin = async (): Promise<string | null> => {
     if (!directGoogleAdminEnabled || !cloudState.authReady) {
       return 'Phiên xác thực chưa sẵn sàng. Vui lòng thử lại.';
@@ -898,6 +906,7 @@ const isAdmin = await checkIsCloudAdmin(signedInUser).catch(() => false);
       const account = findDirectAdminAccount(accountsRef.current);
       if (!account) throw new Error('Không tìm thấy tài khoản Admin nội bộ hợp lệ.');
       setFirebaseUser(user);
+      setVerifiedAdminUid(user.uid);
       setCloudState(prev => ({...prev, authReady:true, connected:true,
         userEmail:user.email, userDisplayName:user.displayName,
         isCloudAdmin:true, syncing:false, error:null}));
@@ -907,6 +916,7 @@ const isAdmin = await checkIsCloudAdmin(signedInUser).catch(() => false);
       saveSessionUserId(account.id);
       return null;
     } catch (error) {
+      setVerifiedAdminUid(null);
       if (signedInUid && auth.currentUser?.uid === signedInUid) {
         await signOutGoogleCloud().catch(() => undefined);
       }
@@ -959,6 +969,10 @@ const isAdmin = await checkIsCloudAdmin(signedInUser).catch(() => false);
         return error instanceof Error ? error.message : 'Không thể xác thực học viên thử nghiệm.';
       }
     }
+    // No local username/password or hash fallback on the approved Preview.
+    if (legacyPasswordBlocked(directGoogleAdminEnabled)) {
+      return 'Đăng nhập cũ đã tắt trên Preview. Hãy dùng tài khoản học viên DEMO hoặc Google Admin.';
+    }
     const matched = accountsRef.current.find(
       (a) => a.username.toLowerCase() === username.toLowerCase()
     );
@@ -989,6 +1003,7 @@ const isAdmin = await checkIsCloudAdmin(signedInUser).catch(() => false);
   };
 
   const handleLogout = () => {
+    setVerifiedAdminUid(null);
     // Do not leave a privileged staging Google session active after internal logout.
     if (IS_FIREBASE_STAGING) {
       void signOutGoogleCloud().catch((error) => console.error('Staging Google sign-out failed:', error));
@@ -1169,6 +1184,7 @@ const handleCompleteAttempt = (newAttempt: QuizAttempt) => {
           >
             <LoginScreen onLogin={handleLogin}
               onGoogleAdminLogin={directGoogleAdminEnabled ? handleDirectGoogleAdmin : undefined}
+              strictPreviewLogin={directGoogleAdminEnabled}
               onChangeSyntheticPassword={IS_FIREBASE_STAGING ? handleChangeSyntheticPassword : undefined} />
           </motion.div>
         ) : (

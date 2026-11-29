@@ -6,12 +6,13 @@ import { SYNTHETIC_RESET_REQUIRED } from '../utils/serverlessAuth';
 interface LoginScreenProps {
   onLogin: (username: string, password: string) => Promise<string | null> | string | null;
   onGoogleAdminLogin?: () => Promise<string | null>;
+  strictPreviewLogin?: boolean;
   onChangeSyntheticPassword?: (username: string, temporaryPassword: string, newPassword: string) => Promise<string | null>;
 }
 
 const EASE_SMOOTH = [0.16, 1, 0.3, 1] as const;
 
-export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onChangeSyntheticPassword, onGoogleAdminLogin }) => {
+export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onChangeSyntheticPassword, onGoogleAdminLogin, strictPreviewLogin }) => {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -150,6 +151,12 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onChangeSynth
           transition={{ duration: 0.35, delay: 0.06, ease: EASE_SMOOTH }}
           className="w-full max-w-md bg-white text-[#152019] border border-white/20 rounded-xl shadow-xl p-6 sm:p-8"
         >
+          {strictPreviewLogin && (
+            <p className="mb-4 rounded-lg border border-[#DDE3DC] bg-[#F3F8F4] p-3 text-xs text-[#526357]">
+              Preview chỉ hỗ trợ học viên DEMO và Google Admin. Đăng nhập cũ đã tắt.
+              Admin cần xác minh Google lại khi tải lại trang.
+            </p>
+          )}
           <form onSubmit={handleSubmit} className="space-y-5" noValidate>
             <div>
               <label

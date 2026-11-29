@@ -1,3 +1,4 @@
+import {recordLoginFailure} from '../../../_shared/login-failure-counter.mjs';
 import {bindStagingDatabaseForRequest} from '../../../_shared/staging-db-binding.mjs';
 import {
   requireStaging, json, checkRequest, smallJson, pbkdf2, hashPassword,
@@ -8,8 +9,6 @@ import {
 // This NEVER creates a Firebase session or changes a non-test_unit_ account.
 const TEST_USERNAME=/^test_unit_[a-f0-9]{12}$/;
 const DUMMY_SALT='cf-chain-v1.AAAAAAAAAAAAAAAAAAAAAA';
-const WINDOW_SECONDS=15*60;
-const MAX_FAILURES=5;
 
 function validNewPassword(value) {
   return typeof value==='string' && value.length>=12 && value.length<=128 &&
@@ -17,15 +16,7 @@ function validNewPassword(value) {
     /[^a-zA-Z0-9]/.test(value) && !/\s/.test(value);
 }
 
-async function recordFailure(db,username,attempt,now) {
-  const recent=attempt && now-attempt.first_failed<=WINDOW_SECONDS;
-  const count=recent?attempt.failures+1:1;
-  await db.prepare(
-    'INSERT INTO login_attempts (username, failures, first_failed, locked_until) VALUES (?, ?, ?, ?) '+
-    'ON CONFLICT(username) DO UPDATE SET failures=excluded.failures, first_failed=excluded.first_failed, locked_until=excluded.locked_until'
-  ).bind(username,count,recent?attempt.first_failed:now,
-    count>=MAX_FAILURES?now+WINDOW_SECONDS:0).run();
-}
+
 
 export async function changeSyntheticUnitPassword(db, data) {
   if(!data || typeof data!=='object' || Array.isArray(data) ||
@@ -56,7 +47,7 @@ export async function changeSyntheticUnitPassword(db, data) {
     account?.kdf_iterations||310000);
   if(!account || account.role!=='student' || account.active!==1 ||
      account.password_reset_required!==1 || !equalSecret(temporaryHash,account.password_hash)) {
-    await recordFailure(db,username,attempts,now);
+    await recordLoginFailure(db,username,now);
     return json({error:GENERIC_LOGIN_ERROR},401);
   }
 

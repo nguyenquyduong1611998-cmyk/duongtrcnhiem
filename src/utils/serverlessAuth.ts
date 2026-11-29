@@ -74,8 +74,10 @@ export async function loginWithStagingUsername(username: string, password: strin
     throw new Error('Hiện chỉ hỗ trợ tài khoản học viên giả trên Firebase staging.');
   }
   const result = await postStaging('/api/auth/student/login', {username,password});
-  if (!result.customToken || !result.account || result.account.role !== 'student' ||
-      typeof result.account.username !== 'string' || typeof result.account.id !== 'string')
+  if (typeof result.customToken !== 'string' || !result.customToken ||
+      !result.account || result.account.role !== 'student' || result.account.active !== true ||
+      result.account.username !== username.trim().toLowerCase() ||
+      typeof result.account.id !== 'string' || !/^student_[a-f0-9]{32}$/.test(result.account.id))
     throw new Error('Máy chủ không trả về UID học viên hợp lệ.');
   const user = await signInWithCustomToken(auth, result.customToken);
   if (user.user.uid !== result.account.id) {

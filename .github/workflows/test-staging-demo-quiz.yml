@@ -9,6 +9,7 @@ on:
       - 'feature/quiz-*'
       - 'feature/phase6*'
       - 'feature/phase7*'
+      - 'feature/phase8*'
   workflow_dispatch:
 
 permissions:
@@ -184,6 +185,8 @@ jobs:
         run: |
           node --test tests/phase7g-preview-acceptance-gate.test.mjs
           node scripts/phase7g-preview-acceptance-gate.mjs
+      - name: Phase 8A cached DEMO identity and auth callback guards (offline)
+        run: bun test tests/phase8a-demo-session.test.ts
       - name: Build website
         run: bun run build
       - name: Build staging website

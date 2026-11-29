@@ -28,6 +28,8 @@ import { QuizFlow } from './components/QuizFlow';
 import { TopicsView } from './components/TopicsView';
 import { DEFAULT_ACCOUNTS } from './data/defaultData';
 import { selectAuthenticatedDemoSession } from './utils/phase8aDemoSession';
+import { isDirectGoogleAdminEnabled, verifyDirectGoogleAdmin, findDirectAdminAccount } from './utils/phase8aDirectGoogleAdmin';
+import { readPhase6AdminSummary } from './utils/phase6Results';
 import {
   BOOTSTRAPPED_ADMIN_EMAIL,
   BOOTSTRAPPED_ADMIN_UID,
@@ -231,7 +233,8 @@ export default function App() {
     currentUser?.role === 'admin' &&
     cloudState.connected &&
     cloudState.isCloudAdmin &&
-    firebaseUser?.uid === BOOTSTRAPPED_ADMIN_UID
+    firebaseUser?.uid === BOOTSTRAPPED_ADMIN_UID &&
+    auth.currentUser?.uid === BOOTSTRAPPED_ADMIN_UID
   );
 
   // Serialize all Firestore writes in strict FIFO order so topics always finish before attempts
@@ -877,6 +880,40 @@ const isAdmin = await checkIsCloudAdmin(signedInUser).catch(() => false);
     }
   };
 
+  // Phase 8A.2: add direct Google Admin entry on the approved Preview.
+  // Retain the old entry until actual browser acceptance is complete.
+  const directGoogleAdminEnabled = isDirectGoogleAdminEnabled(
+    IS_FIREBASE_STAGING, typeof window === 'undefined' ? '' : window.location.hostname,
+  );
+  const handleDirectGoogleAdmin = async (): Promise<string | null> => {
+    if (!directGoogleAdminEnabled || !cloudState.authReady) {
+      return 'Phiên xác thực chưa sẵn sàng. Vui lòng thử lại.';
+    }
+    let signedInUid: string | null = null;
+    try {
+      const {user} = await signInWithGoogleCloud();
+      signedInUid = user.uid;
+      await verifyDirectGoogleAdmin(user, BOOTSTRAPPED_ADMIN_UID,
+        () => auth.currentUser?.uid ?? null, readPhase6AdminSummary);
+      const account = findDirectAdminAccount(accountsRef.current);
+      if (!account) throw new Error('Không tìm thấy tài khoản Admin nội bộ hợp lệ.');
+      setFirebaseUser(user);
+      setCloudState(prev => ({...prev, authReady:true, connected:true,
+        userEmail:user.email, userDisplayName:user.displayName,
+        isCloudAdmin:true, syncing:false, error:null}));
+      setActiveQuizTopic(null);
+      setActiveTab('topics');
+      setCurrentUserId(account.id);
+      saveSessionUserId(account.id);
+      return null;
+    } catch (error) {
+      if (signedInUid && auth.currentUser?.uid === signedInUid) {
+        await signOutGoogleCloud().catch(() => undefined);
+      }
+      return formatCloudErrorMessage(error);
+    }
+  };
+
   const handleLogin = async (username: string, password: string): Promise<string | null> => {
     // Preflight of synthetic D1 accounts is server-side only. Even a correct
     // temporary password never grants app or Firebase access at this stage.
@@ -1131,6 +1168,7 @@ const handleCompleteAttempt = (newAttempt: QuizAttempt) => {
             transition={{ duration: 0.22, ease: EASE_SMOOTH }}
           >
             <LoginScreen onLogin={handleLogin}
+              onGoogleAdminLogin={directGoogleAdminEnabled ? handleDirectGoogleAdmin : undefined}
               onChangeSyntheticPassword={IS_FIREBASE_STAGING ? handleChangeSyntheticPassword : undefined} />
           </motion.div>
         ) : (

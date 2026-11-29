@@ -5,12 +5,13 @@ import { SYNTHETIC_RESET_REQUIRED } from '../utils/serverlessAuth';
 
 interface LoginScreenProps {
   onLogin: (username: string, password: string) => Promise<string | null> | string | null;
+  onGoogleAdminLogin?: () => Promise<string | null>;
   onChangeSyntheticPassword?: (username: string, temporaryPassword: string, newPassword: string) => Promise<string | null>;
 }
 
 const EASE_SMOOTH = [0.16, 1, 0.3, 1] as const;
 
-export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onChangeSyntheticPassword }) => {
+export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onChangeSyntheticPassword, onGoogleAdminLogin }) => {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -69,6 +70,24 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onChangeSynth
       }
     } catch {
       setError('Không thể xác minh tài khoản trên máy chủ thử nghiệm. Vui lòng kiểm tra kết nối.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleGoogleAdmin = async () => {
+    if (submitting || !onGoogleAdminLogin) return;
+    setSubmitting(true);
+    setError(null);
+    setSuccessMessage('');
+    setPassword('');
+    setNewPassword('');
+    setConfirmPassword('');
+    setResetRequired(false);
+    try {
+      setError(await onGoogleAdminLogin());
+    } catch {
+      setError('Không thể xác nhận Google Admin. Vui lòng thử lại.');
     } finally {
       setSubmitting(false);
     }
@@ -256,6 +275,17 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onChangeSynth
               {resetRequired ? 'Đổi mật khẩu thử nghiệm' : 'Đăng nhập'}
             </motion.button>
           </form>
+          {onGoogleAdminLogin && (
+            <div className="mt-5 pt-4 border-t border-[#DDE3DC] space-y-2">
+              <button type="button" disabled={submitting} onClick={handleGoogleAdmin}
+                className="w-full py-2.5 px-4 border border-[#1F4D36] rounded-lg text-sm font-semibold text-[#1F4D36] disabled:opacity-50">
+                Đăng nhập Google Admin
+              </button>
+              <p className="text-xs text-[#526357] text-center">
+                Chỉ dành cho Google Admin đã được máy chủ xác nhận trên Preview.
+              </p>
+            </div>
+          )}
         </motion.div>
       </main>
 

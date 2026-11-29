@@ -33,7 +33,7 @@ test('legacy bootstrap and nonstaging behavior are unchanged in this incremental
 test('App uses gate and ignores superseded async auth callbacks; login validates account before sign-in',()=>{
   const app=readFileSync('src/App.tsx','utf8');
   const login=readFileSync('src/utils/serverlessAuth.ts','utf8');
-  expect(app).toContain('const currentUser = selectAuthenticatedDemoSession(');
+  expect(app).toContain('const currentUser = selectPreviewSession(');
   expect(app).toContain('firebaseUser?.uid ?? null, auth.currentUser?.uid ?? null');
   expect(app).toContain('observedGeneration !== generation || auth.currentUser?.uid !== user.uid');
   expect(login).toContain('result.account.active !== true');

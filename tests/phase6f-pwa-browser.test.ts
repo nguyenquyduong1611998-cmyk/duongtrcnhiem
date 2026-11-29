@@ -8,7 +8,7 @@ const oldWindow=Object.getOwnPropertyDescriptor(globalThis,'window');
 const oldDocument=Object.getOwnPropertyDescriptor(globalThis,'document');
 const oldNavigator=Object.getOwnPropertyDescriptor(globalThis,'navigator');
 let registrations:Array<{script:string;options:RegistrationOptions}>;
-let links:Array<{rel:string;href:string;attrs:Record<string,string>}>;
+let links:Array<{rel:string;href:string;crossOrigin:string;attrs:Record<string,string>}>;
 function setup(host=HOST,protocol='https:',withServiceWorker=true){
   registrations=[];
   links=[];
@@ -16,7 +16,7 @@ function setup(host=HOST,protocol='https:',withServiceWorker=true){
     head:{appendChild(link:unknown){links.push(link as typeof links[number]);}},
     querySelector:()=>links.find(x=>Object.hasOwn(x.attrs,'data-phase6f-preview-manifest'))??null,
     createElement:()=>({
-      rel:'',href:'',attrs:{} as Record<string,string>,
+      rel:'',href:'',crossOrigin:'',attrs:{} as Record<string,string>,
       setAttribute(name:string,value:string){this.attrs[name]=value;},
     }),
   };
@@ -48,6 +48,7 @@ describe('Phase6F PWA Preview-only independent opt-in',()=>{
     expect(await pwa.registerPhase6fPreviewPwa('true')).toBe(true);
     expect(links).toHaveLength(1);
     expect(links[0].rel).toBe('manifest');
+    expect(links[0].crossOrigin).toBe('use-credentials');
     expect(links[0].href).toBe('/phase6f-preview.webmanifest');
     expect(registrations).toEqual([{
       script:'/phase6f-preview-sw.js',options:{scope:'/'},

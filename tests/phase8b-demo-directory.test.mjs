@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {readFileSync} from 'node:fs';
-import {listPreviewDemoAccounts,deleteUnusedPreviewDemoAccount} from '../functions/_shared/phase8b-demo-directory.mjs';
+import {listPreviewDemoAccounts,deleteUnusedPreviewDemoAccount,changePreviewDemoAccountStatus} from '../functions/_shared/phase8b-demo-directory.mjs';
 const a='test_hv_aaaaaaaaaaaa',b='test_hv_bbbbbbbbbbbb',uidA='student_'+'a'.repeat(32),uidB='student_'+'b'.repeat(32);
 const refs=[['synthetic_graded_attempts','firebase_uid'],['phase5_content_attempts','student_uid'],['phase6_exam_sessions','student_uid'],['phase6_exam_submissions','student_uid']];
 function fixture(){
@@ -16,7 +16,7 @@ function fixture(){
   insert.run('legacy_user','legacy_uid','test-salt','test-hash',1,1800000002);
   sqlite.prepare('INSERT INTO login_attempts VALUES (?,?,?,?)').run(a,1,1800000000,0);
   const db={prepare(sql){return {
-    bind(...args){return {sql,args};},
+    bind(...args){return {sql,args,async run(){return {success:true,meta:{changes:Number(sqlite.prepare(sql).run(...args).changes)}};}};},
     async all(){return {success:true,results:sqlite.prepare(sql).all()};}
   };},async batch(stmts){
     sqlite.exec('BEGIN');
@@ -79,4 +79,36 @@ test('directory caps results and announces truncation',async()=>{
     const result=await (await listPreviewDemoAccounts(db)).json();
     assert.equal(result.truncated,true);assert.equal(result.accounts.length,50);
   }finally{sqlite.close();}
+});
+
+test('admin lock and unlock preserve all rows, login counters, password and identity; stale or invalid requests fail',async()=>{
+  const {sqlite,db,insert}=fixture();
+  try{
+    for(const [table,col] of refs)sqlite.prepare('INSERT INTO '+table+' ('+col+') VALUES (?)').run(uidA);
+    const before=sqlite.prepare('SELECT * FROM demo_students WHERE username=?').get(a);
+    const counts=sqlite.prepare('SELECT * FROM login_attempts').all();
+    const locked=await changePreviewDemoAccountStatus(db,a,false);
+    assert.equal(locked.status,200);
+    assert.deepEqual(await locked.json(),{mode:'synthetic-only',username:a,active:false});
+    assert.deepEqual(sqlite.prepare('SELECT * FROM demo_students WHERE username=?').get(a),{...before,active:0});
+    assert.equal((await changePreviewDemoAccountStatus(db,a,false)).status,409);
+    assert.equal((await changePreviewDemoAccountStatus(db,'legacy_user',false)).status,400);
+    assert.equal((await changePreviewDemoAccountStatus(db,a,'true')).status,400);
+    assert.equal((await changePreviewDemoAccountStatus(db,'test_hv_cccccccccccc',false)).status,409);
+    insert.run('test_hv_dddddddddddd','invalid_uid','salt','hash',1,1800000003);
+    assert.equal((await changePreviewDemoAccountStatus(db,'test_hv_dddddddddddd',false)).status,409);
+    assert.equal((await deleteUnusedPreviewDemoAccount(db,a)).status,409);
+    assert.equal((await changePreviewDemoAccountStatus(db,a,true)).status,200);
+    assert.deepEqual(sqlite.prepare('SELECT * FROM demo_students WHERE username=?').get(a),before);
+    assert.deepEqual(sqlite.prepare('SELECT * FROM login_attempts').all(),counts);
+    for(const [table,col] of refs)assert.equal(sqlite.prepare('SELECT '+col+' AS uid FROM '+table).get().uid,uidA);
+    assert.equal(sqlite.prepare('SELECT active FROM demo_students WHERE username=?').get(b).active,0);
+  }finally{sqlite.close();}
+  const route=readFileSync('functions/api/auth/admin/demo.js','utf8');
+  assert.ok(route.indexOf('await verifiedGoogleAdmin(request)')<route.indexOf("if(action==='list'||action==='lock'"));
+  assert.match(route,/!preview\|\|!isApprovedPhase4StagingHost/);
+  const app=readFileSync('src/App.tsx','utf8');
+  assert.match(app,/onChangePreviewDemoAccountStatus=\{directGoogleAdminEnabled && adminAccessAllowed/);
+  const modal=readFileSync('src/components/CloudStorageModal.tsx','utf8');
+  assert.match(modal,/statusConfirm\?\.username!==username\|\|statusConfirm.active!==active/);
 });

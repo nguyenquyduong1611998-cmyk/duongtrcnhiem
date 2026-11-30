@@ -2,21 +2,22 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {readFileSync} from 'node:fs';
-import {listPreviewDemoAccounts,deleteUnusedPreviewDemoAccount,changePreviewDemoAccountStatus} from '../functions/_shared/phase8b-demo-directory.mjs';
+import {listPreviewDemoAccounts,deleteUnusedPreviewDemoAccount,changePreviewDemoAccountStatus,resetPreviewDemoAccountPassword} from '../functions/_shared/phase8b-demo-directory.mjs';
+import {hashPassword,pbkdf2,equalSecret} from '../functions/_shared/auth.mjs';
 const a='test_hv_aaaaaaaaaaaa',b='test_hv_bbbbbbbbbbbb',uidA='student_'+'a'.repeat(32),uidB='student_'+'b'.repeat(32);
 const refs=[['synthetic_graded_attempts','firebase_uid'],['phase5_content_attempts','student_uid'],['phase6_exam_sessions','student_uid'],['phase6_exam_submissions','student_uid']];
 function fixture(){
   const sqlite=new DatabaseSync(':memory:');
   sqlite.exec(readFileSync('serverless/d1-staging-schema.sql','utf8'));
   // Minimal reference tables exercise the actual SQL predicates independently.
-  for(const [table,col] of refs)sqlite.exec('CREATE TABLE '+table+' ('+col+' TEXT)');
+  for(const [table,col] of refs)sqlite.exec('CREATE TABLE '+table+' ('+col+' TEXT'+(table==='phase6_exam_sessions'?',session_id TEXT,expires_at INTEGER':table==='phase6_exam_submissions'?',session_id TEXT':'')+')');
   const insert=sqlite.prepare('INSERT INTO demo_students(username,firebase_uid,password_salt,password_hash,active,created_at) VALUES (?,?,?,?,?,?)');
   insert.run(a,uidA,'test-salt','test-hash',1,1800000000);
   insert.run(b,uidB,'test-salt','test-hash',0,1800000001);
   insert.run('legacy_user','legacy_uid','test-salt','test-hash',1,1800000002);
   sqlite.prepare('INSERT INTO login_attempts VALUES (?,?,?,?)').run(a,1,1800000000,0);
   const db={prepare(sql){return {
-    bind(...args){return {sql,args,async run(){return {success:true,meta:{changes:Number(sqlite.prepare(sql).run(...args).changes)}};}};},
+    bind(...args){return {sql,args,async first(){return sqlite.prepare(sql).get(...args)??null;},async run(){return {success:true,meta:{changes:Number(sqlite.prepare(sql).run(...args).changes)}};}};},
     async all(){return {success:true,results:sqlite.prepare(sql).all()};}
   };},async batch(stmts){
     sqlite.exec('BEGIN');
@@ -30,8 +31,8 @@ test('list exposes only synthetic account metadata, no UID or secrets; exact unu
   try{
     const res=await (await listPreviewDemoAccounts(db)).json();
     assert.deepEqual(res,{mode:'synthetic-only',truncated:false,accounts:[
-      {username:b,active:false,createdAt:1800000001,hasExamData:false},
-      {username:a,active:true,createdAt:1800000000,hasExamData:false},
+      {username:b,active:false,createdAt:1800000001,hasExamData:false,credentialVersion:0},
+      {username:a,active:true,createdAt:1800000000,hasExamData:false,credentialVersion:0},
     ]});
     assert.equal((await deleteUnusedPreviewDemoAccount(db,'legacy_user')).status,400);
     assert.equal((await deleteUnusedPreviewDemoAccount(db,a)).status,200);
@@ -111,4 +112,81 @@ test('admin lock and unlock preserve all rows, login counters, password and iden
   assert.match(app,/onChangePreviewDemoAccountStatus=\{directGoogleAdminEnabled && adminAccessAllowed/);
   const modal=readFileSync('src/components/CloudStorageModal.tsx','utf8');
   assert.match(modal,/statusConfirm\?\.username!==username\|\|statusConfirm.active!==active/);
+});
+
+test('reset changes only credentials/version, preserves history and counter, and rejects old password and stale replay',async()=>{
+  const {sqlite,db}=fixture();
+  try{
+    const old='DEMO-test-password';
+    const kdf=await hashPassword(old);
+    sqlite.prepare('UPDATE demo_students SET password_hash=?,password_salt=?,kdf_iterations=? WHERE username=?').run(kdf.hash,kdf.salt,kdf.iterations,a);
+    for(const [table,col] of refs)sqlite.prepare('INSERT INTO '+table+' ('+col+') VALUES (?)').run(uidA);
+    const original=sqlite.prepare('SELECT * FROM demo_students WHERE username=?').get(a);
+    const others=sqlite.prepare('SELECT * FROM demo_students WHERE username<>? ORDER BY username').all(a);
+    const attempts=sqlite.prepare('SELECT * FROM login_attempts').all();
+    const response=await resetPreviewDemoAccountPassword(db,a,0);
+    assert.equal(response.status,200);
+    assert.match(response.headers.get('cache-control'),/no-store/);
+    const body=await response.json();
+    assert.deepEqual(Object.keys(body).sort(),['credentialVersion','mode','password','username']);
+    assert.equal(body.mode,'synthetic-only');assert.equal(body.username,a);assert.equal(body.credentialVersion,1);
+    assert.match(body.password,/^[A-Za-z0-9_-]{24}$/);assert.notEqual(body.password,old);
+    const current=sqlite.prepare('SELECT * FROM demo_students WHERE username=?').get(a);
+    assert.equal(current.credential_version,1);
+    assert.notEqual(current.password_salt,original.password_salt);
+    assert.notEqual(current.password_hash,original.password_hash);
+    assert.equal(equalSecret(await pbkdf2(old,current.password_salt,current.kdf_iterations),current.password_hash),false);
+    assert.equal(equalSecret(await pbkdf2(body.password,current.password_salt,current.kdf_iterations),current.password_hash),true);
+    assert.deepEqual({...current,password_salt:original.password_salt,password_hash:original.password_hash,kdf_iterations:original.kdf_iterations,credential_version:0},{...original});
+    assert.deepEqual(sqlite.prepare('SELECT * FROM demo_students WHERE username<>? ORDER BY username').all(a),others);
+    assert.deepEqual(sqlite.prepare('SELECT * FROM login_attempts').all(),attempts);
+    for(const [table,col] of refs)assert.equal(sqlite.prepare('SELECT '+col+' AS uid FROM '+table).get().uid,uidA);
+    const list=await (await listPreviewDemoAccounts(db)).json();
+    assert.equal(list.accounts.find(x=>x.username===a).credentialVersion,1);
+    assert.ok(!JSON.stringify(list).includes(body.password));
+    assert.equal((await resetPreviewDemoAccountPassword(db,a,0)).status,409);
+    assert.deepEqual(sqlite.prepare('SELECT * FROM demo_students WHERE username=?').get(a),current);
+  }finally{sqlite.close();}
+});
+test('reset rejects locked, malformed, missing, exhausted or running-exam accounts; no writes',async()=>{
+  const {sqlite,db}=fixture();
+  try{
+    sqlite.prepare('INSERT INTO phase6_exam_sessions(student_uid,session_id,expires_at) VALUES (?,?,unixepoch()+600)').run(uidA,'test-session');
+    const before=sqlite.prepare('SELECT * FROM demo_students ORDER BY username').all();
+    for(const [user,version,status] of [[a,0,409],[b,0,409],['legacy_user',0,400],['test_hv_cccccccccccc',0,409],[a,'0',400],[a,-1,400],[a,2147483647,400]]){
+      assert.equal((await resetPreviewDemoAccountPassword(db,user,version)).status,status);
+    }
+    assert.deepEqual(sqlite.prepare('SELECT * FROM demo_students ORDER BY username').all(),before);
+    // Submitted session is not running even before deadline.
+    sqlite.prepare('INSERT INTO phase6_exam_submissions(student_uid,session_id) VALUES (?,?)').run(uidA,'test-session');
+    assert.equal((await resetPreviewDemoAccountPassword(db,a,0)).status,200);
+    sqlite.exec('DROP TABLE phase6_exam_sessions');
+    await assert.rejects(resetPreviewDemoAccountPassword(db,a,1));
+    assert.equal(sqlite.prepare('SELECT credential_version FROM demo_students WHERE username=?').get(a).credential_version,1);
+  }finally{sqlite.close();}
+});
+test('concurrent reset requests with same confirmed version have exactly one winner',async()=>{
+  const {sqlite,db}=fixture();
+  try{
+    const responses=await Promise.all([resetPreviewDemoAccountPassword(db,a,0),resetPreviewDemoAccountPassword(db,a,0)]);
+    assert.deepEqual(responses.map(x=>x.status).sort(),[200,409]);
+    const winner=await responses.find(x=>x.status===200).json();
+    const current=sqlite.prepare('SELECT * FROM demo_students WHERE username=?').get(a);
+    assert.equal(current.credential_version,1);
+    assert.equal(equalSecret(await pbkdf2(winner.password,current.password_salt,current.kdf_iterations),current.password_hash),true);
+    const blocked=await responses.find(x=>x.status===409).json();
+    assert.deepEqual(blocked,{error:'DEMO_RESET_BLOCKED'});
+  }finally{sqlite.close();}
+});
+test('reset is wired behind exact Preview and Google Admin, explicit confirmation and no retry',()=>{
+  const route=readFileSync('functions/api/auth/admin/demo.js','utf8');
+  assert.ok(route.indexOf('await verifiedGoogleAdmin(request)')<route.indexOf("action==='reset-password'"));
+  assert.match(route,/!preview\|\|!isApprovedPhase4StagingHost/);
+  assert.match(route,/action,expectedVersion,username/);
+  const app=readFileSync('src/App.tsx','utf8');
+  assert.match(app,/onResetPreviewDemoAccountPassword=\{directGoogleAdminEnabled && adminAccessAllowed/);
+  const modal=readFileSync('src/components/CloudStorageModal.tsx','utf8');
+  assert.match(modal,/resetConfirm\?\.username!==username\|\|resetConfirm.expectedVersion!==expectedVersion/);
+  assert.match(modal,/resetPending.current=true/);
+  assert.match(modal,/setResetReceipt\(null\)/);
 });

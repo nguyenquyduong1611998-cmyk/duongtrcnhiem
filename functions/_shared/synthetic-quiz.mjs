@@ -2,6 +2,7 @@ import {
   PROJECT_ID,json,decodeSegment,
 } from './auth.mjs';
 import {fetchGoogleStudentSigningKeys,bearerToken} from './demo-quiz-token.mjs';
+import {PHASE4_PILOT_PREVIEW_HOST} from './phase4-host-guard.mjs';
 
 // PHASE 4A: proof of server-owned scoring for a SINGLE, fixed, fake question.
 // The correct answer never needs to be sent by the quiz API before submission.
@@ -47,7 +48,7 @@ function validTokenClaims(header,payload,now) {
 
 // Key override is only for signed, in-memory unit tests. HTTP routes never
 // provide options and never accept keys/UIDs/roles from the browser.
-export async function verifyDemoQuizIdToken(token,options={}) {
+async function verifyDemoQuizIdentity(token,options={}) {
   if(typeof token!=='string'||token.length>8192||
     !/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(token)) {
     noteAuthDiagnostic(options,'TOKEN_MISSING_OR_MALFORMED');
@@ -102,29 +103,47 @@ export async function verifyDemoQuizIdToken(token,options={}) {
       noteAuthDiagnostic(options,'TOKEN_SIGNATURE_REJECTED');
       return null;
     }
-    return payload.sub;
+    return {uid:payload.sub,credentialVersion:payload.demo_credential_version};
   } catch{
     noteAuthDiagnostic(options,'TOKEN_PARSE_OR_CRYPTO_FAILURE');
     return null;
   }
 }
 
-export async function verifyActiveDemoQuizStudent(db,request,options={}) {
+export async function verifyDemoQuizIdToken(token,options={}) {
+  return (await verifyDemoQuizIdentity(token,options))?.uid??null;
+}
+export function validDemoCredentialVersion(stored,claimed){
+  if(!Number.isSafeInteger(stored)||stored<0||stored>2147483647)return false;
+  // Legacy Firebase tokens only work before this account has ever changed version.
+  return claimed===undefined?stored===0:claimed===stored;
+}
+export async function readVerifiedActiveDemoStudent(db,request,options={}) {
   if(!db?.prepare){
     noteAuthDiagnostic(options,'D1_BINDING_MISSING');
     return null;
   }
-  const uid=await verifyDemoQuizIdToken(bearerToken(request),options);
-  if(!uid)return null;
+  const identity=await verifyDemoQuizIdentity(bearerToken(request),options);
+  if(!identity)return null;
+  const {uid,credentialVersion}=identity;
+  const preview=new URL(request.url).hostname===PHASE4_PILOT_PREVIEW_HOST;
   const row=await db.prepare(
-    'SELECT firebase_uid FROM demo_students '+
+    (preview?'SELECT firebase_uid,username,credential_version FROM demo_students ':
+      'SELECT firebase_uid FROM demo_students ')+
     'WHERE firebase_uid=? AND active=1'
   ).bind(uid).first();
   if(row?.firebase_uid!==uid){
     noteAuthDiagnostic(options,'DEMO_ACCOUNT_NOT_ACTIVE_IN_BOUND_D1');
     return null;
   }
-  return uid;
+  if(preview&&!validDemoCredentialVersion(row.credential_version,credentialVersion)){
+    noteAuthDiagnostic(options,'DEMO_CREDENTIAL_VERSION_MISMATCH');
+    return null;
+  }
+  return row;
+}
+export async function verifyActiveDemoQuizStudent(db,request,options={}) {
+  return (await readVerifiedActiveDemoStudent(db,request,options))?.firebase_uid??null;
 }
 
 function exact(data,fields) {

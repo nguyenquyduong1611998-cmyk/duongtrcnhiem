@@ -77,7 +77,7 @@ test('default off, wrong host, wrong origin, missing Preview DB, missing table a
   }finally{f.sqlite.close();}
 });
 test('existing Admin authorization and frontend gates remain separate',()=>{
-  for(const path of ['functions/api/auth/admin/demo.js','functions/api/auth/admin/unit-accounts.js','functions/api/demo-quiz/admin.js','functions/api/phase5/attempts/admin.js','functions/api/phase6/admin/drafts.js','functions/api/phase6/admin/publish.js','functions/api/phase6/results/admin.js']){
+  for(const path of ['functions/api/auth/admin/demo.js','functions/api/auth/admin/unit-accounts.js','functions/api/demo-quiz/admin.js','functions/api/demo-quiz/preflight.js','functions/api/phase7/preflight.js','functions/api/phase5/attempts/admin.js','functions/api/phase6/admin/drafts.js','functions/api/phase6/admin/publish.js','functions/api/phase6/results/admin.js']){
     const source=readFileSync(path,'utf8');assert.match(source,/verifiedGoogleAdmin\(request\)/);assert.doesNotMatch(source,/readPreviewGoogleAdminRole/);
   }
   assert.match(readFileSync('src/utils/phase8aPreviewSession.ts','utf8'),/verifiedAdminUid===adminUid/);

@@ -1,3 +1,5 @@
+import {PHASE4_PILOT_PREVIEW_HOST,isApprovedPhase4StagingHost} from '../../../_shared/phase4-host-guard.mjs';
+import {listPreviewDemoAccounts,deleteUnusedPreviewDemoAccount} from '../../../_shared/phase8b-demo-directory.mjs';
 import {bindStagingDatabaseForRequest} from '../../../_shared/staging-db-binding.mjs';
 import {
   requireStaging,json,checkRequest,smallJson,verifiedGoogleAdmin,
@@ -13,6 +15,17 @@ export async function onRequestPost({request,env}){
   let data;
   try{data=await smallJson(request);}catch{return json({error:'INVALID_REQUEST'},400);}
   const action=data.action;
+  const preview=new URL(request.url).hostname===PHASE4_PILOT_PREVIEW_HOST;
+  if(action==='list'||(preview&&action==='delete')){
+    if(!preview||!isApprovedPhase4StagingHost(request,env))return json({error:'PREVIEW_ONLY'},403);
+    if(Object.keys(data).sort().join(',')!==(action==='list'?'action':'action,username'))return json({error:'INVALID_REQUEST'},400);
+    try{
+      return action==='list'?await listPreviewDemoAccounts(env.AUTH_DB):await deleteUnusedPreviewDemoAccount(env.AUTH_DB,data.username);
+    }catch(error){
+      console.error('Preview DEMO directory category:',error?.name||'unknown');
+      return json({error:action==='list'?'D1_DIRECTORY_FAILED':'D1_DELETE_FAILED'},503);
+    }
+  }
   if(action!=='create' && action!=='delete')return json({error:'INVALID_ACTION'},400);
   let phase = 'unknown';
   try{

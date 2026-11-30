@@ -90,7 +90,7 @@ test('admin lock and unlock preserve all rows, login counters, password and iden
     const locked=await changePreviewDemoAccountStatus(db,a,false);
     assert.equal(locked.status,200);
     assert.deepEqual(await locked.json(),{mode:'synthetic-only',username:a,active:false});
-    assert.deepEqual(sqlite.prepare('SELECT * FROM demo_students WHERE username=?').get(a),{...before,active:0});
+    assert.deepEqual({...sqlite.prepare('SELECT * FROM demo_students WHERE username=?').get(a)},{...before,active:0});
     assert.equal((await changePreviewDemoAccountStatus(db,a,false)).status,409);
     assert.equal((await changePreviewDemoAccountStatus(db,'legacy_user',false)).status,400);
     assert.equal((await changePreviewDemoAccountStatus(db,a,'true')).status,400);

@@ -7,7 +7,8 @@ CREATE TABLE IF NOT EXISTS demo_students (
   password_hash TEXT NOT NULL,
   kdf_iterations INTEGER NOT NULL DEFAULT 310000,
   active INTEGER NOT NULL DEFAULT 1 CHECK(active IN (0,1)),
-  created_at INTEGER NOT NULL
+  created_at INTEGER NOT NULL,
+  credential_version INTEGER NOT NULL DEFAULT 0 CHECK(credential_version BETWEEN 0 AND 2147483647)
 );
 CREATE TABLE IF NOT EXISTS login_attempts (
   username TEXT PRIMARY KEY NOT NULL,

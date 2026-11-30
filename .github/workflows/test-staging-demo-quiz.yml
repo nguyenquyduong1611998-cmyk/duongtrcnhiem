@@ -193,6 +193,8 @@ jobs:
         run: bun test tests/phase8a-preview-session.test.ts
       - name: Phase 8B atomic login failure counter (local SQLite, no network)
         run: node --test tests/phase8b-login-failure-counter.test.mjs
+      - name: Phase 8B protected DEMO directory and deletion (offline SQLite)
+        run: node --test tests/phase8b-demo-directory.test.mjs
       - name: Build website
         run: bun run build
       - name: Build staging website

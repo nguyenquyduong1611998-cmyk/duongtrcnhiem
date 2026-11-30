@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 import { CloudStorageState } from '../types';
 import { formatDateTime } from '../utils/grading';
-import { testBackendReady, type DemoStudentCredentials, type SyntheticD1Account, type SyntheticTemporaryCredential } from '../utils/serverlessAuth';
+import { testBackendReady, type DemoStudentCredentials, type PreviewDemoAccount, type SyntheticD1Account, type SyntheticTemporaryCredential } from '../utils/serverlessAuth';
 import { SyntheticD1AccountsPanel } from './SyntheticD1AccountsPanel';
 import { StagingDemoQuizPanel } from './StagingDemoQuizPanel';
 import { Phase5DemoTopicPanel } from './Phase5DemoTopicPanel';
@@ -45,6 +45,7 @@ interface CloudStorageModalProps {
   onDeleteTestAccount?: () => Promise<void>;
   disableBulkSync?: boolean;
   onProvisionDemoStudent?: () => Promise<DemoStudentCredentials>;
+  onListPreviewDemoAccounts?: () => Promise<{accounts:PreviewDemoAccount[];truncated:boolean}>;
   onDeleteDemoStudent?: (username: string) => Promise<void>;
   onGetSyntheticQuizQuestion?: () => Promise<SyntheticQuizQuestion>;
   onSubmitSyntheticQuiz?: (answerIndex:number) => Promise<SyntheticQuizReceipt<SyntheticQuizAttempt>>;
@@ -88,6 +89,7 @@ export const CloudStorageModal: React.FC<CloudStorageModalProps> = ({
   disableBulkSync = false,
   onProvisionDemoStudent,
   onDeleteDemoStudent,
+  onListPreviewDemoAccounts,
   onGetSyntheticQuizQuestion,
   onSubmitSyntheticQuiz,
   onReadOwnSyntheticQuiz,
@@ -201,6 +203,32 @@ export const CloudStorageModal: React.FC<CloudStorageModalProps> = ({
     } finally {
       setDemoBusy(false);
     }
+  };
+
+  const [directory,setDirectory]=React.useState<{accounts:PreviewDemoAccount[];truncated:boolean}|null>(null);
+  const [directorySearch,setDirectorySearch]=React.useState('');
+  const [directoryConfirm,setDirectoryConfirm]=React.useState('');
+  const [directoryBusy,setDirectoryBusy]=React.useState(false);
+  const [directoryMessage,setDirectoryMessage]=React.useState('');
+  const loadDirectory=async()=>{
+    if(!onListPreviewDemoAccounts||directoryBusy)return;
+    setDirectoryBusy(true);setDirectoryMessage('');setDirectory(null);setDirectoryConfirm('');
+    try{setDirectory(await onListPreviewDemoAccounts());}
+    catch(error){setDirectoryMessage(error instanceof Error?error.message:'Không đọc được danh sách DEMO.');}
+    finally{setDirectoryBusy(false);}
+  };
+  const deleteDirectoryAccount=async(username:string)=>{
+    if(!onDeleteDemoStudent||!onListPreviewDemoAccounts||directoryBusy||directoryConfirm!==username||
+      !directory?.accounts.some(a=>a.username===username&&!a.hasExamData))return;
+    setDirectoryBusy(true);setDirectoryMessage('');setDirectoryConfirm('');
+    try{
+      await onDeleteDemoStudent(username);
+      if(demoCredentials?.username===username)setDemoCredentials(null);
+      setDirectory(null);
+      setDirectoryMessage('Đã xóa đúng tài khoản DEMO '+username+'.');
+      setDirectory(await onListPreviewDemoAccounts());
+    }catch(error){setDirectory(null);setDirectoryMessage(error instanceof Error?error.message:'Không xác nhận được thao tác. Hãy tải lại danh sách.');}
+    finally{setDirectoryBusy(false);}
   };
 
   const [otherStudentUid, setOtherStudentUid] = React.useState('');
@@ -578,6 +606,31 @@ export const CloudStorageModal: React.FC<CloudStorageModalProps> = ({
               )}
               {!!demoMessage && <p role="status" className="text-xs text-[#4B5B50]">{demoMessage}</p>}
             </div>
+          )}
+          {onListPreviewDemoAccounts && onDeleteDemoStudent && (
+            <section className="space-y-2 rounded-xl border border-[#DDE3DC] bg-[#FAFBF9] p-3" aria-label="Danh sách tài khoản DEMO D1 Preview">
+              <p className="text-sm font-bold">Quản lý tài khoản DEMO – D1 Preview</p>
+              <p className="text-xs">Chỉ xóa tài khoản chưa có dữ liệu thi. Không hiển thị mật khẩu, mã băm hoặc UID. Đăng xuất tài khoản thử trên mọi thiết bị trước khi xóa.</p>
+              <button type="button" disabled={directoryBusy} onClick={()=>void loadDirectory()} className="w-full rounded-md border border-[#1F4D36] p-2 text-sm font-semibold disabled:opacity-50">Tải danh sách tài khoản DEMO</button>
+              {directory && <>
+                <p className="text-xs">Đã tải {directory.accounts.length} tài khoản.{directory.truncated?' Chỉ hiển thị 50 tài khoản mới nhất.':''}</p>
+                <input aria-label="Tìm tên đăng nhập DEMO" value={directorySearch} onChange={e=>{setDirectorySearch(e.target.value);setDirectoryConfirm('');}} placeholder="Tìm tên đăng nhập DEMO" className="w-full rounded-md border p-2 text-sm"/>
+                {directory.accounts.filter(a=>a.username.includes(directorySearch.trim().toLowerCase())).map(a=>(
+                  <div key={a.username} className="space-y-1 rounded-md border bg-white p-2">
+                    <p className="break-all text-xs font-semibold">{a.username}</p>
+                    <p className="text-xs">{new Date(a.createdAt*1000).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'})} · {a.active?'Hoạt động':'Đã khóa'}</p>
+                    <p className="text-xs">{a.hasExamData?'Có dữ liệu thi — không thể xóa':'Chưa có dữ liệu thi'}</p>
+                    {!a.hasExamData && <button type="button" disabled={directoryBusy} onClick={()=>setDirectoryConfirm(a.username)} className="rounded-md border border-red-700 px-2 py-1 text-xs text-red-700 disabled:opacity-50">Chọn xóa</button>}
+                    {directoryConfirm===a.username && <div className="space-y-1">
+                      <p className="text-xs font-semibold">Xác nhận xóa vĩnh viễn đúng tài khoản {a.username}?</p>
+                      <button type="button" disabled={directoryBusy} onClick={()=>void deleteDirectoryAccount(a.username)} className="rounded-md bg-red-700 px-2 py-1 text-xs text-white disabled:opacity-50">Xác nhận xóa</button>
+                      <button type="button" onClick={()=>setDirectoryConfirm('')} className="ml-2 rounded-md border px-2 py-1 text-xs">Hủy</button>
+                    </div>}
+                  </div>
+                ))}
+              </>}
+              {directoryMessage && <p role="status" className="text-xs">{directoryMessage}</p>}
+            </section>
           )}
           {onReadDemoResultProbe && (
             <div className="space-y-2 rounded-xl border border-[#DDE3DC] bg-[#FAFBF9] p-3">

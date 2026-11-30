@@ -1,0 +1,30 @@
+import {json} from './auth.mjs';
+// Exact lowercase synthetic identity only; never disclose UID, hash or salt.
+const name=/^test_hv_[a-f0-9]{12}$/;
+const synthetic="length(username)=20 AND username GLOB 'test_hv_*' AND substr(username,9) NOT GLOB '*[^a-f0-9]*' AND length(firebase_uid)=40 AND firebase_uid GLOB 'student_*' AND substr(firebase_uid,9) NOT GLOB '*[^a-f0-9]*'";
+const noExams=[
+  ['synthetic_graded_attempts','firebase_uid'],
+  ['phase5_content_attempts','student_uid'],
+  ['phase6_exam_sessions','student_uid'],
+  ['phase6_exam_submissions','student_uid'],
+].map(([table,col])=>`NOT EXISTS (SELECT 1 FROM ${table} WHERE ${col}=demo_students.firebase_uid)`).join(' AND ');
+const eligible=`username=? AND ${synthetic} AND ${noExams}`;
+export async function listPreviewDemoAccounts(db){
+  const result=await db.prepare(`SELECT username,active,created_at,(${noExams}) AS no_exams FROM demo_students WHERE ${synthetic} ORDER BY created_at DESC,username DESC LIMIT 51`).all();
+  if(result.success!==true||!Array.isArray(result.results))throw Error('DIRECTORY_READ_FAILED');
+  return json({mode:'synthetic-only',truncated:result.results.length>50,accounts:result.results.slice(0,50).map(row=>({
+    username:row.username,active:row.active===1,createdAt:Number(row.created_at),hasExamData:row.no_exams!==1,
+  }))});
+}
+export async function deleteUnusedPreviewDemoAccount(db,username){
+  if(typeof username!=='string'||!name.test(username))return json({error:'INVALID_DEMO_USERNAME'},400);
+  // D1 batch is transactional. Both predicates evaluated inside the transaction.
+  // Do not delete login counters unless the corresponding account is eligible.
+  const results=await db.batch([
+    db.prepare(`DELETE FROM login_attempts WHERE username=? AND EXISTS (SELECT 1 FROM demo_students WHERE ${eligible})`).bind(username,username),
+    db.prepare(`DELETE FROM demo_students WHERE ${eligible}`).bind(username),
+  ]);
+  if(results.length!==2||results.some(r=>r.success!==true))throw Error('DIRECTORY_DELETE_FAILED');
+  if(results[1].meta?.changes!==1)return json({error:'DEMO_DELETE_BLOCKED'},409);
+  return json({deleted:true,username});
+}

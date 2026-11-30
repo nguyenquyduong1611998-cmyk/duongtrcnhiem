@@ -1,12 +1,14 @@
 import React, { useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Eye, EyeOff, Lock, User, AlertCircle, Shield } from 'lucide-react';
+import {Phase8bCandidateInvitePanel} from './Phase8bGoogleInvitePanel';
 import { SYNTHETIC_RESET_REQUIRED } from '../utils/serverlessAuth';
 
 interface LoginScreenProps {
   onLogin: (username: string, password: string) => Promise<string | null> | string | null;
   onGoogleAdminLogin?: () => Promise<string | null>;
   strictPreviewLogin?: boolean;
+  observerInviteEnabled?: boolean;
   sessionCheckMessage?: string;
   onRetrySessionCheck?: () => void;
   onChangeSyntheticPassword?: (username: string, temporaryPassword: string, newPassword: string) => Promise<string | null>;
@@ -14,7 +16,7 @@ interface LoginScreenProps {
 
 const EASE_SMOOTH = [0.16, 1, 0.3, 1] as const;
 
-export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onChangeSyntheticPassword, onGoogleAdminLogin, strictPreviewLogin, sessionCheckMessage, onRetrySessionCheck }) => {
+export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onChangeSyntheticPassword, onGoogleAdminLogin, strictPreviewLogin, observerInviteEnabled, sessionCheckMessage, onRetrySessionCheck }) => {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -302,6 +304,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onChangeSynth
               </p>
             </div>
           )}
+          {observerInviteEnabled && <Phase8bCandidateInvitePanel disabled={submitting}/>}
         </motion.div>
       </main>
 

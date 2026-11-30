@@ -7,12 +7,14 @@ interface LoginScreenProps {
   onLogin: (username: string, password: string) => Promise<string | null> | string | null;
   onGoogleAdminLogin?: () => Promise<string | null>;
   strictPreviewLogin?: boolean;
+  sessionCheckMessage?: string;
+  onRetrySessionCheck?: () => void;
   onChangeSyntheticPassword?: (username: string, temporaryPassword: string, newPassword: string) => Promise<string | null>;
 }
 
 const EASE_SMOOTH = [0.16, 1, 0.3, 1] as const;
 
-export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onChangeSyntheticPassword, onGoogleAdminLogin, strictPreviewLogin }) => {
+export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onChangeSyntheticPassword, onGoogleAdminLogin, strictPreviewLogin, sessionCheckMessage, onRetrySessionCheck }) => {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -156,6 +158,13 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onChangeSynth
               Preview chỉ hỗ trợ học viên DEMO và Google Admin. Đăng nhập cũ đã tắt.
               Admin cần xác minh Google lại khi tải lại trang.
             </p>
+          )}
+          {sessionCheckMessage && (
+            <div role="status" className="mb-4 rounded-lg border border-[#DDE3DC] p-3 text-xs">
+              <p>{sessionCheckMessage}</p>
+              {onRetrySessionCheck && <button type="button" disabled={submitting} onClick={onRetrySessionCheck}
+                className="mt-2 rounded border px-2 py-1">Xác minh lại phiên DEMO</button>}
+            </div>
           )}
           <form onSubmit={handleSubmit} className="space-y-5" noValidate>
             <div>

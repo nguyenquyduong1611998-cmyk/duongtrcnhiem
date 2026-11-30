@@ -27,6 +27,7 @@ import { Navbar } from './components/Navbar';
 import { QuizFlow } from './components/QuizFlow';
 import { TopicsView } from './components/TopicsView';
 import { DEFAULT_ACCOUNTS } from './data/defaultData';
+import {hasPreviewStudentProof,readPreviewStudentProof,PreviewStudentCheckError,type PreviewStudentProof} from './utils/phase8bPreviewStudentSession';
 import { selectPreviewSession, legacyPasswordBlocked } from './utils/phase8aPreviewSession';
 import { isDirectGoogleAdminEnabled, verifyDirectGoogleAdmin, findDirectAdminAccount } from './utils/phase8aDirectGoogleAdmin';
 import { readPhase6AdminSummary } from './utils/phase6Results';
@@ -180,6 +181,15 @@ export default function App() {
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
   // In-memory proof of successful direct Admin verification, never persisted.
   const [verifiedAdminUid, setVerifiedAdminUid] = useState<string | null>(null);
+  const [verifiedDemoProof,setVerifiedDemoProof]=useState<PreviewStudentProof|null>(null);
+  const [sessionCheckMessage,setSessionCheckMessage]=useState('');
+  const [sessionCheckRevision,setSessionCheckRevision]=useState(0);
+  const studentCheckEpoch=useRef(0);
+  const invalidateStudentProof=()=>{
+    studentCheckEpoch.current++;
+    setVerifiedDemoProof(null);
+    setSessionCheckMessage('');
+  };
   const directGoogleAdminEnabled = isDirectGoogleAdminEnabled(
     IS_FIREBASE_STAGING, typeof window === 'undefined' ? '' : window.location.hostname,
   );
@@ -226,12 +236,67 @@ export default function App() {
     };
   }, []);
 
+  const cachedAccount=accounts.find(a=>a.id===currentUserId&&a.active)||null;
+  const cachedStudentName=cachedAccount?.role==='student'?cachedAccount.username:null;
   const currentUser = selectPreviewSession(
-    accounts.find((a) => a.id === currentUserId && a.active) || null,
+    directGoogleAdminEnabled&&cachedAccount?.role==='student'&&
+      !hasPreviewStudentProof(verifiedDemoProof,firebaseUser,auth.currentUser,cachedAccount.id,cachedAccount.username)
+      ?null:cachedAccount,
     directGoogleAdminEnabled, IS_FIREBASE_STAGING, cloudState.authReady,
     firebaseUser?.uid ?? null, auth.currentUser?.uid ?? null,
     BOOTSTRAPPED_ADMIN_UID, verifiedAdminUid,
   );
+
+  // Restore only after an online D1 check. Recheck when foregrounded or
+  // reconnected; an already-verified offline shell is not a server grant.
+  useEffect(()=>{
+    if(!directGoogleAdminEnabled||!cloudState.authReady||!firebaseUser||
+      !currentUserId||!cachedStudentName||!/^student_[a-f0-9]{32}$/.test(currentUserId)||
+      !/^test_hv_[a-f0-9]{12}$/.test(cachedStudentName)||firebaseUser.uid!==currentUserId||
+      auth.currentUser!==firebaseUser){
+      setVerifiedDemoProof(null);setSessionCheckMessage('');
+      return;
+    }
+    const user=firebaseUser,username=cachedStudentName,epoch=++studentCheckEpoch.current;
+    let alive=true,running=false,controller:AbortController|null=null;
+    const isCurrent=()=>alive&&studentCheckEpoch.current===epoch&&auth.currentUser===user;
+    const isOffline=()=>navigator.onLine===false;
+    const check=async()=>{
+      if(running||!isCurrent())return;
+      if(isOffline()){
+        setSessionCheckMessage('Cần kết nối mạng để xác minh phiên DEMO từ D1.');
+        return;
+      }
+      running=true;
+      const requestController=new AbortController();controller=requestController;
+      const timeout=window.setTimeout(()=>requestController.abort(),12000);
+      setSessionCheckMessage('Đang xác minh phiên DEMO từ D1…');
+      try{
+        const proof=await readPreviewStudentProof(user,username,requestController.signal);
+        if(isCurrent()&&!requestController.signal.aborted){
+          setVerifiedDemoProof(proof);setSessionCheckMessage('');
+        }
+      }catch(error){
+        if(isCurrent()){
+          if(error instanceof PreviewStudentCheckError||!isOffline())setVerifiedDemoProof(null);
+          setSessionCheckMessage(error instanceof PreviewStudentCheckError?error.message:isOffline()?'Cần kết nối mạng để xác minh phiên DEMO từ D1.':'Chưa xác minh được tài khoản DEMO từ D1.');
+        }
+      }finally{
+        window.clearTimeout(timeout);running=false;controller=null;
+      }
+    };
+    const foreground=()=>{if(document.visibilityState==='visible')void check();};
+    void check();
+    window.addEventListener('focus',foreground);
+    window.addEventListener('online',foreground);
+    document.addEventListener('visibilitychange',foreground);
+    return ()=>{
+      alive=false;controller?.abort();
+      window.removeEventListener('focus',foreground);
+      window.removeEventListener('online',foreground);
+      document.removeEventListener('visibilitychange',foreground);
+    };
+  },[directGoogleAdminEnabled,cloudState.authReady,firebaseUser,currentUserId,cachedStudentName,sessionCheckRevision]);
 
   // A browser-local 'admin' role alone cannot grant Admin panel access on staging.
   // Sensitive operations continue to be enforced by Firebase Security Rules.
@@ -297,6 +362,7 @@ export default function App() {
       const observedGeneration = ++generation;
       if (user?.uid !== auth.currentUser?.uid) return;
       if (user?.uid !== BOOTSTRAPPED_ADMIN_UID) setVerifiedAdminUid(null);
+      setVerifiedDemoProof(prev=>prev?.user===user?prev:null);
       console.info('[Firebase Auth]', {
   hasUser: Boolean(user),
   hasEmail: Boolean(user?.email),
@@ -903,6 +969,7 @@ const isAdmin = await checkIsCloudAdmin(signedInUser).catch(() => false);
     if (!directGoogleAdminEnabled || !cloudState.authReady) {
       return 'Phiên xác thực chưa sẵn sàng. Vui lòng thử lại.';
     }
+    invalidateStudentProof();
     let signedInUid: string | null = null;
     try {
       const {user} = await signInWithGoogleCloud();
@@ -950,6 +1017,7 @@ const isAdmin = await checkIsCloudAdmin(signedInUser).catch(() => false);
     if (IS_FIREBASE_STAGING && username.trim().toLowerCase().startsWith('test_hv_')) {
       if (cloudState.isCloudAdmin) return 'Hãy ngắt kết nối Google Admin trước khi thử đăng nhập học viên.';
       try {
+        if(directGoogleAdminEnabled)invalidateStudentProof();
         const serverAccount = await loginWithStagingUsername(username, password);
         const now = new Date().toISOString();
         const account: UserAccount = {
@@ -968,6 +1036,7 @@ const isAdmin = await checkIsCloudAdmin(signedInUser).catch(() => false);
         saveAccounts(next);
         setCurrentUserId(account.id);
         saveSessionUserId(account.id);
+        if(directGoogleAdminEnabled)setSessionCheckRevision(v=>v+1);
         setActiveTab('topics');
         setActiveQuizTopic(null);
         return null;
@@ -1010,6 +1079,7 @@ const isAdmin = await checkIsCloudAdmin(signedInUser).catch(() => false);
 
   const handleLogout = () => {
     setVerifiedAdminUid(null);
+    invalidateStudentProof();
     // Do not leave a privileged staging Google session active after internal logout.
     if (IS_FIREBASE_STAGING) {
       void signOutGoogleCloud().catch((error) => console.error('Staging Google sign-out failed:', error));
@@ -1191,6 +1261,8 @@ const handleCompleteAttempt = (newAttempt: QuizAttempt) => {
             <LoginScreen onLogin={handleLogin}
               onGoogleAdminLogin={directGoogleAdminEnabled ? handleDirectGoogleAdmin : undefined}
               strictPreviewLogin={directGoogleAdminEnabled}
+              sessionCheckMessage={directGoogleAdminEnabled?sessionCheckMessage:undefined}
+              onRetrySessionCheck={directGoogleAdminEnabled&&!!cachedStudentName?()=>setSessionCheckRevision(v=>v+1):undefined}
               onChangeSyntheticPassword={IS_FIREBASE_STAGING ? handleChangeSyntheticPassword : undefined} />
           </motion.div>
         ) : (

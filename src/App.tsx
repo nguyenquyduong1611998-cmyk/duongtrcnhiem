@@ -11,7 +11,7 @@ import { CloudStorageModal } from './components/CloudStorageModal';
 import { HistoryView } from './components/HistoryView';
 import { HonorBoardView } from './components/HonorBoardView';
 import { LoginScreen } from './components/LoginScreen';
-import { loginWithStagingUsername, provisionDemoStudent, deleteDemoStudent, listPreviewDemoAccounts, listSyntheticD1Accounts, createSyntheticD1Account, changeSyntheticD1AccountStatus, deleteSyntheticD1Account, resetSyntheticD1AccountPassword, verifySyntheticD1TemporaryPassword, changeSyntheticD1Password, SYNTHETIC_RESET_REQUIRED } from './utils/serverlessAuth';
+import { loginWithStagingUsername, provisionDemoStudent, deleteDemoStudent, listPreviewDemoAccounts, changePreviewDemoAccountStatus, listSyntheticD1Accounts, createSyntheticD1Account, changeSyntheticD1AccountStatus, deleteSyntheticD1Account, resetSyntheticD1AccountPassword, verifySyntheticD1TemporaryPassword, changeSyntheticD1Password, SYNTHETIC_RESET_REQUIRED } from './utils/serverlessAuth';
 import { createDemoResultProbe, readDemoResultProbe, deleteDemoResultProbe, assertOtherDemoStudentDenied } from './utils/stagingResultProbe';
 import {getSyntheticQuizQuestion,submitSyntheticQuiz,readOwnSyntheticQuiz,listSyntheticQuizAttempts} from './utils/syntheticGradedQuiz';
 import {isPhase5DemoPreviewHostname,listPhase5DemoTopics,readPhase5DemoTopic} from './utils/phase5DemoTopics';
@@ -922,6 +922,13 @@ const isAdmin = await checkIsCloudAdmin(signedInUser).catch(() => false);
     }
     return listPreviewDemoAccounts(await firebaseUser.getIdToken());
   },[directGoogleAdminEnabled,adminAccessAllowed,firebaseUser]);
+  const handleChangePreviewDemoAccountStatus=useCallback(async(username:string,active:boolean)=>{
+    if(!directGoogleAdminEnabled||!adminAccessAllowed||!firebaseUser||auth.currentUser!==firebaseUser)
+      throw Error('Cần Google Admin đã xác minh trên Preview.');
+    const token=await firebaseUser.getIdToken();
+    if(auth.currentUser!==firebaseUser)throw Error('Phiên Google Admin đã thay đổi.');
+    await changePreviewDemoAccountStatus(token,username,active);
+  },[directGoogleAdminEnabled,adminAccessAllowed,firebaseUser]);
   const handleDeleteDemoStudent = useCallback(async (username: string) => {
     if (!IS_FIREBASE_STAGING || currentUser?.role !== 'admin' || !cloudState.isCloudAdmin || !firebaseUser) {
       throw new Error('Cần đăng nhập Admin nội bộ và Google Admin trên staging.');
@@ -1506,6 +1513,7 @@ const handleCompleteAttempt = (newAttempt: QuizAttempt) => {
                   onResetSyntheticD1AccountPassword={IS_FIREBASE_STAGING && adminAccessAllowed ? handleResetSyntheticD1AccountPassword : undefined}
                   onProvisionDemoStudent={IS_FIREBASE_STAGING && cloudState.isCloudAdmin && currentUser?.role === 'admin' ? handleProvisionDemoStudent : undefined}
                   onListPreviewDemoAccounts={directGoogleAdminEnabled && adminAccessAllowed ? handleListPreviewDemoAccounts : undefined}
+                  onChangePreviewDemoAccountStatus={directGoogleAdminEnabled && adminAccessAllowed ? handleChangePreviewDemoAccountStatus : undefined}
                   onDeleteDemoStudent={IS_FIREBASE_STAGING && cloudState.isCloudAdmin && currentUser?.role === 'admin' ? handleDeleteDemoStudent : undefined}
                   onClose={() => setShowCloudModal(false)}
                 />

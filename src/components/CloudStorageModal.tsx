@@ -216,6 +216,7 @@ export const CloudStorageModal: React.FC<CloudStorageModalProps> = ({
   const [resetConfirm,setResetConfirm]=React.useState<{username:string;expectedVersion:number}|null>(null);
   const [resetReceipt,setResetReceipt]=React.useState<PreviewDemoResetReceipt|null>(null);
   const resetPending=React.useRef(false);
+  React.useEffect(()=>{if(!onResetPreviewDemoAccountPassword){setResetReceipt(null);setResetConfirm(null);}},[onResetPreviewDemoAccountPassword]);
   const [directoryBusy,setDirectoryBusy]=React.useState(false);
   const [directoryMessage,setDirectoryMessage]=React.useState('');
   const loadDirectory=async()=>{
@@ -653,7 +654,7 @@ export const CloudStorageModal: React.FC<CloudStorageModalProps> = ({
             <section className="space-y-2 rounded-xl border border-[#DDE3DC] bg-[#FAFBF9] p-3" aria-label="Danh sách tài khoản DEMO D1 Preview">
               <p className="text-sm font-bold">Quản lý tài khoản DEMO – D1 Preview</p>
               <p className="text-xs">Chỉ xóa tài khoản chưa có dữ liệu thi. Danh sách không hiển thị mật khẩu, mã băm hoặc UID. Đăng xuất tài khoản thử trên mọi thiết bị trước khi xóa.</p>
-              {resetReceipt && <div className="space-y-2 rounded-md border border-[#1F4D36] bg-white p-2">
+              {resetReceipt && onResetPreviewDemoAccountPassword && <div className="space-y-2 rounded-md border border-[#1F4D36] bg-white p-2">
                 <p className="text-xs font-semibold">Mật khẩu mới — chỉ hiển thị tại đây một lần</p>
                 <p className="break-all text-xs">Tên đăng nhập: <strong>{resetReceipt.username}</strong></p>
                 <p className="break-all text-xs">Mật khẩu mới: <strong>{resetReceipt.password}</strong></p>

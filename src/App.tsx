@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged, User } from 'firebase/auth';
 import { Cloud, X } from 'lucide-react';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
+import {Phase8bOwnerInvitePanel,isGoogleInviteUiEnabled} from './components/Phase8bGoogleInvitePanel';
 import { AdminPanel } from './components/AdminPanel';
 import { Phase6AdminDraftsPanel } from './components/Phase6AdminDraftsPanel';
 import { Phase6StudentExamPanel } from './components/Phase6StudentExamPanel';
@@ -1277,6 +1278,7 @@ const handleCompleteAttempt = (newAttempt: QuizAttempt) => {
             <LoginScreen onLogin={handleLogin}
               onGoogleAdminLogin={directGoogleAdminEnabled ? handleDirectGoogleAdmin : undefined}
               strictPreviewLogin={directGoogleAdminEnabled}
+              observerInviteEnabled={directGoogleAdminEnabled&&isGoogleInviteUiEnabled()}
               sessionCheckMessage={directGoogleAdminEnabled?sessionCheckMessage:undefined}
               onRetrySessionCheck={directGoogleAdminEnabled&&!!cachedStudentName?()=>setSessionCheckRevision(v=>v+1):undefined}
               onChangeSyntheticPassword={IS_FIREBASE_STAGING ? handleChangeSyntheticPassword : undefined} />
@@ -1438,6 +1440,10 @@ const handleCompleteAttempt = (newAttempt: QuizAttempt) => {
                           onSyncCloudNow={handleSyncCloudNow}
                         />
                       )}
+                      {activeTab === 'admin' && currentUser.role === 'admin' && directGoogleAdminEnabled &&
+                        adminAccessAllowed && firebaseUser && firebaseUser.uid===BOOTSTRAPPED_ADMIN_UID && isGoogleInviteUiEnabled() && (
+                          <Phase8bOwnerInvitePanel key={firebaseUser.uid} user={firebaseUser}/>
+                        )}
                       {activeTab === 'admin' && currentUser.role === 'admin' &&
                         adminAccessAllowed && firebaseUser &&
                         isPhase6AdminResultsUiEnabled(

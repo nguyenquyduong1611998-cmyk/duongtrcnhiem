@@ -157,6 +157,7 @@ export async function verifiedGoogleIdentity(request,expectedUid) {
   if(parts.length!==3) return null;
   let header,payload;
   try{header=decodeSegment(parts[0]);payload=decodeSegment(parts[1]);}catch{return null;}
+  if(!header||typeof header!=='object'||!payload||typeof payload!=='object')return null;
   const now=Math.floor(Date.now()/1000);
   if (header.alg!=='RS256' || typeof header.kid!=='string' ||
       payload.iss!=='https://securetoken.google.com/'+PROJECT_ID ||

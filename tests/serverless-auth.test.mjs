@@ -103,6 +103,13 @@ test('Firebase custom token has staging claims and can be verified with test RSA
   assert.equal(decodeSegment(header).alg,'RS256');
   const claims=decodeSegment(payload);
   assert.equal(claims.uid,'student_test_123');
+  assert.equal(claims.claims,undefined);
+  const env={FIREBASE_PRIVATE_KEY:pem,FIREBASE_SERVICE_ACCOUNT_EMAIL:'fake@duongtrcnhiem-staging.iam.gserviceaccount.com'};
+  const versioned=await mintFirebaseToken(env,'student_test_123',1);
+  const [vh,vp,vs]=versioned.split('.');
+  assert.deepEqual(decodeSegment(vp).claims,{demo_credential_version:1});
+  assert.ok(await crypto.subtle.verify('RSASSA-PKCS1-v1_5',keys.publicKey,Uint8Array.from(Buffer.from(vs,'base64url')),new TextEncoder().encode(vh+'.'+vp)));
+  for(const bad of [-1,1.5,'1',null,2147483648])await assert.rejects(mintFirebaseToken(env,'student_test_123',bad));
   assert.equal(claims.aud,'https://identitytoolkit.googleapis.com/google.identity.identitytoolkit.v1.IdentityToolkit');
   const signatureBytes=Uint8Array.from(Buffer.from(signature.replace(/-/g,'+').replace(/_/g,'/'),'base64'));
   assert.ok(await crypto.subtle.verify('RSASSA-PKCS1-v1_5',keys.publicKey,signatureBytes,new TextEncoder().encode(header+'.'+payload)));

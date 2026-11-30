@@ -45,6 +45,7 @@ interface CloudStorageModalProps {
   onDeleteTestAccount?: () => Promise<void>;
   disableBulkSync?: boolean;
   onProvisionDemoStudent?: () => Promise<DemoStudentCredentials>;
+  onChangePreviewDemoAccountStatus?: (username:string,active:boolean)=>Promise<void>;
   onListPreviewDemoAccounts?: () => Promise<{accounts:PreviewDemoAccount[];truncated:boolean}>;
   onDeleteDemoStudent?: (username: string) => Promise<void>;
   onGetSyntheticQuizQuestion?: () => Promise<SyntheticQuizQuestion>;
@@ -90,6 +91,7 @@ export const CloudStorageModal: React.FC<CloudStorageModalProps> = ({
   onProvisionDemoStudent,
   onDeleteDemoStudent,
   onListPreviewDemoAccounts,
+  onChangePreviewDemoAccountStatus,
   onGetSyntheticQuizQuestion,
   onSubmitSyntheticQuiz,
   onReadOwnSyntheticQuiz,
@@ -208,11 +210,12 @@ export const CloudStorageModal: React.FC<CloudStorageModalProps> = ({
   const [directory,setDirectory]=React.useState<{accounts:PreviewDemoAccount[];truncated:boolean}|null>(null);
   const [directorySearch,setDirectorySearch]=React.useState('');
   const [directoryConfirm,setDirectoryConfirm]=React.useState('');
+  const [statusConfirm,setStatusConfirm]=React.useState<{username:string;active:boolean}|null>(null);
   const [directoryBusy,setDirectoryBusy]=React.useState(false);
   const [directoryMessage,setDirectoryMessage]=React.useState('');
   const loadDirectory=async()=>{
     if(!onListPreviewDemoAccounts||directoryBusy)return;
-    setDirectoryBusy(true);setDirectoryMessage('');setDirectory(null);setDirectoryConfirm('');
+    setDirectoryBusy(true);setDirectoryMessage('');setDirectory(null);setDirectoryConfirm('');setStatusConfirm(null);
     try{setDirectory(await onListPreviewDemoAccounts());}
     catch(error){setDirectoryMessage(error instanceof Error?error.message:'Không đọc được danh sách DEMO.');}
     finally{setDirectoryBusy(false);}
@@ -226,6 +229,21 @@ export const CloudStorageModal: React.FC<CloudStorageModalProps> = ({
       if(demoCredentials?.username===username)setDemoCredentials(null);
       setDirectory(null);
       setDirectoryMessage('Đã xóa đúng tài khoản DEMO '+username+'.');
+      setDirectory(await onListPreviewDemoAccounts());
+    }catch(error){setDirectory(null);setDirectoryMessage(error instanceof Error?error.message:'Không xác nhận được thao tác. Hãy tải lại danh sách.');}
+    finally{setDirectoryBusy(false);}
+  };
+
+  const changeDirectoryStatus=async(username:string,active:boolean)=>{
+    if(!onChangePreviewDemoAccountStatus||!onListPreviewDemoAccounts||directoryBusy||
+      statusConfirm?.username!==username||statusConfirm.active!==active||
+      !directory?.accounts.some(a=>a.username===username&&a.active!==active))return;
+    setDirectoryBusy(true);setDirectoryMessage('');setStatusConfirm(null);setDirectoryConfirm('');
+    try{
+      await onChangePreviewDemoAccountStatus(username,active);
+      if(!active&&demoCredentials?.username===username)setDemoCredentials(null);
+      setDirectory(null);
+      setDirectoryMessage((active?'Đã mở khóa ':'Đã khóa ')+username+'. Không thay đổi dữ liệu thi.');
       setDirectory(await onListPreviewDemoAccounts());
     }catch(error){setDirectory(null);setDirectoryMessage(error instanceof Error?error.message:'Không xác nhận được thao tác. Hãy tải lại danh sách.');}
     finally{setDirectoryBusy(false);}
@@ -614,13 +632,25 @@ export const CloudStorageModal: React.FC<CloudStorageModalProps> = ({
               <button type="button" disabled={directoryBusy} onClick={()=>void loadDirectory()} className="w-full rounded-md border border-[#1F4D36] p-2 text-sm font-semibold disabled:opacity-50">Tải danh sách tài khoản DEMO</button>
               {directory && <>
                 <p className="text-xs">Đã tải {directory.accounts.length} tài khoản.{directory.truncated?' Chỉ hiển thị 50 tài khoản mới nhất.':''}</p>
-                <input aria-label="Tìm tên đăng nhập DEMO" value={directorySearch} onChange={e=>{setDirectorySearch(e.target.value);setDirectoryConfirm('');}} placeholder="Tìm tên đăng nhập DEMO" className="w-full rounded-md border p-2 text-sm"/>
+                <input aria-label="Tìm tên đăng nhập DEMO" value={directorySearch} onChange={e=>{setDirectorySearch(e.target.value);setDirectoryConfirm('');setStatusConfirm(null);}} placeholder="Tìm tên đăng nhập DEMO" className="w-full rounded-md border p-2 text-sm"/>
                 {directory.accounts.filter(a=>a.username.includes(directorySearch.trim().toLowerCase())).map(a=>(
                   <div key={a.username} className="space-y-1 rounded-md border bg-white p-2">
                     <p className="break-all text-xs font-semibold">{a.username}</p>
                     <p className="text-xs">{new Date(a.createdAt*1000).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'})} · {a.active?'Hoạt động':'Đã khóa'}</p>
                     <p className="text-xs">{a.hasExamData?'Có dữ liệu thi — không thể xóa':'Chưa có dữ liệu thi'}</p>
-                    {!a.hasExamData && <button type="button" disabled={directoryBusy} onClick={()=>setDirectoryConfirm(a.username)} className="rounded-md border border-red-700 px-2 py-1 text-xs text-red-700 disabled:opacity-50">Chọn xóa</button>}
+                    {onChangePreviewDemoAccountStatus && <button type="button" disabled={directoryBusy}
+                      onClick={()=>{setDirectoryConfirm('');setStatusConfirm({username:a.username,active:!a.active});}}
+                      className="mr-2 rounded-md border border-[#1F4D36] px-2 py-1 text-xs text-[#1F4D36] disabled:opacity-50">
+                      {a.active?'Chọn khóa':'Chọn mở khóa'}
+                    </button>}
+                    {statusConfirm?.username===a.username && <div className="space-y-1 rounded-md border p-2">
+                      <p className="text-xs font-semibold">Xác nhận {statusConfirm.active?'mở khóa':'khóa'} đúng tài khoản {a.username}?</p>
+                      <p className="text-xs">Không xóa dữ liệu thi. Mở khóa không xóa bộ đếm sai mật khẩu; phiên Firebase cũ chưa bị thu hồi.</p>
+                      <button type="button" disabled={directoryBusy} onClick={()=>void changeDirectoryStatus(a.username,statusConfirm.active)}
+                        className="rounded-md bg-[#1F4D36] px-2 py-1 text-xs text-white disabled:opacity-50">Xác nhận {statusConfirm.active?'mở khóa':'khóa'}</button>
+                      <button type="button" disabled={directoryBusy} onClick={()=>setStatusConfirm(null)} className="ml-2 rounded-md border px-2 py-1 text-xs">Hủy</button>
+                    </div>}
+                    {!a.hasExamData && <button type="button" disabled={directoryBusy} onClick={()=>{setStatusConfirm(null);setDirectoryConfirm(a.username);}} className="rounded-md border border-red-700 px-2 py-1 text-xs text-red-700 disabled:opacity-50">Chọn xóa</button>}
                     {directoryConfirm===a.username && <div className="space-y-1">
                       <p className="text-xs font-semibold">Xác nhận xóa vĩnh viễn đúng tài khoản {a.username}?</p>
                       <button type="button" disabled={directoryBusy} onClick={()=>void deleteDirectoryAccount(a.username)} className="rounded-md bg-red-700 px-2 py-1 text-xs text-white disabled:opacity-50">Xác nhận xóa</button>

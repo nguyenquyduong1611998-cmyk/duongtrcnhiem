@@ -27,7 +27,7 @@ import { Navbar } from './components/Navbar';
 import { QuizFlow } from './components/QuizFlow';
 import { TopicsView } from './components/TopicsView';
 import { DEFAULT_ACCOUNTS } from './data/defaultData';
-import {hasPreviewStudentProof,readPreviewStudentProof,type PreviewStudentProof} from './utils/phase8bPreviewStudentSession';
+import {hasPreviewStudentProof,readPreviewStudentProof,PreviewStudentCheckError,type PreviewStudentProof} from './utils/phase8bPreviewStudentSession';
 import { selectPreviewSession, legacyPasswordBlocked } from './utils/phase8aPreviewSession';
 import { isDirectGoogleAdminEnabled, verifyDirectGoogleAdmin, findDirectAdminAccount } from './utils/phase8aDirectGoogleAdmin';
 import { readPhase6AdminSummary } from './utils/phase6Results';
@@ -260,9 +260,10 @@ export default function App() {
     const user=firebaseUser,username=cachedStudentName,epoch=++studentCheckEpoch.current;
     let alive=true,running=false,controller:AbortController|null=null;
     const isCurrent=()=>alive&&studentCheckEpoch.current===epoch&&auth.currentUser===user;
+    const isOffline=()=>navigator.onLine===false;
     const check=async()=>{
       if(running||!isCurrent())return;
-      if(navigator.onLine===false){
+      if(isOffline()){
         setSessionCheckMessage('Cần kết nối mạng để xác minh phiên DEMO từ D1.');
         return;
       }
@@ -277,9 +278,8 @@ export default function App() {
         }
       }catch(error){
         if(isCurrent()){
-          if(navigator.onLine!==false)setVerifiedDemoProof(null);
-          setSessionCheckMessage(navigator.onLine===false?'Cần kết nối mạng để xác minh phiên DEMO từ D1.':
-            error instanceof Error&&error.name!=='AbortError'?error.message:'Chưa xác minh được tài khoản DEMO từ D1.');
+          if(error instanceof PreviewStudentCheckError||!isOffline())setVerifiedDemoProof(null);
+          setSessionCheckMessage(error instanceof PreviewStudentCheckError?error.message:isOffline()?'Cần kết nối mạng để xác minh phiên DEMO từ D1.':'Chưa xác minh được tài khoản DEMO từ D1.');
         }
       }finally{
         window.clearTimeout(timeout);running=false;controller=null;

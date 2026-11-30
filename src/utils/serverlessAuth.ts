@@ -50,6 +50,7 @@ async function postStaging(path: string, body: Record<string, unknown>, idToken?
       throw new Error('Mật khẩu tạm đã thay đổi hoặc tài khoản vừa được chỉnh sửa. Hãy yêu cầu Admin cấp mật khẩu tạm mới.');
     if (res.status === 400 && result?.error === 'INVALID_NEW_PASSWORD')
       throw new Error('Mật khẩu mới phải dài 12–128 ký tự, có chữ hoa, chữ thường, số và ký tự đặc biệt, không có khoảng trắng và khác mật khẩu cũ.');
+    if (res.status === 409 && result?.error === 'DEMO_DELETE_BLOCKED') throw new Error('Không xóa: tài khoản không còn tồn tại hoặc đã có dữ liệu thi.');
     if (res.status === 403) throw new Error('Google Admin không được máy chủ xác nhận. Hãy kiểm tra tài khoản Google và kết nối lại.');
     if (res.status === 429) throw new Error('Đã thử đăng nhập quá nhiều lần. Hãy đợi 15 phút.');
     if (res.status === 401) throw new Error('Tên tài khoản hoặc mật khẩu không đúng.');
@@ -92,6 +93,24 @@ export async function provisionDemoStudent(idToken: string): Promise<DemoStudent
     throw new Error('Dữ liệu đăng ký demo từ máy chủ không hợp lệ.');
   }
   return {username:result.username,password:result.password,role:'student'};
+}
+export interface PreviewDemoAccount {
+  username:string;
+  active:boolean;
+  createdAt:number;
+  hasExamData:boolean;
+}
+export async function listPreviewDemoAccounts(idToken:string):Promise<{accounts:PreviewDemoAccount[];truncated:boolean}> {
+  const res=await postStaging('/api/auth/admin/demo',{action:'list'},idToken);
+  if(res.mode!=='synthetic-only'||typeof res.truncated!=='boolean'||!Array.isArray(res.accounts)||res.accounts.length>50||
+    res.accounts.some((r:unknown)=>{
+      if(!r||typeof r!=='object')return true;
+      const x=r as Record<string,unknown>;
+      return typeof x.username!=='string'||!/^test_hv_[a-f0-9]{12}$/.test(x.username)||
+        typeof x.active!=='boolean'||typeof x.hasExamData!=='boolean'||
+        typeof x.createdAt!=='number'||!Number.isSafeInteger(x.createdAt)||x.createdAt<=0;
+    }))throw new Error('Danh sách DEMO không hợp lệ.');
+  return {accounts:res.accounts.map((r:PreviewDemoAccount)=>({username:r.username,active:r.active,createdAt:r.createdAt,hasExamData:r.hasExamData})),truncated:res.truncated};
 }
 export async function deleteDemoStudent(idToken: string, username: string): Promise<void> {
   if (!/^test_hv_[a-f0-9]{12}$/.test(username)) throw new Error('Không phải tài khoản demo.');

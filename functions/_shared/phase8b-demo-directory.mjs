@@ -28,3 +28,16 @@ export async function deleteUnusedPreviewDemoAccount(db,username){
   if(results[1].meta?.changes!==1)return json({error:'DEMO_DELETE_BLOCKED'},409);
   return json({deleted:true,username});
 }
+
+ // Administrative lock is independent of the temporary login failure counter.
+ // Preserve UID, credentials, attempts, sessions, submissions and login counters.
+ export async function changePreviewDemoAccountStatus(db,username,active){
+   if(typeof username!=='string'||!name.test(username)||typeof active!=='boolean')
+     return json({error:'INVALID_DEMO_STATUS'},400);
+   // Compare-and-set prevents a stale list from changing an already changed row.
+   const result=await db.prepare(`UPDATE demo_students SET active=? WHERE username=? AND ${synthetic} AND active=?`)
+     .bind(active?1:0,username,active?0:1).run();
+   if(result.success!==true)throw Error('DEMO_STATUS_WRITE_FAILED');
+   if(result.meta?.changes!==1)return json({error:'DEMO_STATUS_CHANGED'},409);
+   return json({mode:'synthetic-only',username,active});
+ }

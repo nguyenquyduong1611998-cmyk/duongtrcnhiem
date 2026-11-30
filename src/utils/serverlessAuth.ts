@@ -50,6 +50,7 @@ async function postStaging(path: string, body: Record<string, unknown>, idToken?
       throw new Error('Mật khẩu tạm đã thay đổi hoặc tài khoản vừa được chỉnh sửa. Hãy yêu cầu Admin cấp mật khẩu tạm mới.');
     if (res.status === 400 && result?.error === 'INVALID_NEW_PASSWORD')
       throw new Error('Mật khẩu mới phải dài 12–128 ký tự, có chữ hoa, chữ thường, số và ký tự đặc biệt, không có khoảng trắng và khác mật khẩu cũ.');
+    if (res.status === 409 && result?.error === 'DEMO_STATUS_CHANGED') throw new Error('Trạng thái đã thay đổi hoặc tài khoản không còn tồn tại. Hãy tải lại danh sách.');
     if (res.status === 409 && result?.error === 'DEMO_DELETE_BLOCKED') throw new Error('Không xóa: tài khoản không còn tồn tại hoặc đã có dữ liệu thi.');
     if (res.status === 403) throw new Error('Google Admin không được máy chủ xác nhận. Hãy kiểm tra tài khoản Google và kết nối lại.');
     if (res.status === 429) throw new Error('Đã thử đăng nhập quá nhiều lần. Hãy đợi 15 phút.');
@@ -111,6 +112,12 @@ export async function listPreviewDemoAccounts(idToken:string):Promise<{accounts:
         typeof x.createdAt!=='number'||!Number.isSafeInteger(x.createdAt)||x.createdAt<=0;
     }))throw new Error('Danh sách DEMO không hợp lệ.');
   return {accounts:res.accounts.map((r:PreviewDemoAccount)=>({username:r.username,active:r.active,createdAt:r.createdAt,hasExamData:r.hasExamData})),truncated:res.truncated};
+}
+export async function changePreviewDemoAccountStatus(idToken:string,username:string,active:boolean):Promise<void>{
+  if(!/^test_hv_[a-f0-9]{12}$/.test(username)||typeof active!=='boolean')throw Error('Tài khoản DEMO hoặc trạng thái không hợp lệ.');
+  const res=await postStaging('/api/auth/admin/demo',{action:active?'unlock':'lock',username},idToken);
+  if(res.mode!=='synthetic-only'||res.username!==username||res.active!==active)
+    throw Error('Máy chủ chưa xác nhận đúng thay đổi trạng thái DEMO.');
 }
 export async function deleteDemoStudent(idToken: string, username: string): Promise<void> {
   if (!/^test_hv_[a-f0-9]{12}$/.test(username)) throw new Error('Không phải tài khoản demo.');

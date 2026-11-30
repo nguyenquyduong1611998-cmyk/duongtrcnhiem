@@ -1,4 +1,4 @@
-import {json} from './auth.mjs';
+import {json,hashPassword,randomPassword} from './auth.mjs';
 // Exact lowercase synthetic identity only; never disclose UID, hash or salt.
 const name=/^test_hv_[a-f0-9]{12}$/;
 const synthetic="length(username)=20 AND username GLOB 'test_hv_*' AND substr(username,9) NOT GLOB '*[^a-f0-9]*' AND length(firebase_uid)=40 AND firebase_uid GLOB 'student_*' AND substr(firebase_uid,9) NOT GLOB '*[^a-f0-9]*'";
@@ -10,10 +10,11 @@ const noExams=[
 ].map(([table,col])=>`NOT EXISTS (SELECT 1 FROM ${table} WHERE ${col}=demo_students.firebase_uid)`).join(' AND ');
 const eligible=`username=? AND ${synthetic} AND ${noExams}`;
 export async function listPreviewDemoAccounts(db){
-  const result=await db.prepare(`SELECT username,active,created_at,(${noExams}) AS no_exams FROM demo_students WHERE ${synthetic} ORDER BY created_at DESC,username DESC LIMIT 51`).all();
+  const result=await db.prepare(`SELECT username,active,created_at,credential_version,(${noExams}) AS no_exams FROM demo_students WHERE ${synthetic} ORDER BY created_at DESC,username DESC LIMIT 51`).all();
   if(result.success!==true||!Array.isArray(result.results))throw Error('DIRECTORY_READ_FAILED');
+  if(result.results.some(row=>!Number.isSafeInteger(row.credential_version)||row.credential_version<0||row.credential_version>2147483647))throw Error('INVALID_CREDENTIAL_VERSION');
   return json({mode:'synthetic-only',truncated:result.results.length>50,accounts:result.results.slice(0,50).map(row=>({
-    username:row.username,active:row.active===1,createdAt:Number(row.created_at),hasExamData:row.no_exams!==1,
+    username:row.username,active:row.active===1,createdAt:Number(row.created_at),hasExamData:row.no_exams!==1,credentialVersion:row.credential_version,
   }))});
 }
 export async function deleteUnusedPreviewDemoAccount(db,username){
@@ -41,3 +42,26 @@ export async function deleteUnusedPreviewDemoAccount(db,username){
    if(result.meta?.changes!==1)return json({error:'DEMO_STATUS_CHANGED'},409);
    return json({mode:'synthetic-only',username,active});
  }
+
+
+// Preview-only DEMO reset. Server-generated password, no caller-supplied secret.
+// Preserve administrative lock and login failure counters; reset is not unlock.
+// The expected version comes from the confirmed directory row, not a fresh retry.
+// One UPDATE atomically replaces credentials and advances the session version.
+// Prevent resets while a timed session is unsubmitted and not yet expired.
+// Missing required schema fails closed. Already admitted requests are not canceled.
+const noRunningExam="NOT EXISTS (SELECT 1 FROM phase6_exam_sessions s WHERE s.student_uid=demo_students.firebase_uid AND s.expires_at>=unixepoch() AND NOT EXISTS (SELECT 1 FROM phase6_exam_submissions a WHERE a.session_id=s.session_id AND a.student_uid=s.student_uid))";
+export async function resetPreviewDemoAccountPassword(db,username,expectedVersion){
+  if(typeof username!=='string'||!name.test(username)||!Number.isSafeInteger(expectedVersion)||expectedVersion<0||expectedVersion>=2147483647)
+    return json({error:'INVALID_DEMO_RESET'},400);
+  const eligibleReset=`username=? AND ${synthetic} AND active=1 AND credential_version=? AND ${noRunningExam}`;
+  const candidate=await db.prepare(`SELECT username FROM demo_students WHERE ${eligibleReset}`).bind(username,expectedVersion).first();
+  if(candidate?.username!==username)return json({error:'DEMO_RESET_BLOCKED'},409);
+  const password=randomPassword();
+  const kdf=await hashPassword(password);
+  const result=await db.prepare(`UPDATE demo_students SET password_salt=?,password_hash=?,kdf_iterations=?,credential_version=credential_version+1 WHERE ${eligibleReset}`)
+    .bind(kdf.salt,kdf.hash,kdf.iterations,username,expectedVersion).run();
+  if(result.success!==true)throw Error('DEMO_RESET_WRITE_FAILED');
+  if(result.meta?.changes!==1)return json({error:'DEMO_RESET_BLOCKED'},409);
+  return json({mode:'synthetic-only',username,password,credentialVersion:expectedVersion+1});
+}

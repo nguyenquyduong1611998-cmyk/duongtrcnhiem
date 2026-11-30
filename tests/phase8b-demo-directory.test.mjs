@@ -32,7 +32,7 @@ test('list exposes only synthetic account metadata, no UID or secrets; exact unu
     const res=await (await listPreviewDemoAccounts(db)).json();
     assert.deepEqual(res,{mode:'synthetic-only',truncated:false,accounts:[
       {username:b,active:false,createdAt:1800000001,hasExamData:false,credentialVersion:0},
-      {username:a,active:true,createdAt:1800000000,hasExamData:false},
+      {username:a,active:true,createdAt:1800000000,hasExamData:false,credentialVersion:0},
     ]});
     assert.equal((await deleteUnusedPreviewDemoAccount(db,'legacy_user')).status,400);
     assert.equal((await deleteUnusedPreviewDemoAccount(db,a)).status,200);
@@ -137,7 +137,7 @@ test('reset changes only credentials/version, preserves history and counter, and
     assert.notEqual(current.password_hash,original.password_hash);
     assert.equal(equalSecret(await pbkdf2(old,current.password_salt,current.kdf_iterations),current.password_hash),false);
     assert.equal(equalSecret(await pbkdf2(body.password,current.password_salt,current.kdf_iterations),current.password_hash),true);
-    assert.deepEqual({...current,password_salt:original.password_salt,password_hash:original.password_hash,kdf_iterations:original.kdf_iterations,credential_version:0},original);
+    assert.deepEqual({...current,password_salt:original.password_salt,password_hash:original.password_hash,kdf_iterations:original.kdf_iterations,credential_version:0},{...original});
     assert.deepEqual(sqlite.prepare('SELECT * FROM demo_students WHERE username<>? ORDER BY username').all(a),others);
     assert.deepEqual(sqlite.prepare('SELECT * FROM login_attempts').all(),attempts);
     for(const [table,col] of refs)assert.equal(sqlite.prepare('SELECT '+col+' AS uid FROM '+table).get().uid,uidA);

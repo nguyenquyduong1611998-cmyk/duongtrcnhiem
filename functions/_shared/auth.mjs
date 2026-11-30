@@ -180,7 +180,8 @@ export async function verifiedGoogleIdentity(request,expectedUid) {
     const key=await crypto.subtle.importKey('jwk',jwk,{name:'RSASSA-PKCS1-v1_5',hash:'SHA-256'},false,['verify']);
     const verified=await crypto.subtle.verify('RSASSA-PKCS1-v1_5',key,bytesFromB64(parts[2]),te.encode(parts[0]+'.'+parts[1]));
     if(!verified)return null;
-    return {uid:payload.sub,emailVerified:payload.email_verified===true&&typeof payload.email==='string'&&payload.email.length>0&&payload.email.length<=320};
+    const emailVerified=payload.email_verified===true&&typeof payload.email==='string'&&payload.email.length>0&&payload.email.length<=320;
+    return {uid:payload.sub,emailVerified,email:emailVerified?payload.email:null};
   }catch{return null;}
 }
 // All existing Admin endpoints remain bootstrap-only.

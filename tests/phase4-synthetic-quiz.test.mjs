@@ -468,3 +468,55 @@ test('Preview self-session returns only signed active identity; refuses deleted 
     assert.equal((await onRequestPost({request:post('/api/auth/student/session',{},token),env:previewEnv})).status,404);
   }finally{f.sqlite.close();}
 });
+
+test('Preview signed version gate blocks pre-reset tokens and accepts only current version',async()=>{
+  const f=fixture();
+  const {readActivePreviewStudent}=await import('../functions/api/auth/student/session.js');
+  const host='https://feature-staging-demo-quiz-pi.duongtrcnhiem-test.pages.dev';
+  const req=token=>new Request(host+'/api/auth/student/session',{
+    method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+token},body:'{}',
+  });
+  const opts={now:NOW,keys:[jwk]};
+  try{
+    const legacy=await sign();
+    const v0=await sign({...payload,demo_credential_version:0});
+    const v1=await sign({...payload,demo_credential_version:1});
+    const v2=await sign({...payload,demo_credential_version:2});
+    assert.equal(await verifyActiveDemoQuizStudent(f.db,req(legacy),opts),UID_A);
+    assert.equal(await verifyActiveDemoQuizStudent(f.db,req(v0),opts),UID_A);
+    assert.equal(await verifyActiveDemoQuizStudent(f.db,req(v1),opts),null);
+    f.run('UPDATE demo_students SET credential_version=1 WHERE firebase_uid=?',UID_A);
+    for(const old of [legacy,v0,v2,await sign({...payload,demo_credential_version:'1'}),await sign({...payload,demo_credential_version:null})]){
+      assert.equal(await verifyActiveDemoQuizStudent(f.db,req(old),opts),null);
+      assert.equal((await readActivePreviewStudent(f.db,req(old),opts)).status,401);
+    }
+    assert.equal(await verifyActiveDemoQuizStudent(f.db,req(v1),opts),UID_A);
+    assert.deepEqual(await (await readActivePreviewStudent(f.db,req(v1),opts)).json(),{mode:'synthetic-only',active:true,uid:UID_A,username:USER_A});
+    // Legacy token for a different, unchanged account remains valid.
+    const other=await sign({...payload,sub:UID_B,user_id:UID_B});
+    assert.equal(await verifyActiveDemoQuizStudent(f.db,req(other),opts),UID_B);
+    f.run('UPDATE demo_students SET active=0 WHERE firebase_uid=?',UID_A);
+    assert.equal(await verifyActiveDemoQuizStudent(f.db,req(v1),opts),null);
+    // Canonical staging behavior remains unchanged (separate D1 in deployment).
+    f.run('UPDATE demo_students SET active=1 WHERE firebase_uid=?',UID_A);
+    assert.equal(await verifyActiveDemoQuizStudent(f.db,post('/api/demo-quiz/student',{},legacy),opts),UID_A);
+  }finally{f.sqlite.close();}
+});
+test('credential version migration preserves old account and score rows, defaults to zero, and fails closed if absent',async()=>{
+  const f=fixture();
+  try{
+    f.sqlite.exec('ALTER TABLE demo_students DROP COLUMN credential_version');
+    const before=f.get('SELECT * FROM demo_students WHERE firebase_uid=?',UID_A);
+    const preview=new Request('https://feature-staging-demo-quiz-pi.duongtrcnhiem-test.pages.dev/api/auth/student/session',{
+      method:'POST',headers:{authorization:'Bearer '+await sign(),'content-type':'application/json'},body:'{}',
+    });
+    await assert.rejects(verifyActiveDemoQuizStudent(f.db,preview,{now:NOW,keys:[jwk]}));
+    await handleDemoQuizStudent(f.db,UID_A,{action:'submit',answerIndex:1});
+    const score=f.get('SELECT * FROM synthetic_graded_attempts WHERE firebase_uid=?',UID_A);
+    f.sqlite.exec(readFileSync('serverless/d1-phase8b-preview-credential-version.sql','utf8'));
+    assert.deepEqual({...f.get('SELECT * FROM demo_students WHERE firebase_uid=?',UID_A)},{...before,credential_version:0});
+    assert.deepEqual(f.get('SELECT * FROM synthetic_graded_attempts WHERE firebase_uid=?',UID_A),score);
+    assert.equal(await verifyActiveDemoQuizStudent(f.db,preview,{now:NOW,keys:[jwk]}),UID_A);
+    assert.throws(()=>f.sqlite.exec(readFileSync('serverless/d1-phase8b-preview-credential-version.sql','utf8')));
+  }finally{f.sqlite.close();}
+});

@@ -135,12 +135,15 @@ export async function signJwt(env,body) {
   const sig=await crypto.subtle.sign('RSASSA-PKCS1-v1_5',await rsaKey(env.FIREBASE_PRIVATE_KEY),te.encode(input));
   return input+'.'+encodeB64(new Uint8Array(sig));
 }
-export async function mintFirebaseToken(env,uid) {
+export async function mintFirebaseToken(env,uid,credentialVersion) {
+  if(credentialVersion!==undefined&&(!Number.isSafeInteger(credentialVersion)||credentialVersion<0||credentialVersion>2147483647))
+    throw Error('INVALID_CREDENTIAL_VERSION');
   const now=Math.floor(Date.now()/1000);
   return signJwt(env,{
     iss:env.FIREBASE_SERVICE_ACCOUNT_EMAIL,sub:env.FIREBASE_SERVICE_ACCOUNT_EMAIL,
     aud:'https://identitytoolkit.googleapis.com/google.identity.identitytoolkit.v1.IdentityToolkit',
     iat:now,exp:now+3600,uid,
+    ...(credentialVersion===undefined?{}:{claims:{demo_credential_version:credentialVersion}}),
   });
 }
 

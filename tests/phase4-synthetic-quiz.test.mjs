@@ -439,3 +439,32 @@ test('both public endpoints default OFF; Admin endpoint requires real signed Adm
     assert.equal(f.count(),0);
   }finally{f.sqlite.close();}
 });
+
+test('Preview self-session returns only signed active identity; refuses deleted or inactive accounts',async()=>{
+  const {readActivePreviewStudent,onRequestPost}=await import('../functions/api/auth/student/session.js');
+  const f=fixture();
+  const host='https://feature-staging-demo-quiz-pi.duongtrcnhiem-test.pages.dev';
+  const make=(token,body={})=>new Request(host+'/api/auth/student/session',{
+    method:'POST',headers:{origin:host,'content-type':'application/json',authorization:'Bearer '+token},body:JSON.stringify(body),
+  });
+  try{
+    const token=await sign();
+    const opts={now:NOW,keys:[jwk]};
+    let r=await readActivePreviewStudent(f.db,make(token),opts);
+    assert.equal(r.status,200);
+    assert.match(r.headers.get('cache-control'),/no-store/);
+    assert.deepEqual(await r.json(),{mode:'synthetic-only',active:true,uid:UID_A,username:USER_A});
+    assert.equal((await readActivePreviewStudent(f.db,make(await sign({...payload,firebase:{sign_in_provider:'google.com'}})),opts)).status,401);
+    assert.equal((await readActivePreviewStudent(f.db,make('invalid'),opts)).status,401);
+    f.run('UPDATE demo_students SET active=0 WHERE firebase_uid=?',UID_A);
+    assert.equal((await readActivePreviewStudent(f.db,make(token),opts)).status,401);
+    f.run('DELETE FROM demo_students WHERE firebase_uid=?',UID_A);
+    assert.equal((await readActivePreviewStudent(f.db,make(token),opts)).status,401);
+    assert.equal((await readActivePreviewStudent(f.db,make(await sign({...payload,sub:UID_B,user_id:UID_B})),opts)).status,200);
+    assert.equal((await onRequestPost({request:make(token),env:{}})).status,404);
+    const previewEnv={PHASE4_PREVIEW_HOST_OPT_IN:'true',PHASE4_STAGING_HOSTNAME:new URL(host).hostname};
+    assert.equal((await onRequestPost({request:make(token,{uid:UID_B}),env:previewEnv})).status,400);
+    assert.equal((await onRequestPost({request:make(token),env:previewEnv})).status,503);
+    assert.equal((await onRequestPost({request:post('/api/auth/student/session',{},token),env:previewEnv})).status,404);
+  }finally{f.sqlite.close();}
+});

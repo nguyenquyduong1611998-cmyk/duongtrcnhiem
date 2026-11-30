@@ -50,6 +50,7 @@ async function postStaging(path: string, body: Record<string, unknown>, idToken?
       throw new Error('Mật khẩu tạm đã thay đổi hoặc tài khoản vừa được chỉnh sửa. Hãy yêu cầu Admin cấp mật khẩu tạm mới.');
     if (res.status === 400 && result?.error === 'INVALID_NEW_PASSWORD')
       throw new Error('Mật khẩu mới phải dài 12–128 ký tự, có chữ hoa, chữ thường, số và ký tự đặc biệt, không có khoảng trắng và khác mật khẩu cũ.');
+    if (res.status === 409 && result?.error === 'DEMO_RESET_BLOCKED') throw new Error('Không đặt lại: tài khoản đã thay đổi, bị khóa, không tồn tại hoặc còn bài thi đang diễn ra. Hãy tải lại danh sách.');
     if (res.status === 409 && result?.error === 'DEMO_STATUS_CHANGED') throw new Error('Trạng thái đã thay đổi hoặc tài khoản không còn tồn tại. Hãy tải lại danh sách.');
     if (res.status === 409 && result?.error === 'DEMO_DELETE_BLOCKED') throw new Error('Không xóa: tài khoản không còn tồn tại hoặc đã có dữ liệu thi.');
     if (res.status === 403) throw new Error('Google Admin không được máy chủ xác nhận. Hãy kiểm tra tài khoản Google và kết nối lại.');
@@ -100,6 +101,7 @@ export interface PreviewDemoAccount {
   active:boolean;
   createdAt:number;
   hasExamData:boolean;
+  credentialVersion:number;
 }
 export async function listPreviewDemoAccounts(idToken:string):Promise<{accounts:PreviewDemoAccount[];truncated:boolean}> {
   const res=await postStaging('/api/auth/admin/demo',{action:'list'},idToken);
@@ -109,15 +111,30 @@ export async function listPreviewDemoAccounts(idToken:string):Promise<{accounts:
       const x=r as Record<string,unknown>;
       return typeof x.username!=='string'||!/^test_hv_[a-f0-9]{12}$/.test(x.username)||
         typeof x.active!=='boolean'||typeof x.hasExamData!=='boolean'||
+        typeof x.credentialVersion!=='number'||!Number.isSafeInteger(x.credentialVersion)||x.credentialVersion<0||x.credentialVersion>2147483647||
         typeof x.createdAt!=='number'||!Number.isSafeInteger(x.createdAt)||x.createdAt<=0;
     }))throw new Error('Danh sách DEMO không hợp lệ.');
-  return {accounts:res.accounts.map((r:PreviewDemoAccount)=>({username:r.username,active:r.active,createdAt:r.createdAt,hasExamData:r.hasExamData})),truncated:res.truncated};
+  return {accounts:res.accounts.map((r:PreviewDemoAccount)=>({username:r.username,active:r.active,createdAt:r.createdAt,hasExamData:r.hasExamData,credentialVersion:r.credentialVersion})),truncated:res.truncated};
 }
 export async function changePreviewDemoAccountStatus(idToken:string,username:string,active:boolean):Promise<void>{
   if(!/^test_hv_[a-f0-9]{12}$/.test(username)||typeof active!=='boolean')throw Error('Tài khoản DEMO hoặc trạng thái không hợp lệ.');
   const res=await postStaging('/api/auth/admin/demo',{action:active?'unlock':'lock',username},idToken);
   if(res.mode!=='synthetic-only'||res.username!==username||res.active!==active)
     throw Error('Máy chủ chưa xác nhận đúng thay đổi trạng thái DEMO.');
+}
+export interface PreviewDemoResetReceipt {
+  username:string;
+  password:string;
+  credentialVersion:number;
+}
+export async function resetPreviewDemoAccountPassword(idToken:string,username:string,expectedVersion:number):Promise<PreviewDemoResetReceipt>{
+  if(!/^test_hv_[a-f0-9]{12}$/.test(username)||!Number.isSafeInteger(expectedVersion)||expectedVersion<0||expectedVersion>=2147483647)
+    throw Error('Tài khoản DEMO hoặc phiên bản không hợp lệ.');
+  const res=await postStaging('/api/auth/admin/demo',{action:'reset-password',username,expectedVersion},idToken);
+  if(res.mode!=='synthetic-only'||res.username!==username||res.credentialVersion!==expectedVersion+1||
+    typeof res.password!=='string'||! /^[A-Za-z0-9_-]{24}$/.test(res.password))
+    throw Error('Không xác nhận được mật khẩu mới. Tải lại danh sách trước khi quyết định cấp lại.');
+  return {username,password:res.password,credentialVersion:res.credentialVersion};
 }
 export async function deleteDemoStudent(idToken: string, username: string): Promise<void> {
   if (!/^test_hv_[a-f0-9]{12}$/.test(username)) throw new Error('Không phải tài khoản demo.');

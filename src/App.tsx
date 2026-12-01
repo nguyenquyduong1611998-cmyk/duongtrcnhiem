@@ -34,6 +34,7 @@ import {hasPreviewStudentProof,readPreviewStudentProof,PreviewStudentCheckError,
 import { selectPreviewSession, legacyPasswordBlocked } from './utils/phase8aPreviewSession';
 import { isDirectGoogleAdminEnabled, verifyDirectGoogleAdmin, findDirectAdminAccount } from './utils/phase8aDirectGoogleAdmin';
 import { readPhase6AdminSummary } from './utils/phase6Results';
+import {isLegacyFirestorePausedNow,hasPausedPreviewAdminSession,LEGACY_FIRESTORE_PAUSED_MESSAGE} from './utils/phase8bLegacyFirestorePause';
 import {
   BOOTSTRAPPED_ADMIN_EMAIL,
   BOOTSTRAPPED_ADMIN_UID,
@@ -196,6 +197,7 @@ export default function App() {
   const directGoogleAdminEnabled = isDirectGoogleAdminEnabled(
     IS_FIREBASE_STAGING, typeof window === 'undefined' ? '' : window.location.hostname,
   );
+  const legacyFirestorePaused=isLegacyFirestorePausedNow(IS_FIREBASE_STAGING);
   const [cloudState, setCloudState] = useState<CloudStorageState>({
     authReady: false,
     connected: false,
@@ -303,7 +305,11 @@ export default function App() {
 
   // A browser-local 'admin' role alone cannot grant Admin panel access on staging.
   // Sensitive operations continue to be enforced by Firebase Security Rules.
-  const adminAccessAllowed = !IS_FIREBASE_STAGING || (
+  const adminAccessAllowed = legacyFirestorePaused ? hasPausedPreviewAdminSession(
+    currentUser?.role, cloudState.connected, BOOTSTRAPPED_ADMIN_UID,
+    firebaseUser?.uid??null,auth.currentUser?.uid??null,verifiedAdminUid,
+    !!firebaseUser&&auth.currentUser===firebaseUser,
+  ) : !IS_FIREBASE_STAGING || (
     currentUser?.role === 'admin' &&
     cloudState.connected &&
     cloudState.isCloudAdmin &&
@@ -313,6 +319,7 @@ export default function App() {
 
   // Serialize all Firestore writes in strict FIFO order so topics always finish before attempts
   const enqueueCloudWrite = useCallback((task: () => Promise<void>) => {
+    if(legacyFirestorePaused)return Promise.resolve();
     activeWriteCountRef.current += 1;
     setCloudState((prev) => ({ ...prev, syncing: true, error: null }));
 
@@ -397,7 +404,7 @@ export default function App() {
       setFirebaseUser(user);
       let isAdmin = false;
       try {
-        isAdmin = await checkIsCloudAdmin(user);
+        isAdmin = legacyFirestorePaused ? false : await checkIsCloudAdmin(user);
       } catch (err) {
         console.error('Admin check failed:', err);
       }
@@ -410,18 +417,18 @@ export default function App() {
         userEmail: user.email,
         userDisplayName: user.displayName,
         isCloudAdmin: isAdmin,
-        syncing: true,
+        syncing: !legacyFirestorePaused,
         error: null,
       }));
     });
 
     return () => { generation++; unsubscribe(); };
-  }, []);
+  }, [legacyFirestorePaused]);
 
   // Public real-time Firestore subscription on ALL student/guest devices (NO Google Sign-In required!)
   // Automatically pulls live Topics, Questions, Hashed Account Directory, and Honor Entries from Firestore.
   useEffect(() => {
-    if (cloudState.connected) {
+    if (legacyFirestorePaused || cloudState.connected) {
       return;
     }
 
@@ -504,11 +511,11 @@ export default function App() {
       cancelled = true;
       unsubscribePublic();
     };
-  }, [cloudState.connected]);
+  }, [cloudState.connected, legacyFirestorePaused]);
 
   // Connect to cloud. On staging, read-only initialization requires an internal admin session.
   useEffect(() => {
-    if (!cloudState.authReady || !cloudState.connected || !firebaseUser) {
+    if (legacyFirestorePaused || !cloudState.authReady || !cloudState.connected || !firebaseUser) {
       return;
     }
     // A Google admin token must never import data from a student/guest local session.
@@ -651,7 +658,7 @@ export default function App() {
       cancelled = true;
       if (unsubscribeListeners) unsubscribeListeners();
     };
-  }, [cloudState.authReady, cloudState.connected, cloudState.isCloudAdmin, firebaseUser, currentUser?.id, currentUser?.role]);
+  }, [cloudState.authReady, cloudState.connected, cloudState.isCloudAdmin, firebaseUser, currentUser?.id, currentUser?.role, legacyFirestorePaused]);
 
   // Auto re-sync when network connection comes back online
   useEffect(() => {
@@ -777,6 +784,7 @@ const isAdmin = await checkIsCloudAdmin(signedInUser).catch(() => false);
   }, []);
 
   const handleTestStagingWrite = useCallback(async () => {
+    if(legacyFirestorePaused)throw Error(LEGACY_FIRESTORE_PAUSED_MESSAGE);
     if (!IS_FIREBASE_STAGING || !firebaseUser || !cloudState.connected ||
         !cloudState.isCloudAdmin || currentUser?.role !== 'admin') {
       throw new Error('Cần đăng nhập cả Admin nội bộ và Google Admin trên Firebase staging.');
@@ -785,6 +793,7 @@ const isAdmin = await checkIsCloudAdmin(signedInUser).catch(() => false);
   }, [firebaseUser, cloudState.connected, cloudState.isCloudAdmin, currentUser?.role]);
 
   const handleCreateStagingTestTopic = useCallback(async () => {
+    if(legacyFirestorePaused)throw Error(LEGACY_FIRESTORE_PAUSED_MESSAGE);
     if (!IS_FIREBASE_STAGING || !firebaseUser || !cloudState.connected ||
         !cloudState.isCloudAdmin || currentUser?.role !== 'admin') {
       throw new Error('Chỉ Admin đã kết nối Google staging được tạo chuyên đề giả.');
@@ -793,6 +802,7 @@ const isAdmin = await checkIsCloudAdmin(signedInUser).catch(() => false);
   }, [firebaseUser, cloudState.connected, cloudState.isCloudAdmin, currentUser?.role]);
 
   const handleDeleteStagingTestTopic = useCallback(async () => {
+    if(legacyFirestorePaused)throw Error(LEGACY_FIRESTORE_PAUSED_MESSAGE);
     if (!IS_FIREBASE_STAGING || !firebaseUser || !cloudState.connected ||
         !cloudState.isCloudAdmin || currentUser?.role !== 'admin') {
       throw new Error('Chỉ Admin đã kết nối Google staging được xóa chuyên đề giả.');
@@ -801,6 +811,7 @@ const isAdmin = await checkIsCloudAdmin(signedInUser).catch(() => false);
   }, [firebaseUser, cloudState.connected, cloudState.isCloudAdmin, currentUser?.role]);
 
   const handleCreateStagingAccountProbe = useCallback(async () => {
+    if(legacyFirestorePaused)throw Error(LEGACY_FIRESTORE_PAUSED_MESSAGE);
     if (!IS_FIREBASE_STAGING || !firebaseUser || !cloudState.connected ||
         !cloudState.isCloudAdmin || currentUser?.role !== 'admin') {
       throw new Error('Chỉ tài khoản Admin của Firebase staging được tạo bản ghi giả.');
@@ -809,6 +820,7 @@ const isAdmin = await checkIsCloudAdmin(signedInUser).catch(() => false);
   }, [firebaseUser, cloudState.connected, cloudState.isCloudAdmin, currentUser?.role]);
 
   const handleDeleteStagingAccountProbe = useCallback(async () => {
+    if(legacyFirestorePaused)throw Error(LEGACY_FIRESTORE_PAUSED_MESSAGE);
     if (!IS_FIREBASE_STAGING || !firebaseUser || !cloudState.connected ||
         !cloudState.isCloudAdmin || currentUser?.role !== 'admin') {
       throw new Error('Chỉ tài khoản Admin của Firebase staging được xóa bản ghi giả.');
@@ -914,11 +926,11 @@ const isAdmin = await checkIsCloudAdmin(signedInUser).catch(() => false);
   }, [getVerifiedStagingAdminIdToken]);
 
   const handleProvisionDemoStudent = useCallback(async () => {
-    if (!IS_FIREBASE_STAGING || currentUser?.role !== 'admin' || !cloudState.isCloudAdmin || !firebaseUser) {
+    if (!IS_FIREBASE_STAGING || currentUser?.role !== 'admin' || !(legacyFirestorePaused ? adminAccessAllowed : cloudState.isCloudAdmin) || !firebaseUser) {
       throw new Error('Cần đăng nhập Admin nội bộ và Google Admin trên staging.');
     }
     return provisionDemoStudent(await firebaseUser.getIdToken());
-  }, [currentUser?.role, cloudState.isCloudAdmin, firebaseUser]);
+  }, [currentUser?.role, cloudState.isCloudAdmin, firebaseUser, legacyFirestorePaused, adminAccessAllowed]);
   const handleListPreviewDemoAccounts = useCallback(async () => {
     if(!directGoogleAdminEnabled||!adminAccessAllowed||!firebaseUser||auth.currentUser?.uid!==firebaseUser.uid){
       throw new Error('Cần xác minh Google Admin trên Preview.');
@@ -942,13 +954,14 @@ const isAdmin = await checkIsCloudAdmin(signedInUser).catch(() => false);
     return receipt;
   },[directGoogleAdminEnabled,adminAccessAllowed,firebaseUser]);
   const handleDeleteDemoStudent = useCallback(async (username: string) => {
-    if (!IS_FIREBASE_STAGING || currentUser?.role !== 'admin' || !cloudState.isCloudAdmin || !firebaseUser) {
+    if (!IS_FIREBASE_STAGING || currentUser?.role !== 'admin' || !(legacyFirestorePaused ? adminAccessAllowed : cloudState.isCloudAdmin) || !firebaseUser) {
       throw new Error('Cần đăng nhập Admin nội bộ và Google Admin trên staging.');
     }
     await deleteDemoStudent(await firebaseUser.getIdToken(), username);
-  }, [currentUser?.role, cloudState.isCloudAdmin, firebaseUser]);
+  }, [currentUser?.role, cloudState.isCloudAdmin, firebaseUser, legacyFirestorePaused, adminAccessAllowed]);
 
   const handleSyncCloudNow = useCallback(async () => {
+    if(legacyFirestorePaused)return;
     if (!firebaseUser || !cloudState.connected) return;
     if (IS_FIREBASE_STAGING) {
       setCloudState((prev) => ({
@@ -1001,7 +1014,7 @@ const isAdmin = await checkIsCloudAdmin(signedInUser).catch(() => false);
       setVerifiedAdminUid(user.uid);
       setCloudState(prev => ({...prev, authReady:true, connected:true,
         userEmail:user.email, userDisplayName:user.displayName,
-        isCloudAdmin:true, syncing:false, error:null}));
+        isCloudAdmin:!legacyFirestorePaused, syncing:false, error:null}));
       setActiveQuizTopic(null);
       setActiveTab('topics');
       setCurrentUserId(account.id);
@@ -1110,6 +1123,7 @@ const isAdmin = await checkIsCloudAdmin(signedInUser).catch(() => false);
   };
 
   const handleUpdateAccounts = (nextAccounts: UserAccount[]) => {
+    if(legacyFirestorePaused)return;
     if (IS_FIREBASE_STAGING && !adminAccessAllowed) {
       setCloudState((prev) => ({
         ...prev,
@@ -1136,6 +1150,7 @@ const isAdmin = await checkIsCloudAdmin(signedInUser).catch(() => false);
   };
 
   const handleUpdateTopics = (nextTopics: Topic[]) => {
+    if(legacyFirestorePaused)return;
     if (IS_FIREBASE_STAGING && !adminAccessAllowed) {
       setCloudState((prev) => ({
         ...prev,
@@ -1162,6 +1177,7 @@ const isAdmin = await checkIsCloudAdmin(signedInUser).catch(() => false);
   };
 
   const handleUpdateAttempts = (nextAttempts: QuizAttempt[]) => {
+    if(legacyFirestorePaused)return;
     if (IS_FIREBASE_STAGING && !adminAccessAllowed) {
       setCloudState((prev) => ({
         ...prev,
@@ -1190,6 +1206,7 @@ const isAdmin = await checkIsCloudAdmin(signedInUser).catch(() => false);
 
   
 const handleCompleteAttempt = (newAttempt: QuizAttempt) => {
+    if(legacyFirestorePaused)return;
   const enrichedAttempt: QuizAttempt = {
     ...newAttempt,
     accountId: newAttempt.accountId || currentUser?.id,
@@ -1299,6 +1316,7 @@ const handleCompleteAttempt = (newAttempt: QuizAttempt) => {
               currentUser={currentUser}
               activeTab={activeTab}
               cloudConnected={cloudState.connected}
+              legacyFirestorePaused={legacyFirestorePaused}
               adminAccessAllowed={adminAccessAllowed}
               onSelectTab={(tab) => {
                 if (tab === 'admin' && !adminAccessAllowed) {
@@ -1313,7 +1331,7 @@ const handleCompleteAttempt = (newAttempt: QuizAttempt) => {
             />
 
             {/* Prompt Admin to connect Google Cloud Storage so Admin edits push live to all student/guest devices */}
-            {currentUser.role === 'admin' &&
+            {!legacyFirestorePaused && currentUser.role === 'admin' &&
               cloudState.authReady &&
               !cloudState.connected &&
               !dismissedCloudBanner && (
@@ -1348,6 +1366,7 @@ const handleCompleteAttempt = (newAttempt: QuizAttempt) => {
               )}
 
             <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 py-8">
+              {legacyFirestorePaused && <p role="status" className="mb-4 rounded-lg border border-[#BFD8C7] bg-white p-3 text-sm text-[#1F4D36]">{LEGACY_FIRESTORE_PAUSED_MESSAGE} Các bộ đề, lịch sử và bảng tuyên dương cũ tạm ẩn; không xóa dữ liệu. Mở chức năng D1 để kiểm tra dữ liệu máy chủ.</p>}
               <AnimatePresence mode="wait">
                 <motion.div
                   key={viewKey}
@@ -1356,7 +1375,7 @@ const handleCompleteAttempt = (newAttempt: QuizAttempt) => {
                   exit={{ opacity: 0, y: -8 }}
                   transition={{ duration: 0.2, ease: EASE_SMOOTH }}
                 >
-                  {activeQuizTopic ? (
+                  {activeQuizTopic && !legacyFirestorePaused ? (
                     <QuizFlow
                       topic={activeQuizTopic}
                       currentUser={currentUser}
@@ -1365,7 +1384,7 @@ const handleCompleteAttempt = (newAttempt: QuizAttempt) => {
                     />
                   ) : (
                     <>
-                      {activeTab === 'topics' && (
+                      {!legacyFirestorePaused && activeTab === 'topics' && (
                         <TopicsView
                           topics={IS_FIREBASE_STAGING ? topics.filter((t) => t.id !== STAGING_TEST_TOPIC_ID) : topics}
                           onStartTopic={(topic) => setActiveQuizTopic(topic)}
@@ -1404,7 +1423,7 @@ const handleCompleteAttempt = (newAttempt: QuizAttempt) => {
                          ) && (
                            <Phase6StudentExamPanel key={firebaseUser.uid} user={firebaseUser}/>
                          )}
-                      {activeTab === 'history' && (
+                      {!legacyFirestorePaused && activeTab === 'history' && (
                         <HistoryView
                           currentUser={currentUser}
                           attempts={historyAttempts}
@@ -1419,7 +1438,7 @@ const handleCompleteAttempt = (newAttempt: QuizAttempt) => {
                          ) && (
                            <Phase6ResultsPanel key={firebaseUser.uid} role="student" user={firebaseUser}/>
                          )}
-                      {activeTab === 'honor' && (
+                      {!legacyFirestorePaused && activeTab === 'honor' && (
                         <HonorBoardView
                           currentUser={currentUser}
                           attempts={honorBoardAttempts}
@@ -1427,7 +1446,7 @@ const handleCompleteAttempt = (newAttempt: QuizAttempt) => {
                           topics={topics}
                         />
                       )}
-                      {activeTab === 'admin' && currentUser.role === 'admin' && adminAccessAllowed && (
+                      {!legacyFirestorePaused && activeTab === 'admin' && currentUser.role === 'admin' && adminAccessAllowed && (
                         <AdminPanel
                           currentUser={currentUser}
                           accounts={accounts}
@@ -1500,6 +1519,7 @@ const handleCompleteAttempt = (newAttempt: QuizAttempt) => {
               {showCloudModal && (
                 <CloudStorageModal
                   cloud={cloudState}
+                  legacyFirestorePaused={legacyFirestorePaused}
                   localCounts={{
                     accounts: accounts.length,
                     topics: topics.length,
@@ -1509,13 +1529,13 @@ const handleCompleteAttempt = (newAttempt: QuizAttempt) => {
                   onCancelConnect={handleCancelConnectCloud}
                   onDisconnect={handleDisconnectCloud}
                   onSyncNow={handleSyncCloudNow}
-                  onTestWrite={IS_FIREBASE_STAGING ? handleTestStagingWrite : undefined}
-                  onCreateTestTopic={IS_FIREBASE_STAGING && cloudState.connected && cloudState.isCloudAdmin && currentUser?.role === 'admin' ? handleCreateStagingTestTopic : undefined}
-                  onReadTestTopic={IS_FIREBASE_STAGING ? readStagingTestTopic : undefined}
-                  onDeleteTestTopic={IS_FIREBASE_STAGING && cloudState.connected && cloudState.isCloudAdmin && currentUser?.role === 'admin' ? handleDeleteStagingTestTopic : undefined}
-                  onCreateTestAccount={IS_FIREBASE_STAGING && cloudState.connected && cloudState.isCloudAdmin && currentUser?.role === 'admin' ? handleCreateStagingAccountProbe : undefined}
-                  onReadTestAccount={IS_FIREBASE_STAGING ? readStagingAccountProbe : undefined}
-                  onDeleteTestAccount={IS_FIREBASE_STAGING && cloudState.connected && cloudState.isCloudAdmin && currentUser?.role === 'admin' ? handleDeleteStagingAccountProbe : undefined}
+                  onTestWrite={!legacyFirestorePaused && IS_FIREBASE_STAGING ? handleTestStagingWrite : undefined}
+                  onCreateTestTopic={!legacyFirestorePaused && IS_FIREBASE_STAGING && cloudState.connected && cloudState.isCloudAdmin && currentUser?.role === 'admin' ? handleCreateStagingTestTopic : undefined}
+                  onReadTestTopic={!legacyFirestorePaused && IS_FIREBASE_STAGING ? readStagingTestTopic : undefined}
+                  onDeleteTestTopic={!legacyFirestorePaused && IS_FIREBASE_STAGING && cloudState.connected && cloudState.isCloudAdmin && currentUser?.role === 'admin' ? handleDeleteStagingTestTopic : undefined}
+                  onCreateTestAccount={!legacyFirestorePaused && IS_FIREBASE_STAGING && cloudState.connected && cloudState.isCloudAdmin && currentUser?.role === 'admin' ? handleCreateStagingAccountProbe : undefined}
+                  onReadTestAccount={!legacyFirestorePaused && IS_FIREBASE_STAGING ? readStagingAccountProbe : undefined}
+                  onDeleteTestAccount={!legacyFirestorePaused && IS_FIREBASE_STAGING && cloudState.connected && cloudState.isCloudAdmin && currentUser?.role === 'admin' ? handleDeleteStagingAccountProbe : undefined}
                   disableBulkSync={IS_FIREBASE_STAGING}
                   onCreateDemoResultProbe={IS_FIREBASE_STAGING && currentUser?.role === 'student' && currentUser.id === firebaseUser?.uid && /^student_[a-f0-9]{32}$/.test(firebaseUser.uid) ? handleCreateDemoResultProbe : undefined}
                   onReadDemoResultProbe={IS_FIREBASE_STAGING && currentUser?.role === 'student' && currentUser.id === firebaseUser?.uid && /^student_[a-f0-9]{32}$/.test(firebaseUser.uid) ? handleReadDemoResultProbe : undefined}
@@ -1537,11 +1557,11 @@ const handleCompleteAttempt = (newAttempt: QuizAttempt) => {
                   onSetSyntheticD1AccountStatus={IS_FIREBASE_STAGING && adminAccessAllowed ? handleSetSyntheticD1AccountStatus : undefined}
                   onDeleteSyntheticD1Account={IS_FIREBASE_STAGING && adminAccessAllowed ? handleDeleteSyntheticD1Account : undefined}
                   onResetSyntheticD1AccountPassword={IS_FIREBASE_STAGING && adminAccessAllowed ? handleResetSyntheticD1AccountPassword : undefined}
-                  onProvisionDemoStudent={IS_FIREBASE_STAGING && cloudState.isCloudAdmin && currentUser?.role === 'admin' ? handleProvisionDemoStudent : undefined}
+                  onProvisionDemoStudent={IS_FIREBASE_STAGING && (legacyFirestorePaused ? adminAccessAllowed : cloudState.isCloudAdmin) && currentUser?.role === 'admin' ? handleProvisionDemoStudent : undefined}
                   onListPreviewDemoAccounts={directGoogleAdminEnabled && adminAccessAllowed ? handleListPreviewDemoAccounts : undefined}
                   onChangePreviewDemoAccountStatus={directGoogleAdminEnabled && adminAccessAllowed ? handleChangePreviewDemoAccountStatus : undefined}
                   onResetPreviewDemoAccountPassword={directGoogleAdminEnabled && adminAccessAllowed ? handleResetPreviewDemoAccountPassword : undefined}
-                  onDeleteDemoStudent={IS_FIREBASE_STAGING && cloudState.isCloudAdmin && currentUser?.role === 'admin' ? handleDeleteDemoStudent : undefined}
+                  onDeleteDemoStudent={IS_FIREBASE_STAGING && (legacyFirestorePaused ? adminAccessAllowed : cloudState.isCloudAdmin) && currentUser?.role === 'admin' ? handleDeleteDemoStudent : undefined}
                   onClose={() => setShowCloudModal(false)}
                 />
               )}

@@ -3,6 +3,8 @@ import {initializeApp,deleteApp} from 'firebase/app';
 import {initializeAuth,inMemoryPersistence,browserPopupRedirectResolver,GoogleAuthProvider,signInWithPopup,signOut,type User} from 'firebase/auth';
 import stagingConfig from '../../firebase-staging-config.json';
 import {auth,IS_FIREBASE_STAGING,BOOTSTRAPPED_ADMIN_UID} from '../firebase';
+import {Phase8bSafariGoogleHelp} from './Phase8bSafariGoogleHelp';
+import {needsPreviewSafariNow} from '../utils/phase8bIosGoogleAuth';
 import {isDirectGoogleAdminEnabled} from '../utils/phase8aDirectGoogleAdmin';
 
 export function isGoogleInviteUiEnabled(){
@@ -101,7 +103,7 @@ function Phase8bCandidateInvitePanel({disabled=false,onBusyChange}:{disabled?:bo
   const [busy,setBusy]=useState(false);
   const pending=useRef(false);
   const run=async(action:'accept'|'role')=>{
-    if(disabled||pending.current||!isGoogleInviteUiEnabled())return;
+    if(disabled||pending.current||!isGoogleInviteUiEnabled()||needsPreviewSafariNow(IS_FIREBASE_STAGING))return;
     pending.current=true;onBusyChange(true);setBusy(true);setNotice('');
     // Dedicated memory-only Firebase Auth instance, never the main app session.
     let app:ReturnType<typeof initializeApp>|null=null;
@@ -129,6 +131,7 @@ function Phase8bCandidateInvitePanel({disabled=false,onBusyChange}:{disabled?:bo
     }
   };
   if(!isGoogleInviteUiEnabled())return null;
+  if(needsPreviewSafariNow(IS_FIREBASE_STAGING))return <Phase8bSafariGoogleHelp purpose="observer"/>;
   return <section className="space-y-3">
     <p className="text-xs">Xác minh Gmail bằng phiên riêng, không vào giao diện Admin.</p>
     <input aria-label="ID lời mời" placeholder="ID lời mời" className={base} value={inviteId} disabled={busy||disabled} onChange={e=>setInviteId(e.target.value.trim())} autoComplete="off"/>

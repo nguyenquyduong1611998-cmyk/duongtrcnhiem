@@ -298,7 +298,10 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onChangeSynth
           </form>
           {onGoogleAdminLogin && (
             <div className="mt-5 pt-4 border-t border-[#DDE3DC] space-y-2">
-              {useSafariForGoogle?<Phase8bSafariGoogleHelp purpose="admin"/>:<>
+              {useSafariForGoogle?<details className="space-y-2">
+                <summary className="cursor-pointer rounded-lg border border-[#1F4D36] px-3 py-2 text-sm font-semibold text-[#1F4D36]">Đăng nhập Google Admin qua Safari</summary>
+                <Phase8bSafariGoogleHelp purpose="admin"/>
+              </details>:<>
               <button type="button" disabled={submitting} onClick={handleGoogleAdmin}
                 className="w-full py-2.5 px-4 border border-[#1F4D36] rounded-lg text-sm font-semibold text-[#1F4D36] disabled:opacity-50">
                 Đăng nhập Google Admin

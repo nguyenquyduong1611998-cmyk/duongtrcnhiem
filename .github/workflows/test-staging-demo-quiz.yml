@@ -203,6 +203,8 @@ jobs:
         run: node --test tests/phase8b-google-admin-invites.test.mjs
       - name: Phase 8B iOS standalone Google Auth compatibility and safe Safari handoff (offline)
         run: bun test tests/phase8b-ios-google-auth.test.ts
+      - name: Phase 8B Owner nomination consent without authority (signed HTTP and offline SQLite)
+        run: node --test tests/phase8b-owner-nominations.test.mjs
       - name: Build website
         run: bun run build
       - name: Build staging website

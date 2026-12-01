@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Eye, EyeOff, Lock, User, AlertCircle, Shield } from 'lucide-react';
-import {Phase8bCandidateInvitePanel} from './Phase8bGoogleInvitePanel';
+import {Phase8bCandidateInviteDialog} from './Phase8bGoogleInvitePanel';
 import { SYNTHETIC_RESET_REQUIRED } from '../utils/serverlessAuth';
 
 interface LoginScreenProps {
@@ -304,7 +304,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onChangeSynth
               </p>
             </div>
           )}
-          {observerInviteEnabled && <Phase8bCandidateInvitePanel disabled={submitting}/>}
+          {observerInviteEnabled && <Phase8bCandidateInviteDialog disabled={submitting}/>}
         </motion.div>
       </main>
 

@@ -125,3 +125,26 @@ test('default off and exact host/binding; no UI changes to legacy authorization'
   assert.doesNotMatch(ui,/localStorage|sessionStorage|console\.log|saveSessionUserId/);
   assert.match(readFileSync('src/utils/phase8aDirectGoogleAdmin.ts','utf8'),/user.uid!==expectedUid/);
 });
+
+test('PR53 candidate dialog is opt-in, modal, unmounts form on close and blocks close while verifying',()=>{
+  const screen=readFileSync('src/components/LoginScreen.tsx','utf8');
+  const ui=readFileSync('src/components/Phase8bGoogleInvitePanel.tsx','utf8');
+  assert.match(screen,/observerInviteEnabled && <Phase8bCandidateInviteDialog disabled=\{submitting\}/);
+  assert.doesNotMatch(screen,/<Phase8bCandidateInvitePanel/);
+  const modal=ui.slice(ui.indexOf('export function Phase8bCandidateInviteDialog'));
+  assert.match(modal,/useState\(false\)/);
+  assert.match(modal,/Bạn có lời mời quản trị\?/);
+  assert.match(modal,/if\(!isGoogleInviteUiEnabled\(\)\)return null/);
+  assert.match(modal,/aria-haspopup="dialog"/);
+  assert.match(modal,/dialog.showModal\(\)/);
+  assert.match(modal,/\{open&&<Phase8bCandidateInvitePanel/);
+  assert.match(modal,/if\(busyRef.current\)return;/);
+  assert.match(modal,/onCancel=\{e=>\{if\(busyRef.current\)e.preventDefault\(\);\}\}/);
+  assert.match(modal,/onClose=\{\(\)=>\{\s*setOpen\(false\)/);
+  assert.match(modal,/triggerRef.current\?\.focus\(\)/);
+  const candidate=ui.slice(ui.indexOf('function Phase8bCandidateInvitePanel'),ui.indexOf('export function Phase8bCandidateInviteDialog'));
+  assert.match(candidate,/pending.current=true;onBusyChange\(true\)/);
+  assert.match(candidate,/finally\{\s*setCode\(''\);/);
+  assert.ok(candidate.indexOf('await deleteApp(app)')<candidate.indexOf('onBusyChange(false)'));
+  assert.match(candidate,/type="password"/);
+});

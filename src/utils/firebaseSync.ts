@@ -30,6 +30,10 @@ import {
   UserAccount,
 } from '../types';
 
+import {isLegacyFirestorePausedNow,requireLegacyFirestoreEnabled} from './phase8bLegacyFirestorePause';
+
+const assertLegacySyncEnabled=()=>requireLegacyFirestoreEnabled(isLegacyFirestorePausedNow(IS_FIREBASE_STAGING));
+
 const VALID_ID_REGEX = /^[a-zA-Z0-9_-]+$/;
 const VALID_GRADES: ReadonlySet<string> = new Set(['Giỏi', 'Khá', 'Đạt', 'Yếu']);
 
@@ -39,6 +43,7 @@ const VALID_GRADES: ReadonlySet<string> = new Set(['Giỏi', 'Khá', 'Đạt', '
  * No passwords, user accounts, quizzes, scores or topics are transmitted.
  */
 export async function testStagingAdminWrite(user: User): Promise<void> {
+  assertLegacySyncEnabled();
   if (!IS_FIREBASE_STAGING || user.uid !== BOOTSTRAPPED_ADMIN_UID) {
     throw new Error('Phép thử chỉ dành cho tài khoản Admin của Firebase staging.');
   }
@@ -78,6 +83,7 @@ export const STAGING_TEST_TOPIC_TITLE = 'CHUYÊN ĐỀ KIỂM THỬ - DỮ LIỆ
 const STAGING_TEST_QUESTION_ID = 'staging_test_question_01';
 
 export async function createStagingTestTopic(user: User): Promise<void> {
+  assertLegacySyncEnabled();
   if (!IS_FIREBASE_STAGING || user.uid !== BOOTSTRAPPED_ADMIN_UID) {
     throw new Error('Chỉ Google Admin của Firebase staging được tạo chuyên đề thử.');
   }
@@ -124,6 +130,7 @@ export async function createStagingTestTopic(user: User): Promise<void> {
 }
 
 export async function readStagingTestTopic(): Promise<void> {
+  assertLegacySyncEnabled();
   if (!IS_FIREBASE_STAGING) throw new Error('Chỉ kiểm thử trên Firebase staging.');
   const topicRef = doc(db, 'topics', STAGING_TEST_TOPIC_ID);
   const questionRef = doc(db, 'topics', STAGING_TEST_TOPIC_ID, 'questions', STAGING_TEST_QUESTION_ID);
@@ -137,6 +144,7 @@ export async function readStagingTestTopic(): Promise<void> {
 }
 
 export async function deleteStagingTestTopic(user: User): Promise<void> {
+  assertLegacySyncEnabled();
   if (!IS_FIREBASE_STAGING || user.uid !== BOOTSTRAPPED_ADMIN_UID) {
     throw new Error('Chỉ Google Admin của Firebase staging được xóa chuyên đề thử.');
   }
@@ -163,6 +171,7 @@ const STAGING_ACCOUNT_PROBE_USERNAME = 'hocvien_gia_lap_01';
 const STAGING_ACCOUNT_PROBE_MARKER = 'SYNTHETIC_ONLY';
 
 export async function createStagingAccountProbe(user: User): Promise<void> {
+  assertLegacySyncEnabled();
   if (!IS_FIREBASE_STAGING || user.uid !== BOOTSTRAPPED_ADMIN_UID) {
     throw new Error('Chỉ Google Admin của Firebase staging được tạo tài khoản giả.');
   }
@@ -184,6 +193,7 @@ export async function createStagingAccountProbe(user: User): Promise<void> {
 }
 
 export async function readStagingAccountProbe(): Promise<void> {
+  assertLegacySyncEnabled();
   if (!IS_FIREBASE_STAGING) {
     throw new Error('Chỉ được kiểm tra tài khoản giả trên Firebase staging.');
   }
@@ -206,6 +216,7 @@ export async function readStagingAccountProbe(): Promise<void> {
 }
 
 export async function deleteStagingAccountProbe(user: User): Promise<void> {
+  assertLegacySyncEnabled();
   if (!IS_FIREBASE_STAGING || user.uid !== BOOTSTRAPPED_ADMIN_UID) {
     throw new Error('Chỉ Google Admin của Firebase staging được xóa tài khoản giả.');
   }
@@ -388,6 +399,7 @@ function timestampToIso(val: unknown, fallbackIso?: string): string {
 }
 
 export async function checkIsCloudAdmin(user: User | null): Promise<boolean> {
+  if(isLegacyFirestorePausedNow(IS_FIREBASE_STAGING))return false;
  if (!user) return false;
   
 if (user.uid === BOOTSTRAPPED_ADMIN_UID) {
@@ -619,6 +631,7 @@ function subscribeTopicsTree(
  * Streams published Topics & Questions, Hashed Account Directory, and Honor Entries.
  */
 export function subscribeToPublicUnitData(handlers: SubscribePublicUnitHandlers): () => void {
+  assertLegacySyncEnabled();
   const { tracker, onDirectoryAccounts, onTopics, onHonorEntries, onError } = handlers;
   const unsubscribers: Array<() => void> = [];
 
@@ -670,6 +683,7 @@ export function subscribeToPublicUnitData(handlers: SubscribePublicUnitHandlers)
 }
 
 export function subscribeToCloudData(handlers: SubscribeCloudHandlers): () => void {
+  assertLegacySyncEnabled();
   const {
     user,
     isCloudAdmin,
@@ -994,6 +1008,7 @@ export async function syncAccountsToFirestore(
   tracker: CloudSnapshotTracker,
   allowDeletes = true
 ): Promise<void> {
+  assertLegacySyncEnabled();
   const prevMap = new Map(prevAccounts.map((a) => [a.id, a]));
   const nextIds = new Set(nextAccounts.map((a) => sanitizeFirestoreId(a.id, 'acc')));
 
@@ -1106,6 +1121,7 @@ export async function syncSingleTopicToFirestore(
   prevTopic: Topic | undefined,
   tracker: CloudSnapshotTracker
 ): Promise<void> {
+  assertLegacySyncEnabled();
   const topicId = sanitizeFirestoreId(topic.id, 'topic');
   const topicRef = doc(db, 'topics', topicId);
   const topicPath = `topics/${topicId}`;
@@ -1215,6 +1231,7 @@ export async function syncTopicsToFirestore(
   tracker: CloudSnapshotTracker,
   allowDeletes = true
 ): Promise<void> {
+  assertLegacySyncEnabled();
   const prevMap = new Map(prevTopics.map((t) => [t.id, t]));
   const nextTopicIds = new Set(nextTopics.map((t) => sanitizeFirestoreId(t.id, 'topic')));
 
@@ -1285,6 +1302,7 @@ export async function saveSingleAttemptToFirestore(
     localTopics?: Topic[];
   }
 ): Promise<boolean> {
+  assertLegacySyncEnabled();
   const attemptId = sanitizeFirestoreId(attempt.id, 'att');
   const topicId = sanitizeFirestoreId(attempt.topicId, 'topic');
   const resolvedAccountId = resolveAttemptAccountId(
@@ -1384,6 +1402,7 @@ export async function syncAttemptsDiffToFirestore(
   localTopics: Topic[],
   accounts?: UserAccount[]
 ): Promise<void> {
+  assertLegacySyncEnabled();
   const nextIds = new Set(nextAttempts.map((a) => sanitizeFirestoreId(a.id, 'att')));
 
   // Create any newly added attempts whose parent topic exists in cloud
@@ -1463,6 +1482,7 @@ export async function mergeAndSyncOnConnect(params: {
   attempts: QuizAttempt[];
   counts: { accounts: number; topics: number; attempts: number };
 }> {
+  assertLegacySyncEnabled();
   const {
     user,
     isCloudAdmin,
@@ -1641,6 +1661,7 @@ export async function pushAllLocalDataToFirestore(params: {
   isCloudAdmin: boolean;
   tracker: CloudSnapshotTracker;
 }): Promise<{ accountsSynced: number; topicsSynced: number; attemptsSynced: number }> {
+  assertLegacySyncEnabled();
   const { accounts, topics, attempts, ownerUid, isCloudAdmin, tracker } = params;
 
   let accountsSynced = 0;

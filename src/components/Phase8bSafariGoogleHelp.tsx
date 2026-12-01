@@ -2,7 +2,7 @@ import {useRef,useState} from 'react';
 import {PREVIEW_SAFARI_URL,IOS_GOOGLE_AUTH_MESSAGE} from '../utils/phase8bIosGoogleAuth';
 
 // Explicit manual Safari handoff: no token, invitation code, UID or session transfer.
-export function Phase8bSafariGoogleHelp({purpose}:{purpose:'admin'|'observer'}){
+export function Phase8bSafariGoogleHelp({purpose}:{purpose:'admin'|'observer'|'nomination'}){
   const field=useRef<HTMLInputElement>(null);
   const [notice,setNotice]=useState('');
   const copy=async()=>{
@@ -20,7 +20,7 @@ export function Phase8bSafariGoogleHelp({purpose}:{purpose:'admin'|'observer'}){
     <input ref={field} aria-label="Địa chỉ Preview để mở Safari" readOnly value={PREVIEW_SAFARI_URL}
       className="w-full rounded border bg-white px-2 py-2 text-xs" onFocus={e=>e.currentTarget.select()}/>
     <button type="button" onClick={()=>void copy()} className="rounded border border-[#1F4D36] px-3 py-2 text-xs font-semibold">Sao chép địa chỉ Safari</button>
-    <p className="text-xs">Mở ứng dụng Safari từ màn hình chính (không dùng tab riêng tư), dán địa chỉ trên và {purpose==='admin'?'chọn Đăng nhập Google Admin.':'chọn Bạn có lời mời quản trị? để nhận lời mời hoặc kiểm tra vai trò.'}</p>
+    <p className="text-xs">Mở ứng dụng Safari từ màn hình chính (không dùng tab riêng tư), dán địa chỉ trên và {purpose==='admin'?'chọn Đăng nhập Google Admin.':purpose==='nomination'?'chọn Bạn có đề cử tiếp nhận Owner? để xác minh Google và đồng ý tiếp nhận.':'chọn Bạn có lời mời quản trị? để nhận lời mời hoặc kiểm tra vai trò.'}</p>
     <p className="text-xs">Kết quả được máy chủ xác minh trong Safari. Phiên Google không tự chuyển về PWA. Đăng nhập học viên bằng tài khoản và mật khẩu vẫn như cũ.</p>
     {notice&&<p role="status" className="text-xs">{notice}</p>}
   </section>;

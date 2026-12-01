@@ -199,6 +199,8 @@ jobs:
         run: bun test tests/phase8b-preview-student-session.test.ts
       - name: Phase 8B Google Admin role discovery (signed HTTP and offline SQLite)
         run: node --test tests/phase8b-google-admin-roles.test.mjs
+      - name: Phase 8B Google Observer invitation lifecycle (signed HTTP and offline SQLite)
+        run: node --test tests/phase8b-google-admin-invites.test.mjs
       - name: Build website
         run: bun run build
       - name: Build staging website

@@ -11,6 +11,7 @@ import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
 import productionConfig from '../firebase-applet-config.json';
 import stagingConfig from '../firebase-staging-config.json';
 import {shouldUseStagingFirebase} from './utils/firebaseStagingHost';
+import {needsPreviewSafariNow,IOS_GOOGLE_AUTH_MESSAGE} from './utils/phase8bIosGoogleAuth';
 
 // Always select staging on the separately hosted Cloudflare Pages test project.
 // This also protects Preview deployments if their Vite env is misconfigured.
@@ -111,6 +112,7 @@ void testConnection();
 
 
 export async function signInWithGoogleCloud() {
+  if(needsPreviewSafariNow(IS_FIREBASE_STAGING))throw new Error(IOS_GOOGLE_AUTH_MESSAGE);
   const result = await signInWithPopup(auth, googleProvider);
 
   await reload(result.user);

@@ -94,7 +94,7 @@ export function Phase8bOwnerInvitePanel({user}:{user:User}){
   </section>;
 }
 
-export function Phase8bCandidateInvitePanel({disabled=false}:{disabled?:boolean}){
+function Phase8bCandidateInvitePanel({disabled=false,onBusyChange}:{disabled?:boolean;onBusyChange:(busy:boolean)=>void}){
   const [inviteId,setInviteId]=useState('');
   const [code,setCode]=useState('');
   const [notice,setNotice]=useState('');
@@ -102,7 +102,7 @@ export function Phase8bCandidateInvitePanel({disabled=false}:{disabled?:boolean}
   const pending=useRef(false);
   const run=async(action:'accept'|'role')=>{
     if(disabled||pending.current||!isGoogleInviteUiEnabled())return;
-    pending.current=true;setBusy(true);setNotice('');
+    pending.current=true;onBusyChange(true);setBusy(true);setNotice('');
     // Dedicated memory-only Firebase Auth instance, never the main app session.
     let app:ReturnType<typeof initializeApp>|null=null;
     let candidateAuth:ReturnType<typeof initializeAuth>|null=null;
@@ -125,12 +125,11 @@ export function Phase8bCandidateInvitePanel({disabled=false}:{disabled?:boolean}
       setCode('');
       if(candidateAuth)await signOut(candidateAuth).catch(()=>undefined);
       if(app)await deleteApp(app).catch(()=>undefined);
-      pending.current=false;setBusy(false);
+      pending.current=false;setBusy(false);onBusyChange(false);
     }
   };
   if(!isGoogleInviteUiEnabled())return null;
-  return <section className="mt-4 border-t pt-4 space-y-2">
-    <h3 className="text-sm font-bold">Lời mời Google Observer (Preview)</h3>
+  return <section className="space-y-3">
     <p className="text-xs">Xác minh Gmail bằng phiên riêng, không vào giao diện Admin.</p>
     <input aria-label="ID lời mời" placeholder="ID lời mời" className={base} value={inviteId} disabled={busy||disabled} onChange={e=>setInviteId(e.target.value.trim())} autoComplete="off"/>
     <input aria-label="Mã lời mời" placeholder="Mã bí mật" type="password" className={base} value={code} disabled={busy||disabled} onChange={e=>setCode(e.target.value.trim())} autoComplete="off"/>
@@ -138,4 +137,63 @@ export function Phase8bCandidateInvitePanel({disabled=false}:{disabled?:boolean}
     <button type="button" className={btn} disabled={busy||disabled} onClick={()=>void run('role')}>Kiểm tra vai trò Google</button>
     {notice&&<p role="status" className="text-sm">{notice}</p>}
   </section>;
+}
+
+/** Native modal: the candidate form is not mounted on the default login screen. */
+export function Phase8bCandidateInviteDialog({disabled=false}:{disabled?:boolean}){
+  const dialogRef=useRef<HTMLDialogElement>(null);
+  const triggerRef=useRef<HTMLButtonElement>(null);
+  const closeRef=useRef<HTMLButtonElement>(null);
+  const busyRef=useRef(false);
+  const [open,setOpen]=useState(false);
+  const [busy,setBusy]=useState(false);
+  const [openError,setOpenError]=useState(false);
+  const handleBusyChange=(value:boolean)=>{
+    busyRef.current=value;
+    setBusy(value);
+  };
+  const openDialog=()=>{
+    if(disabled||open||!isGoogleInviteUiEnabled())return;
+    const dialog=dialogRef.current;
+    if(!dialog||dialog.open)return;
+    try{
+      dialog.showModal();
+      setOpenError(false);
+      setOpen(true);
+      closeRef.current?.focus();
+    }catch{
+      setOpenError(true);
+    }
+  };
+  const closeDialog=()=>{
+    if(busyRef.current)return;
+    dialogRef.current?.close();
+  };
+  if(!isGoogleInviteUiEnabled())return null;
+  return <div className="mt-3 text-center">
+    <button ref={triggerRef} type="button" disabled={disabled||open} aria-haspopup="dialog"
+      aria-controls="preview-observer-invite-dialog" onClick={openDialog}
+      className="text-xs font-medium text-[#1F4D36] underline underline-offset-2 disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4">
+      Bạn có lời mời quản trị?
+    </button>
+    {openError&&<p role="alert" className="mt-2 text-xs">Không thể mở lời mời trên trình duyệt này. Vui lòng thử trình duyệt đã cập nhật.</p>}
+    <dialog ref={dialogRef} id="preview-observer-invite-dialog" aria-labelledby="preview-observer-invite-title"
+      onCancel={e=>{if(busyRef.current)e.preventDefault();}}
+      onClose={()=>{
+        setOpen(false);
+        busyRef.current=false;
+        setBusy(false);
+        // Restore focus after the trigger becomes enabled again.
+        requestAnimationFrame(()=>triggerRef.current?.focus());
+      }}
+      className="m-auto max-h-[85dvh] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-xl border border-[#CFD8CE] bg-white p-5 text-left text-[#152019] shadow-xl backdrop:bg-black/55">
+      <div className="mb-4 flex items-start justify-between gap-3">
+        <h2 id="preview-observer-invite-title" className="font-semibold">Lời mời Google Observer (Preview)</h2>
+        <button ref={closeRef} type="button" disabled={busy} onClick={closeDialog}
+          className="rounded px-2 py-1 text-sm underline disabled:opacity-50">Đóng</button>
+      </div>
+      {open&&<Phase8bCandidateInvitePanel disabled={disabled} onBusyChange={handleBusyChange}/>}
+      {busy&&<p role="status" className="mt-3 text-xs text-[#526357]">Đang xác minh Google. Vui lòng hoàn tất hoặc hủy cửa sổ Google trước khi đóng.</p>}
+    </dialog>
+  </div>;
 }

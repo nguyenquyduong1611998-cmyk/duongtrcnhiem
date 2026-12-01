@@ -171,10 +171,10 @@ test('PR54 owner lists and revokes exact active grant, same previously signed to
     const rs=await Promise.all([send(owner,revoke),send(owner,revoke)]);
     assert.deepEqual(rs.map(x=>x.status).sort(),[200,409]);
     assert.deepEqual(await rs.find(x=>x.status===200).json(),{mode:'preview-google-observer-management',uid,role:'observer',active:false,grantedAt:before.granted_at});
-    assert.deepEqual(f.sqlite.prepare('SELECT * FROM '+roles).get(),{...before,active:0});
+    assert.deepEqual({...f.sqlite.prepare('SELECT * FROM '+roles).get()},{...before,active:0});
     assert.deepEqual(f.sqlite.prepare('SELECT * FROM '+invites).get(),inviteBefore);
     assert.equal((await f.send(candidate,{}, {role:true})).status,403);
-    assert.equal((await f.send(await token(uid),{}, {role:true})).status,403);
+    assert.equal((await f.send(await token(uid,{auth_time:now-1}),{}, {role:true})).status,403);
     assert.equal((await (await f.send(owner,{}, {role:true})).json()).role,'owner');
     assert.equal((await send(owner,revoke)).status,409);
     assert.equal((await f.accept(i)).status,409);

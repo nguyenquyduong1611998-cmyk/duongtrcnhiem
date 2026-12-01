@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Eye, EyeOff, Lock, User, AlertCircle, Shield } from 'lucide-react';
+import {Phase8bSafariGoogleHelp} from './Phase8bSafariGoogleHelp';
+import {needsPreviewSafariNow} from '../utils/phase8bIosGoogleAuth';
 import {Phase8bCandidateInviteDialog} from './Phase8bGoogleInvitePanel';
 import { SYNTHETIC_RESET_REQUIRED } from '../utils/serverlessAuth';
 
@@ -17,6 +19,7 @@ interface LoginScreenProps {
 const EASE_SMOOTH = [0.16, 1, 0.3, 1] as const;
 
 export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onChangeSyntheticPassword, onGoogleAdminLogin, strictPreviewLogin, observerInviteEnabled, sessionCheckMessage, onRetrySessionCheck }) => {
+  const useSafariForGoogle=!!strictPreviewLogin&&needsPreviewSafariNow(true);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -81,7 +84,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onChangeSynth
   };
 
   const handleGoogleAdmin = async () => {
-    if (submitting || !onGoogleAdminLogin) return;
+    if (submitting || !onGoogleAdminLogin || useSafariForGoogle) return;
     setSubmitting(true);
     setError(null);
     setSuccessMessage('');
@@ -295,6 +298,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onChangeSynth
           </form>
           {onGoogleAdminLogin && (
             <div className="mt-5 pt-4 border-t border-[#DDE3DC] space-y-2">
+              {useSafariForGoogle?<Phase8bSafariGoogleHelp purpose="admin"/>:<>
               <button type="button" disabled={submitting} onClick={handleGoogleAdmin}
                 className="w-full py-2.5 px-4 border border-[#1F4D36] rounded-lg text-sm font-semibold text-[#1F4D36] disabled:opacity-50">
                 Đăng nhập Google Admin
@@ -302,6 +306,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onChangeSynth
               <p className="text-xs text-[#526357] text-center">
                 Chỉ dành cho Google Admin đã được máy chủ xác nhận trên Preview.
               </p>
+              </>}
             </div>
           )}
           {observerInviteEnabled && <Phase8bCandidateInviteDialog disabled={submitting}/>}

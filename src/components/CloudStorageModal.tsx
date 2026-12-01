@@ -27,6 +27,7 @@ import type {SyntheticQuizReceipt} from '../utils/syntheticQuizSubmissionRecover
 
 interface CloudStorageModalProps {
   cloud: CloudStorageState;
+  legacyFirestorePaused?: boolean;
   localCounts: {
     accounts: number;
     topics: number;
@@ -76,6 +77,7 @@ const EASE_SMOOTH = [0.16, 1, 0.3, 1] as const;
 
 export const CloudStorageModal: React.FC<CloudStorageModalProps> = ({
   cloud,
+  legacyFirestorePaused = false,
   localCounts,
   onConnect,
   onCancelConnect,
@@ -328,7 +330,7 @@ export const CloudStorageModal: React.FC<CloudStorageModalProps> = ({
                 Lưu trữ dữ liệu đám mây
               </h3>
               <p className="text-xs text-[#64756A]">
-                Đồng bộ dữ liệu học tập & kết quả thi qua Firebase Firestore
+                {legacyFirestorePaused ? 'Dữ liệu DEMO qua máy chủ D1; Firestore cũ tạm dừng' : 'Đồng bộ dữ liệu học tập & kết quả thi qua Firebase Firestore'}
               </p>
             </div>
           </div>
@@ -345,6 +347,7 @@ export const CloudStorageModal: React.FC<CloudStorageModalProps> = ({
 
         {/* Body */}
         <div className="p-6 space-y-5">
+          {legacyFirestorePaused && <p role="status" className="rounded-lg border p-3 text-xs">Chế độ thử nghiệm: không tự đọc hoặc ghi dữ liệu Firestore cũ. Sử dụng các chức năng D1 bên dưới; dữ liệu cũ không bị xóa.</p>}
           {cloud.error && (() => {
             const urlMatch = cloud.error.match(/https:\/\/console\.firebase\.google\.com\/[^\s)]+/);
             return (
@@ -436,7 +439,7 @@ export const CloudStorageModal: React.FC<CloudStorageModalProps> = ({
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2 text-sm font-bold text-[#166534]">
                     <CheckCircle2 className="w-4 h-4 shrink-0" />
-                    <span>Đã kết nối Firebase Firestore</span>
+                    <span>{legacyFirestorePaused ? 'Đã xác thực Firebase (không đồng bộ Firestore)' : 'Đã kết nối Firebase Firestore'}</span>
                   </div>
                   {cloud.isCloudAdmin && (
                     <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#166534] bg-white/80 border border-[#BBF7D0] px-2 py-0.5 rounded">
@@ -455,7 +458,7 @@ export const CloudStorageModal: React.FC<CloudStorageModalProps> = ({
                       : 'Mọi thay đổi tài khoản, bộ đề và câu hỏi sẽ tự động đồng bộ trực tiếp sang thiết bị học viên.'}
                   </p>
                 )}
-                {cloud.lastSyncedAt && (
+                {!legacyFirestorePaused && cloud.lastSyncedAt && (
                   <p className="text-xs text-[#166534]/80 font-mono-num">
                     Cập nhật gần nhất: {formatDateTime(cloud.lastSyncedAt)}
                   </p>
@@ -465,13 +468,13 @@ export const CloudStorageModal: React.FC<CloudStorageModalProps> = ({
               <div className="grid grid-cols-3 gap-3 text-center">
                 <div className="p-3 rounded-lg bg-[#FAFBF9] border border-[#DDE3DC]">
                   <div className="font-mono-num text-lg font-bold text-[#1F4D36]">
-                    {cloud.cloudTopicCount}
+                    {legacyFirestorePaused ? '—' : cloud.cloudTopicCount}
                   </div>
                   <div className="text-xs text-[#64756A]">Chuyên đề</div>
                 </div>
                 <div className="p-3 rounded-lg bg-[#FAFBF9] border border-[#DDE3DC]">
                   <div className="font-mono-num text-lg font-bold text-[#1F4D36]">
-                    {cloud.cloudAttemptCount}
+                    {legacyFirestorePaused ? '—' : cloud.cloudAttemptCount}
                   </div>
                   <div className="text-xs text-[#64756A]">Lượt thi</div>
                 </div>
@@ -507,12 +510,12 @@ export const CloudStorageModal: React.FC<CloudStorageModalProps> = ({
               <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 pt-1">
                 <button
                   type="button"
-                  disabled={cloud.syncing || disableBulkSync}
+                  disabled={legacyFirestorePaused || cloud.syncing || disableBulkSync}
                   onClick={() => void onSyncNow()}
                   className="flex-1 py-2.5 px-4 bg-[#1F4D36] hover:bg-[#173B29] disabled:opacity-60 text-white text-xs sm:text-sm font-semibold rounded-lg flex items-center justify-center gap-2 transition-colors cursor-pointer"
                 >
                   <RefreshCw className={`w-4 h-4 ${cloud.syncing ? 'animate-spin' : ''}`} />
-                  <span>{disableBulkSync ? 'Đồng bộ toàn bộ đang khóa trên staging' : cloud.syncing ? 'Đang đồng bộ...' : 'Đồng bộ ngay lên đám mây'}</span>
+                  <span>{legacyFirestorePaused ? 'Đồng bộ Firestore cũ đang tạm dừng' : disableBulkSync ? 'Đồng bộ toàn bộ đang khóa trên staging' : cloud.syncing ? 'Đang đồng bộ...' : 'Đồng bộ ngay lên đám mây'}</span>
                 </button>
 
                 <button

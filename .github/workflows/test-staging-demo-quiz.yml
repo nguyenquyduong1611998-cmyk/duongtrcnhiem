@@ -209,6 +209,8 @@ jobs:
         run: node --test tests/phase8b-owner-nomination-ui.test.mjs
       - name: Phase 8B Owner authority draft singleton, no runtime grant (offline SQLite)
         run: node --test tests/phase8b-owner-authority-draft.test.mjs
+      - name: Phase 8B Preview legacy Firestore pause policy and source regressions (offline)
+        run: bun test tests/phase8b-legacy-firestore-pause.test.ts
       - name: Build website
         run: bun run build
       - name: Build staging website

@@ -186,7 +186,7 @@ export function Phase8bCandidateInviteDialog({disabled=false}:{disabled?:boolean
         // Restore focus after the trigger becomes enabled again.
         requestAnimationFrame(()=>triggerRef.current?.focus());
       }}
-      className="m-auto max-h-[85dvh] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-xl border border-[#CFD8CE] bg-white p-5 text-left text-[#152019] shadow-xl backdrop:bg-black/55">
+      className="m-auto max-h-[85dvh] w-[calc(100%_-_2rem)] max-w-md overflow-y-auto rounded-xl border border-[#CFD8CE] bg-white p-5 text-left text-[#152019] shadow-xl backdrop:bg-black/55">
       <div className="mb-4 flex items-start justify-between gap-3">
         <h2 id="preview-observer-invite-title" className="font-semibold">Lời mời Google Observer (Preview)</h2>
         <button ref={closeRef} type="button" disabled={busy} onClick={closeDialog}

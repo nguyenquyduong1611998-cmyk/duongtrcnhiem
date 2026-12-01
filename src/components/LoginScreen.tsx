@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { Eye, EyeOff, Lock, User, AlertCircle, Shield } from 'lucide-react';
 import {Phase8bSafariGoogleHelp} from './Phase8bSafariGoogleHelp';
 import {needsPreviewSafariNow} from '../utils/phase8bIosGoogleAuth';
+import {Phase8bCandidateNominationDialog} from './Phase8bOwnerNominationPanel';
 import {Phase8bCandidateInviteDialog} from './Phase8bGoogleInvitePanel';
 import { SYNTHETIC_RESET_REQUIRED } from '../utils/serverlessAuth';
 
@@ -11,6 +12,7 @@ interface LoginScreenProps {
   onGoogleAdminLogin?: () => Promise<string | null>;
   strictPreviewLogin?: boolean;
   observerInviteEnabled?: boolean;
+  ownerNominationEnabled?: boolean;
   sessionCheckMessage?: string;
   onRetrySessionCheck?: () => void;
   onChangeSyntheticPassword?: (username: string, temporaryPassword: string, newPassword: string) => Promise<string | null>;
@@ -18,7 +20,7 @@ interface LoginScreenProps {
 
 const EASE_SMOOTH = [0.16, 1, 0.3, 1] as const;
 
-export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onChangeSyntheticPassword, onGoogleAdminLogin, strictPreviewLogin, observerInviteEnabled, sessionCheckMessage, onRetrySessionCheck }) => {
+export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onChangeSyntheticPassword, onGoogleAdminLogin, strictPreviewLogin, observerInviteEnabled, ownerNominationEnabled, sessionCheckMessage, onRetrySessionCheck }) => {
   const useSafariForGoogle=!!strictPreviewLogin&&needsPreviewSafariNow(true);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -313,6 +315,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onChangeSynth
             </div>
           )}
           {observerInviteEnabled && <Phase8bCandidateInviteDialog disabled={submitting}/>}
+          {ownerNominationEnabled && <Phase8bCandidateNominationDialog disabled={submitting}/>}
         </motion.div>
       </main>
 

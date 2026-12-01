@@ -201,6 +201,8 @@ jobs:
         run: node --test tests/phase8b-google-admin-roles.test.mjs
       - name: Phase 8B Google Observer invitation lifecycle (signed HTTP and offline SQLite)
         run: node --test tests/phase8b-google-admin-invites.test.mjs
+      - name: Phase 8B iOS standalone Google Auth compatibility and safe Safari handoff (offline)
+        run: bun test tests/phase8b-ios-google-auth.test.ts
       - name: Build website
         run: bun run build
       - name: Build staging website

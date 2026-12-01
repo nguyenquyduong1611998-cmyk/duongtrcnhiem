@@ -1,0 +1,27 @@
+import {useRef,useState} from 'react';
+import {PREVIEW_SAFARI_URL,IOS_GOOGLE_AUTH_MESSAGE} from '../utils/phase8bIosGoogleAuth';
+
+// Explicit manual Safari handoff: no token, invitation code, UID or session transfer.
+export function Phase8bSafariGoogleHelp({purpose}:{purpose:'admin'|'observer'}){
+  const field=useRef<HTMLInputElement>(null);
+  const [notice,setNotice]=useState('');
+  const copy=async()=>{
+    try{
+      await navigator.clipboard.writeText(PREVIEW_SAFARI_URL);
+      setNotice('Đã sao chép địa chỉ. Hãy tự mở Safari và dán vào thanh địa chỉ.');
+    }catch{
+      field.current?.focus();field.current?.select();field.current?.setSelectionRange(0,PREVIEW_SAFARI_URL.length);
+      setNotice('Hãy nhấn giữ địa chỉ bên dưới để sao chép thủ công.');
+    }
+  };
+  return <section className="rounded-lg border border-[#DDE3DC] bg-[#F3F8F4] p-3 space-y-2 text-left">
+    <h3 className="text-sm font-semibold">Xác minh Google qua Safari (iPhone/iPad)</h3>
+    <p className="text-xs">{IOS_GOOGLE_AUTH_MESSAGE}</p>
+    <input ref={field} aria-label="Địa chỉ Preview để mở Safari" readOnly value={PREVIEW_SAFARI_URL}
+      className="w-full rounded border bg-white px-2 py-2 text-xs" onFocus={e=>e.currentTarget.select()}/>
+    <button type="button" onClick={()=>void copy()} className="rounded border border-[#1F4D36] px-3 py-2 text-xs font-semibold">Sao chép địa chỉ Safari</button>
+    <p className="text-xs">Mở ứng dụng Safari từ màn hình chính (không dùng tab riêng tư), dán địa chỉ trên và {purpose==='admin'?'chọn Đăng nhập Google Admin.':'chọn Bạn có lời mời quản trị? để nhận lời mời hoặc kiểm tra vai trò.'}</p>
+    <p className="text-xs">Kết quả được máy chủ xác minh trong Safari. Phiên Google không tự chuyển về PWA. Đăng nhập học viên bằng tài khoản và mật khẩu vẫn như cũ.</p>
+    {notice&&<p role="status" className="text-xs">{notice}</p>}
+  </section>;
+}

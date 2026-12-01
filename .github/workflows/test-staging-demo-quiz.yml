@@ -218,3 +218,35 @@ jobs:
       - name: Verify Preview PWA static assets copied without advertising install in HTML
         run: |
           node -e "const fs=require('fs');for(const x of ['dist/phase6f-preview.webmanifest','dist/phase6f-preview-icon.svg','dist/phase6f-preview-sw.js'])if(!fs.existsSync(x))throw Error('PWA_BUILD_ASSET_MISSING');const html=fs.readFileSync('dist/index.html','utf8');if(html.includes('phase6f-preview.webmanifest')||html.includes('phase6f-preview-sw.js'))throw Error('PWA_DEFAULT_OFF_BROKEN');"
+
+  firestore-barrier-emulator:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout candidate without persisted credentials
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Isolated test dependencies (not website dependencies)
+        run: |
+          mkdir -p "$RUNNER_TEMP/owner-barrier-pr59"
+          cp firestore.staging.rules firestore.owner-barrier.draft.rules "$RUNNER_TEMP/owner-barrier-pr59/"
+          cp tests/phase8b-firestore-owner-barrier.emulator.mjs "$RUNNER_TEMP/owner-barrier-pr59/"
+          cp tests/phase8b-firestore-owner-barrier.config.json "$RUNNER_TEMP/owner-barrier-pr59/firebase.json"
+          cd "$RUNNER_TEMP/owner-barrier-pr59"
+          npm install --no-save --package-lock=false --no-audit --no-fund firebase@12.1.0 @firebase/rules-unit-testing@5.0.0 firebase-tools@14.26.0
+      - name: Run actual rules against loopback demo emulator only
+        env:
+          CI: 'true'
+          FIREBASE_CLI_DISABLE_USAGE_REPORTING: 'true'
+        run: |
+          cd "$RUNNER_TEMP/owner-barrier-pr59"
+          unset FIREBASE_TOKEN GOOGLE_APPLICATION_CREDENTIALS
+          ./node_modules/.bin/firebase emulators:exec --only firestore --project demo-owner-barrier-pr59 --config firebase.json "node --test phase8b-firestore-owner-barrier.emulator.mjs"

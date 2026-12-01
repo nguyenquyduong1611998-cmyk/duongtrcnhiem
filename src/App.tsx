@@ -3,6 +3,7 @@ import { onAuthStateChanged, User } from 'firebase/auth';
 import { Cloud, X } from 'lucide-react';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import {Phase8bObserverManagementPanel,isObserverManagementUiEnabled} from './components/Phase8bObserverManagementPanel';
+import {Phase8bOwnerNominationPanel,isOwnerNominationUiEnabled} from './components/Phase8bOwnerNominationPanel';
 import {Phase8bOwnerInvitePanel,isGoogleInviteUiEnabled} from './components/Phase8bGoogleInvitePanel';
 import { AdminPanel } from './components/AdminPanel';
 import { Phase6AdminDraftsPanel } from './components/Phase6AdminDraftsPanel';
@@ -1280,6 +1281,7 @@ const handleCompleteAttempt = (newAttempt: QuizAttempt) => {
               onGoogleAdminLogin={directGoogleAdminEnabled ? handleDirectGoogleAdmin : undefined}
               strictPreviewLogin={directGoogleAdminEnabled}
               observerInviteEnabled={directGoogleAdminEnabled&&isGoogleInviteUiEnabled()}
+              ownerNominationEnabled={directGoogleAdminEnabled&&isOwnerNominationUiEnabled()}
               sessionCheckMessage={directGoogleAdminEnabled?sessionCheckMessage:undefined}
               onRetrySessionCheck={directGoogleAdminEnabled&&!!cachedStudentName?()=>setSessionCheckRevision(v=>v+1):undefined}
               onChangeSyntheticPassword={IS_FIREBASE_STAGING ? handleChangeSyntheticPassword : undefined} />
@@ -1448,6 +1450,10 @@ const handleCompleteAttempt = (newAttempt: QuizAttempt) => {
                       {activeTab === 'admin' && currentUser.role === 'admin' && directGoogleAdminEnabled &&
                         adminAccessAllowed && firebaseUser && firebaseUser.uid===BOOTSTRAPPED_ADMIN_UID && isObserverManagementUiEnabled() && (
                           <Phase8bObserverManagementPanel key={firebaseUser.uid} user={firebaseUser}/>
+                        )}
+                      {activeTab === 'admin' && currentUser.role === 'admin' && directGoogleAdminEnabled &&
+                        adminAccessAllowed && firebaseUser && firebaseUser.uid===BOOTSTRAPPED_ADMIN_UID && isOwnerNominationUiEnabled() && (
+                          <Phase8bOwnerNominationPanel key={firebaseUser.uid} user={firebaseUser}/>
                         )}
                       {activeTab === 'admin' && currentUser.role === 'admin' &&
                         adminAccessAllowed && firebaseUser &&

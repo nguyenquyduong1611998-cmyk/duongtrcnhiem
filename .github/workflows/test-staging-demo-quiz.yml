@@ -205,6 +205,8 @@ jobs:
         run: bun test tests/phase8b-ios-google-auth.test.ts
       - name: Phase 8B Owner nomination consent without authority (signed HTTP and offline SQLite)
         run: node --test tests/phase8b-owner-nominations.test.mjs
+      - name: Phase 8B Owner nomination UI consent and Safari isolation (offline source checks)
+        run: node --test tests/phase8b-owner-nomination-ui.test.mjs
       - name: Build website
         run: bun run build
       - name: Build staging website

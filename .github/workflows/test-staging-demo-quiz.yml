@@ -207,6 +207,8 @@ jobs:
         run: node --test tests/phase8b-owner-nominations.test.mjs
       - name: Phase 8B Owner nomination UI consent and Safari isolation (offline source checks)
         run: node --test tests/phase8b-owner-nomination-ui.test.mjs
+      - name: Phase 8B Owner authority draft singleton, no runtime grant (offline SQLite)
+        run: node --test tests/phase8b-owner-authority-draft.test.mjs
       - name: Build website
         run: bun run build
       - name: Build staging website

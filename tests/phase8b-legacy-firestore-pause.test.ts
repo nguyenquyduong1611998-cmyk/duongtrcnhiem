@@ -1,3 +1,4 @@
+// @ts-expect-error Bun runtime test imports aren't in browser TS declarations.
 import {test,expect} from 'bun:test';
 import {readFileSync} from 'node:fs';
 import {isLegacyFirestorePaused as paused,requireLegacyFirestoreEnabled as requireEnabled,hasPausedPreviewAdminSession as admin} from '../src/utils/phase8bLegacyFirestorePause';

@@ -1,0 +1,19 @@
+import {bindStagingDatabaseForRequest} from '../../../_shared/staging-db-binding.mjs';
+import {PHASE4_PILOT_PREVIEW_HOST,isApprovedPhase4StagingHost} from '../../../_shared/phase4-host-guard.mjs';
+import {checkRequest,smallJson,json,requireStaging,noSecrets,failSafe} from '../../../_shared/auth.mjs';
+import {handlePreviewOwnerNomination} from '../../../_shared/phase8b-owner-nominations.mjs';
+export async function onRequestPost({request,env}){
+  if(env?.PHASE8B_OWNER_NOMINATION_ENABLED!=='true'||env?.PHASE8B_GOOGLE_ADMIN_ROLE_ENABLED!=='true'||
+     env?.PHASE4_STAGING_HOSTNAME!==PHASE4_PILOT_PREVIEW_HOST||!isApprovedPhase4StagingHost(request,env))
+    return json({error:'NOT_FOUND'},404);
+  const bad=checkRequest(request);
+  if(bad)return bad;
+  if(new URL(request.url).search)return json({error:'INVALID_REQUEST'},400);
+  const bound=bindStagingDatabaseForRequest(env,request);
+  try{requireStaging(bound);}catch{return noSecrets();}
+  try{
+    let data;
+    try{data=await smallJson(request);}catch{return json({error:'INVALID_REQUEST'},400);}
+    return await handlePreviewOwnerNomination(request,bound.AUTH_DB,data);
+  }catch{return failSafe();}
+}

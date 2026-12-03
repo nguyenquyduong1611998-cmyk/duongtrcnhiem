@@ -89,7 +89,7 @@ async function withD1(fn){
   const wrapped={prepare(q){
    const st=db.prepare(q);
    if(q.startsWith('SELECT d.* FROM (SELECT 1 AS allowed WHERE ')||q.startsWith('SELECT r.*, a.allowed AS owner_read_allowed FROM (SELECT 1 AS allowed WHERE '))return {bind(...args){const bound=st.bind(...args);return {async all(){if(readHook)await readHook();return bound.all();}};}};
-   if(!/^(INSERT INTO|UPDATE|DELETE FROM) phase6_admin_drafts/.test(q))return st;
+   if(!/^(INSERT INTO|UPDATE) demo_students/.test(q)&&!/^(INSERT INTO|UPDATE|DELETE FROM) phase6_admin_drafts/.test(q))return st;
    return {bind(...args){const bound=st.bind(...args);return {async run(){writes++;if(hook)await hook();return bound.run();}};}};
   },async batch(stmts){if(batchHook)await batchHook();return db.batch(stmts);}};
   const env={AUTH_DB_PREVIEW:wrapped,AUTH_DB:{prepare(){wrong++;throw Error('WRONG BINDING');}},STAGING_AUTH_ENABLED:'true',FIREBASE_PROJECT_ID:PROJECT_ID,FIREBASE_SERVICE_ACCOUNT_EMAIL:'fake@example.invalid',FIREBASE_PRIVATE_KEY:'FAKE',PHASE4_STAGING_HOSTNAME:HOST,PHASE4_PREVIEW_HOST_OPT_IN:'true',PHASE7_PREVIEW_SCHEMA_PREFLIGHT_ENABLED:'true',...pilotEnv,PHASE6_ADMIN_PUBLISH_ENABLED:'true',PHASE8B_OWNER_PUBLISH_ENABLED:'true'};
@@ -273,4 +273,71 @@ test('read-only pilot rejects all account mutations and malformed result request
  assert.equal((await f.directory(phase6Results,'/api/phase6/results/admin',{action:'list',offset:1,proof:p})).status,400);
  assert.equal((await f.db.prepare('SELECT COUNT(*) n FROM demo_students').first()).n,0);
  assert.equal((await f.db.prepare('SELECT COUNT(*) n FROM unit_accounts').first()).n,0);
+}));
+
+const demoMutation=(f,data,over={},jwt=root)=>f.directory(demoDirectory,'/api/auth/admin/demo',data,{PHASE8B_OWNER_DEMO_MUTATIONS_ENABLED:'true',...over},jwt);
+const fixtureName='test_hv_'+'a'.repeat(12);
+async function fixtureStudent(f){
+ await f.db.prepare("INSERT INTO demo_students(username,firebase_uid,password_salt,password_hash,created_at) VALUES (?,?,?,?,unixepoch())").bind(fixtureName,student,'fixture-salt','fixture-hash').run();
+ await f.db.prepare("INSERT INTO login_attempts(username,failures,first_failed,locked_until) VALUES (?,2,unixepoch(),0)").bind(fixtureName).run();
+}
+const demoState=async f=>({
+ accounts:(await f.db.prepare('SELECT username,active,credential_version,password_salt,password_hash FROM demo_students ORDER BY username').all()).results,
+ counters:(await f.db.prepare('SELECT * FROM login_attempts ORDER BY username').all()).results,
+});
+test('Owner DEMO creation and versioned lock/unlock/reset; stale requests and absent flag deny',async()=>withD1(async f=>{
+ const p=await f.mint();mockAccount(ADMIN_UID);
+ const disabled=await demoMutation(f,{action:'create',proof:p},{PHASE8B_OWNER_DEMO_MUTATIONS_ENABLED:'false'});
+ assert.equal(disabled.status,403);
+ const created=await demoMutation(f,{action:'create',proof:p});assert.equal(created.status,201);
+ const body=await created.json(),username=body.username;
+ assert.match(username,/^test_hv_[a-f0-9]{12}$/);assert.equal(body.credentialVersion,0);
+ const before=(await demoState(f)).accounts[0];
+ assert.notEqual(before.password_hash,body.password);
+ const change=(action,expectedVersion)=>demoMutation(f,{action,username,expectedVersion,proof:p});
+ assert.equal((await change('lock',0)).status,200);
+ assert.equal((await change('unlock',0)).status,409);
+ assert.equal((await change('reset-password',1)).status,409);
+ assert.equal((await change('unlock',1)).status,200);
+ const reset=await change('reset-password',2);assert.equal(reset.status,200);
+ const next=await reset.json();assert.equal(next.credentialVersion,3);assert.notEqual(next.password,body.password);
+ const after=(await demoState(f)).accounts[0];
+ assert.equal(after.active,1);assert.equal(after.credential_version,3);assert.notEqual(after.password_hash,before.password_hash);
+ assert.equal((await change('reset-password',2)).status,409);
+ assert.equal((await change('delete',3)).status,200);assert.deepEqual((await demoState(f)).accounts,[]);
+}));
+test('Owner DEMO changes are denied if authority changes before each actual write',async()=>withD1(async f=>{
+ const p=await f.mint();await fixtureStudent(f);const before=await demoState(f);
+ const rotate=async()=>{await f.db.prepare('UPDATE preview_owner_authority SET owner_uid=?,authority_epoch=2,changed_at=?').bind(next,now-10).run();};
+ for(const action of ['create','lock','reset-password','delete']){
+  await f.db.prepare('UPDATE preview_owner_authority SET owner_uid=?,authority_epoch=1,changed_at=?').bind(ADMIN_UID,now-100).run();
+  f.beforeWrite(rotate);f.beforeBatch(rotate);mockAccount(ADMIN_UID);
+  const data=action==='create'?{action,proof:p}:{action,username:fixtureName,expectedVersion:0,proof:p};
+  const r=await demoMutation(f,data);assert.equal(r.status,action==='delete'?503:409,action);
+  assert.deepEqual(await demoState(f),before);
+ }
+}));
+test('Owner DEMO delete is atomic with login counter; existing exam history cannot be deleted',async()=>withD1(async f=>{
+ const p=await f.mint();await fixtureStudent(f);mockAccount(ADMIN_UID);
+ const before=await demoState(f);
+ await f.db.prepare("CREATE TRIGGER fail_demo_delete BEFORE DELETE ON demo_students BEGIN SELECT RAISE(ABORT,'local test'); END").run();
+ const data={action:'delete',username:fixtureName,expectedVersion:0,proof:p};
+ assert.equal((await demoMutation(f,data)).status,503);assert.deepEqual(await demoState(f),before);
+ await f.db.prepare('DROP TRIGGER fail_demo_delete').run();
+ await f.db.prepare("INSERT INTO synthetic_graded_attempts(firebase_uid,answer_index,score,submitted_at) VALUES (?,1,10,unixepoch())").bind(student).run();
+ assert.equal((await demoMutation(f,data)).status,503);assert.deepEqual(await demoState(f),before);
+ assert.equal((await f.db.prepare('SELECT COUNT(*) n FROM synthetic_graded_attempts').first()).n,1);
+}));
+test('Owner DEMO reset preserves a running exam and denies wrong proof, identity and malformed data',async()=>withD1(async f=>{
+ const p=await f.mint();await fixtureStudent(f);await savedDraft(f,p);
+ mockAccount(ADMIN_UID);assert.equal((await f.publish(publishData(p))).status,201);
+ await f.db.prepare("INSERT INTO phase6_exam_sessions(session_id,student_uid,topic_id,revision,question_count,time_limit_seconds,started_at,expires_at) VALUES (?,?,?,2,1,1200,unixepoch(),unixepoch()+1200)").bind('synthetic_session_78',student,id(1)).run();
+ const before=await demoState(f),data={action:'reset-password',username:fixtureName,expectedVersion:0,proof:p};
+ assert.equal((await demoMutation(f,data)).status,409);
+ assert.equal((await demoMutation(f,{...data,proof:'invalid'})).status,403);
+ assert.equal((await demoMutation(f,data,{},obs)).status,403);
+ assert.equal((await demoMutation(f,{...data,expectedVersion:-1})).status,400);
+ mockAccount(ADMIN_UID,{disabled:true});assert.equal((await demoMutation(f,data)).status,403);
+ assert.deepEqual(await demoState(f),before);
+ assert.equal((await f.db.prepare('SELECT COUNT(*) n FROM phase6_exam_sessions').first()).n,1);
 }));

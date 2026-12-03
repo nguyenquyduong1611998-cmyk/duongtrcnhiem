@@ -286,12 +286,12 @@ test('epoch changes between proof verification and actual write deny without aud
  assert.deepEqual(f.get(),before);assert.equal(f.events().length,1);
  }finally{lookupMock=null;f.sqlite.close();}
 });
-test('pilot rejects old diagnostic proof, malformed input, missing flag and non-save actions',async()=>{
+test('pilot rejects old diagnostic proof, malformed input, missing flag and non-mutation actions',async()=>{
  const f=draftFixture();try{
  const old=await f.mint(root,proofEnv),p=await f.mint(),before=f.get();
  mockAccount(ADMIN_UID);assert.equal((await f.run(root,saveData(old))).status,403);
  assert.equal((await f.run(root,saveData(p),{PHASE8B_OWNER_DRAFT_WRITE_ENABLED:'false'})).status,503);
- assert.equal((await f.run(root,{action:'delete',draftId,version:1,proof:p})).status,400);
+ assert.equal((await f.run(root,{action:'get',draftId,proof:p})).status,400);
  assert.equal((await f.run(root,{...saveData(p),epoch:1})).status,400);
  mockAccount(ADMIN_UID);assert.equal((await f.run(root,{...saveData(p),templates:['arbitrary']})).status,400);
  mockAccount(ADMIN_UID,{disabled:true});assert.equal((await f.run(root,saveData(p))).status,403);

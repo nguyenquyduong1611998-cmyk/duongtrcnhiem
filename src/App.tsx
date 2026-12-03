@@ -7,6 +7,8 @@ import {Phase8bOwnerNominationPanel,isOwnerNominationUiEnabled} from './componen
 import {Phase8bOwnerInvitePanel,isGoogleInviteUiEnabled} from './components/Phase8bGoogleInvitePanel';
 import { AdminPanel } from './components/AdminPanel';
 import { Phase6AdminDraftsPanel } from './components/Phase6AdminDraftsPanel';
+import { Phase9QuestionBankImportPanel } from './components/Phase9QuestionBankImportPanel';
+import { isPhase9ImportPreviewEnabled } from './utils/phase9QuestionBankImport.mjs';
 import { Phase6StudentExamPanel } from './components/Phase6StudentExamPanel';
 import { Phase6ResultsPanel } from './components/Phase6ResultsPanel';
 import { Phase7PreviewPreflightPanel } from './components/Phase7PreviewPreflightPanel';
@@ -1490,6 +1492,16 @@ const handleCompleteAttempt = (newAttempt: QuizAttempt) => {
                           import.meta.env.VITE_PHASE7_PREVIEW_PREFLIGHT_UI,
                         ) && (
                           <Phase7PreviewPreflightPanel user={firebaseUser}/>
+                        )}
+                      {activeTab === 'admin' && currentUser.role === 'admin' &&
+                        legacyFirestorePaused && adminAccessAllowed && firebaseUser &&
+                        firebaseUser.uid===BOOTSTRAPPED_ADMIN_UID &&
+                        isPhase9ImportPreviewEnabled(
+                          typeof window !== 'undefined' ? window.location.hostname : '',
+                          import.meta.env.VITE_PHASE9_QUESTION_BANK_IMPORT_UI,
+                          IS_FIREBASE_STAGING,
+                        ) && (
+                          <Phase9QuestionBankImportPanel key={firebaseUser.uid}/>
                         )}
                       {activeTab === 'admin' && currentUser.role === 'admin' &&
                         adminAccessAllowed && firebaseUser &&

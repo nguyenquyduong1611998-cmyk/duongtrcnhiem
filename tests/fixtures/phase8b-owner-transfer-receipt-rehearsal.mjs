@@ -61,7 +61,7 @@ async function prepare(request,env,db,key,d){
  const body=Buffer.from(JSON.stringify([purpose,PROJECT_ID,HOST,d.nominationId,t.ownerUid,t.epoch,t.changedAt,a.uid,codeHash,emailHash,a.authTime,issued,expires])).toString('base64url');
  return safe({nominationId:d.nominationId,consent:body+'.'+createHmac('sha256',key).update(body).digest('base64url'),expiresAt:expires});
 }
-async function commit(request,env,db,key,d){
+async function commit(request,env,db,key,d,reservationGuard){
  const v=await verifyOwnerDirectoryRead(request,env,d,{commit:['action','operationId','nominationId','consent']});
  if(!v)return denied();
  const {payload,fence}=v,a=readConsent(key,payload.consent);
@@ -73,6 +73,10 @@ async function commit(request,env,db,key,d){
  const deadline=Math.min(fence.deadline,a.expires-1),args=ownerDraftFenceBindings({...fence,deadline});
  if(!args||now()>deadline||typeof db.batch!=='function')return denied();
  const op=payload.operationId,nextEpoch=fence.epoch+1;
+ // Optional trusted offline coordinator, never parsed from client JSON or env.
+ if(reservationGuard!==undefined){
+  if(typeof reservationGuard!=='function'||!await reservationGuard({operationId:op,nominationId:a.nominationId,candidateUid:a.candidateUid,ownerUid:fence.uid,epoch:fence.epoch,changedAt:fence.changedAt})||now()>deadline)return denied();
+ }
  // CHECK(allowed=1) aborts the batch on any mismatch, including a restored
  // authority row with retained receipts. No UPDATE can run without its receipt.
  const results=await db.batch([
@@ -98,7 +102,7 @@ async function commit(request,env,db,key,d){
     results[2].results?.length!==1||results[2].results[0].transferred!==1)throw Error('TRANSFER_UNCONFIRMED');
  return safe({operationId:op,nominationId:a.nominationId,newEpoch:nextEpoch,transferRecorded:true,nominationConsumed:true});
 }
-export async function rehearseRuntimeTransfer85({request,env}){
+export async function rehearseRuntimeTransfer85({request,env},reservationGuard){
  try{
   if(env?.TEST_ONLY_OWNER_TRANSFER_REHEARSAL!=='true'||!ownerNominationTenurePilot(env)||env.PHASE8B_OWNER_NOMINATION_ENABLED!=='true'||env.PHASE8B_GOOGLE_ADMIN_ROLE_ENABLED!=='true'||
      env.PHASE4_STAGING_HOSTNAME!==HOST||!isApprovedPhase4StagingHost(request,env))return denied();
@@ -108,7 +112,7 @@ export async function rehearseRuntimeTransfer85({request,env}){
   const bound=bindStagingDatabaseForRequest(env,request);requireStaging(bound);
   let d;try{d=await smallJson(request);}catch{return invalid();}
   if(d.action==='prepare-transfer')return await prepare(request,env,bound.AUTH_DB,key,d);
-  if(d.action==='commit')return await commit(request,env,bound.AUTH_DB,key,d);
+  if(d.action==='commit')return await commit(request,env,bound.AUTH_DB,key,d,reservationGuard);
   return invalid();
  }catch{return json({error:'TRANSFER_UNCONFIRMED'},503);}
 }

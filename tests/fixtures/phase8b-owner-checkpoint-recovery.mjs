@@ -15,7 +15,7 @@ const tuple=t=>({uid:t.uid,epoch:t.epoch,changedAt:t.changedAt,historyDigest:t.h
 const validIntent=(i,t)=>exact(i,['operationId','nominationId','candidateUid'])&&id(i.operationId)&&id(i.nominationId)&&uid(i.candidateUid)&&i.candidateUid!==t.uid&&i.candidateUid!==ADMIN_UID;
 function validState(s){
  return exact(s,['revision','project','host','phase','uid','epoch','changedAt','historyDigest','intent'])&&pos(s.revision)&&s.project===PROJECT_ID&&s.host===HOST&&validTuple(s)&&
-   ((s.phase==='ready'&&s.intent===null)||(s.phase==='transition'&&validIntent(s.intent,s)));
+   ((s.phase==='ready'&&s.intent===null)||(['transition','dispatched'].includes(s.phase)&&validIntent(s.intent,s)));
 }
 function open(path,create){
  // Test fixture callers supply an isolated temporary file, never remote D1.
@@ -42,6 +42,8 @@ function open(path,create){
      if(expected!==0||next.phase!=='ready'||next.epoch!==1)throw Error('CHECKPOINT_BOOTSTRAP_INVALID');
     }else if(current.phase==='ready'){
      if(next.phase!=='transition'||!same(current,next))throw Error('CHECKPOINT_TRANSITION_INVALID');
+    }else if(current.phase==='transition'&&next.phase==='dispatched'){
+     if(!same(current,next)||JSON.stringify(current.intent)!==JSON.stringify(next.intent))throw Error('CHECKPOINT_DISPATCH_INVALID');
     }else{
      if(next.phase!=='ready'||next.epoch!==current.epoch+1||next.uid!==current.intent.candidateUid||next.changedAt<=current.changedAt)throw Error('CHECKPOINT_FINALIZE_INVALID');
     }
@@ -73,7 +75,7 @@ export async function reserve87(store,target,expectedRevision,intent){
 export async function reconcile87(store,target,expectedRevision){
  try{
   const cp=store.read();
-  if(!cp||cp.phase!=='transition'||cp.revision!==expectedRevision)return null;
+  if(!cp||!['transition','dispatched'].includes(cp.phase)||cp.revision!==expectedRevision)return null;
   const h=await inspectTransferHistory86(target,{includeRecoveryEvidence:true});
   if(!h||h.epoch!==cp.epoch+1||h.uid!==cp.intent.candidateUid||h.changedAt<=cp.changedAt||h.previousHistoryDigest!==cp.historyDigest||
     h.lastOperationId!==cp.intent.operationId||h.lastNominationId!==cp.intent.nominationId)return null;
@@ -90,4 +92,20 @@ export async function decide87(store,target,mode){
   if(!b||b.phase!=='ready'||a.revision!==b.revision||!same(a,b)||!same(a,h))return deny();
   return Object.freeze({allowLegacy:false,allowPilot:true,authorityGranted:false});
  }catch{return deny();}
+}
+
+// PR89: consume a single durable dispatch right before attempting target D1.
+// The caller is the trusted offline coordinator, after identity/consent checks.
+// No expiry-based reset: an ambiguous or failed target write stays locked.
+export async function claimDispatch89(store,target,expectedRevision,expected){
+ try{
+  const cp=store.read();
+  if(!cp||cp.phase!=='transition'||cp.revision!==expectedRevision||cp.epoch>=100||
+    !exact(expected,['operationId','nominationId','candidateUid','ownerUid','epoch','changedAt'])||
+    cp.intent.operationId!==expected.operationId||cp.intent.nominationId!==expected.nominationId||
+    cp.intent.candidateUid!==expected.candidateUid||cp.uid!==expected.ownerUid||cp.epoch!==expected.epoch||cp.changedAt!==expected.changedAt)return null;
+  const h=await inspectTransferHistory86(target);
+  if(!same(cp,h))return null;
+  return store.append(expectedRevision,{...cp,revision:expectedRevision+1,phase:'dispatched'});
+ }catch{return null;}
 }

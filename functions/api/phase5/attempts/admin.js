@@ -1,3 +1,4 @@
+import {ownerDirectoryResultsPilot,verifyOwnerDirectoryRead,ownerReadDenied} from '../../../_shared/phase8b-owner-directory-results-read.mjs';
 import {legacyOwnerRoutesAllowed,ownerMaintenanceResponse} from '../../../_shared/phase8b-owner-runtime-diagnostic.mjs';
 // Phase 5F: DEMO Google Admin score list, strictly READ ONLY and Preview only.
 // Independent default-OFF flag. Never infer Admin from browser roles.
@@ -12,7 +13,8 @@ import {handlePhase5SyntheticAdmin}
   from '../../../_shared/phase5-synthetic-admin.mjs';
 
 export async function onRequestPost({request,env}){
-  if(!legacyOwnerRoutesAllowed(env))return ownerMaintenanceResponse();
+  const pilot=ownerDirectoryResultsPilot(env);
+  if(!legacyOwnerRoutesAllowed(env)&&!pilot)return ownerMaintenanceResponse();
   let url;
   try{url=new URL(request.url);}catch{return json({error:'NOT_FOUND'},404);}
   if(env?.PHASE5_ADMIN_RESULTS_ENABLED!=='true'||
@@ -28,11 +30,16 @@ export async function onRequestPost({request,env}){
   const bound=bindStagingDatabaseForRequest(env,request);
   try{requireStaging(bound);}catch{return noSecrets();}
   try{
-    if(!await verifiedGoogleAdmin(request))
+    if(!pilot&&!await verifiedGoogleAdmin(request))
       return json({error:'ADMIN_AUTH_REQUIRED'},403);
     let data;
     try{data=await smallJson(request);}
     catch{return json({error:'INVALID_REQUEST'},400);}
+    if(pilot){
+      const verified=await verifyOwnerDirectoryRead(request,env,data,{list:['action']});
+      if(!verified)return ownerReadDenied();
+      return await handlePhase5SyntheticAdmin(bound.AUTH_DB,verified.payload,verified.fence);
+    }
     return await handlePhase5SyntheticAdmin(bound.AUTH_DB,data);
   }catch(error){
     // Only a fixed error category; never print token, names or SQL.

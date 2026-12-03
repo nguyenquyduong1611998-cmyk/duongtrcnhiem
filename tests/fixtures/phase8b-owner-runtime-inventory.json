@@ -1,5 +1,5 @@
 {
-  "base": "f9176b3bd56d4b489c8230ebbaad8f20fdf7bf2e",
+  "base": "b9cfb82258177e225daaeec4ee04099a8f985a92",
   "scope": "Tracked files under functions/, src/, serverless/, public/, scripts/ and repository root files; excludes tests/docs and workflow files.",
   "endpoints": [
     {
@@ -9,7 +9,7 @@
       "effect": "mixed",
       "actions": "list/create/delete/lock/unlock/reset-password",
       "gate": "epoch-fenced account and login-attempt mutations",
-      "diagnosticMode": "blocked before identity/SQL"
+      "diagnosticMode": "draft-write-pilot + independent directory/results flag; proof-gated read-only fixed projection; SQL singleton/epoch/deadline fence; all mutations denied in pilot"
     },
     {
       "path": "functions/api/auth/admin/preview-invite.js",
@@ -54,7 +54,7 @@
       "effect": "mixed",
       "actions": "list/create/reset-password/lock/unlock/delete",
       "gate": "epoch-fenced unit account writes",
-      "diagnosticMode": "blocked before identity/SQL"
+      "diagnosticMode": "draft-write-pilot + independent directory/results flag; proof-gated read-only fixed projection; SQL singleton/epoch/deadline fence; all mutations denied in pilot"
     },
     {
       "path": "functions/api/auth/status.js",
@@ -103,7 +103,7 @@
       "effect": "read",
       "actions": "list graded attempts",
       "gate": "replace read gate",
-      "diagnosticMode": "blocked before identity/SQL"
+      "diagnosticMode": "draft-write-pilot + independent directory/results flag; proof-gated read-only fixed projection; SQL singleton/epoch/deadline fence; all mutations denied in pilot"
     },
     {
       "path": "functions/api/demo-quiz/preflight.js",
@@ -129,7 +129,7 @@
       "effect": "read",
       "actions": "list attempts",
       "gate": "replace read gate",
-      "diagnosticMode": "blocked before identity/SQL"
+      "diagnosticMode": "draft-write-pilot + independent directory/results flag; proof-gated read-only fixed projection; SQL singleton/epoch/deadline fence; all mutations denied in pilot"
     },
     {
       "path": "functions/api/phase5/attempts/student.js",
@@ -188,7 +188,7 @@
       "effect": "read",
       "actions": "summary/list",
       "gate": "replace read gate; observer access explicitly decided",
-      "diagnosticMode": "blocked before identity/SQL"
+      "diagnosticMode": "draft-write-pilot + independent directory/results flag; proof-gated read-only fixed projection; SQL singleton/epoch/deadline fence; all mutations denied in pilot"
     },
     {
       "path": "functions/api/phase6/results/student.js",
@@ -227,48 +227,49 @@
     "functions/_shared/phase4-staging-preflight.mjs": "99d7842eda16727ca6f045de510873bac971aa73",
     "functions/_shared/phase5-public-content.mjs": "820785ee0741555a6136bf23110f296dd9031fab",
     "functions/_shared/phase5-readonly-topics.mjs": "f17bf3421ea4b40d3efe0fe07c8f7bfd0032d5d1",
-    "functions/_shared/phase5-synthetic-admin.mjs": "70bdad720efa60b0984f3653ffbaa88029975ec8",
+    "functions/_shared/phase5-synthetic-admin.mjs": "e51fb2fd17d6721e823f6c2abd5900cd2e69ec54",
     "functions/_shared/phase5-synthetic-grading.mjs": "08052ee6ba393af05c76d85d688e3dfab999c908",
-    "functions/_shared/phase6-results-readonly.mjs": "2e9690fa940b1820a3a3086b1cf8dd090168bbcc",
+    "functions/_shared/phase6-results-readonly.mjs": "49f098844ad96bc1a169876a3591f5a61f5df523",
     "functions/_shared/phase6-student-timed-exam.mjs": "56ac31d7aa4720ac911d32aed8462e14c07bc8cb",
     "functions/_shared/phase6-synthetic-admin-drafts.mjs": "84d51a90a5fd96172d0a0539a6e51ab8aa148161",
     "functions/_shared/phase6-synthetic-publication.mjs": "0872ed03d32c194a04de88a9226c5aa0191aa2eb",
     "functions/_shared/phase6-timed-exam.mjs": "624a628ae8320e1dce54b936d37b4fa6f90b3b9c",
     "functions/_shared/phase7-preview-d1-schema-preflight.mjs": "06c2519d6ee4fad62c1461678866451f2ad750d7",
-    "functions/_shared/phase8b-demo-directory.mjs": "5b38937562c8c1fb45aae3dfc0e40f418a31937c",
+    "functions/_shared/phase8b-demo-directory.mjs": "86949acc291728419fe6acfc230994595dc659da",
     "functions/_shared/phase8b-google-admin-invites.mjs": "0b1ab460249010ddfb52365599f090b43dac5200",
     "functions/_shared/phase8b-google-admin-roles.mjs": "523c0b12a4243060ca59aa1ce110f160f6a08497",
     "functions/_shared/phase8b-google-observer-management.mjs": "2834cb79fd0d04c12572abfcfdbd560fe4fe4a8d",
     "functions/_shared/phase8b-owner-authority-draft.mjs": "3ad1db89b407d0dc1bde77db56c9d5a4ba7c4e67",
     "functions/_shared/phase8b-owner-authority-shadow.mjs": "46115900f2865df954df93d0dc2daf590fa35391",
+    "functions/_shared/phase8b-owner-directory-results-read.mjs": "544093ff8a9b88f8e5f0dbeaee4ea2396e3f7518",
     "functions/_shared/phase8b-owner-nominations.mjs": "2cb977e9c919e1ff93ae17c77a4fa7b35ad50c35",
     "functions/_shared/phase8b-owner-runtime-account.mjs": "f64cba4221c18b94258d33757b75b66e4759df47",
     "functions/_shared/phase8b-owner-runtime-diagnostic.mjs": "ba1d91a9ae17cfbe55c13a6eb8d34fcd585a8116",
     "functions/_shared/phase8b-owner-runtime-proof.mjs": "41caae81de955acee58ad91c91a57f161d6297e9",
     "functions/_shared/staging-db-binding.mjs": "2fe938628f44d3cb556126d84d701def59e30193",
-    "functions/_shared/synthetic-quiz.mjs": "008583e7592f4b490eda8e7c9370c3353365cc7b",
-    "functions/api/auth/admin/demo.js": "d57a620d1507e99e06fe3c2033d9da66d05bf1e6",
+    "functions/_shared/synthetic-quiz.mjs": "3a99ff3a02d82709f182ddbfea7dea56602e35ad",
+    "functions/api/auth/admin/demo.js": "df8496ae8793e19ea50b5d0c5d4bca94ce1ee1d0",
     "functions/api/auth/admin/preview-invite.js": "d3e1d5a7788d40a19cb9608810c64d8eb3411097",
     "functions/api/auth/admin/preview-observers.js": "7d8895e12a512fde62158dbe40fda5a969f6c020",
     "functions/api/auth/admin/preview-owner-nomination.js": "96cc90e4f20b3daf83c487e217e99c9ba36ac37e",
     "functions/api/auth/admin/preview-role.js": "4f5426a80c5017242f13fc77e1a5b15eda27a9af",
-    "functions/api/auth/admin/unit-accounts.js": "ff794d474032b43fadf25090c5641628530c47b9",
+    "functions/api/auth/admin/unit-accounts.js": "024c8cc3ecc4eab99c93512490da3ce15be73a51",
     "functions/api/auth/status.js": "0b72761e44e60ee51c3da04ec0b39fe857b1f25b",
     "functions/api/auth/student/login.js": "4b0cff0dbc346fdbf8d4c42ca0ccfba63cc7d5b2",
     "functions/api/auth/student/session.js": "39b46ee6f8bb5027e3f2b03a8f37d54f962a56b1",
     "functions/api/auth/student/unit-change-password.js": "306764707c427cc2ed61ff3a4497b1ca7be87897",
     "functions/api/auth/student/unit-verify.js": "80dd0f8db7e9d0a1a2dcf683b4f5d8022a3d7350",
-    "functions/api/demo-quiz/admin.js": "beb71ada5cec63de12eebcdf8742c6baee440ea3",
+    "functions/api/demo-quiz/admin.js": "44612f693fb78318309ed221eb33f9c4e83206c8",
     "functions/api/demo-quiz/preflight.js": "e05a73c77593320d3384c42562368c878eee8f15",
     "functions/api/demo-quiz/student.js": "261615ce9e1517ab5c97c520e4416c2e600bf502",
-    "functions/api/phase5/attempts/admin.js": "6024471bef5148979b3599a3fb454307bef32281",
+    "functions/api/phase5/attempts/admin.js": "62104a8da8a40335c64d3a5857903284c6729c31",
     "functions/api/phase5/attempts/student.js": "a290139d125e759df35b22079d96d842bb1a8c75",
     "functions/api/phase5/topics.js": "5cff28e47cbccb6d5c02f9aa5442cce15ddf59c4",
     "functions/api/phase5/topics/[topicId]/versions/[revision].js": "8488c79324835d36f7f14ef734333db5f91a63b5",
     "functions/api/phase6/admin/drafts.js": "7402f63b97bad7bd99aac045223dc6467a42c6aa",
     "functions/api/phase6/admin/publish.js": "df3f43e9f6563c5676dda23de1f1efe7d42bf25a",
     "functions/api/phase6/exam.js": "16936231d9f07ce1782d89a9bd3b522f5fdb978d",
-    "functions/api/phase6/results/admin.js": "4f54a2b81ed1c23b9ef8083ea06a286bed7f6b25",
+    "functions/api/phase6/results/admin.js": "e3e2198df8dd2416423ed71d04d7cf0a7100423c",
     "functions/api/phase6/results/student.js": "b0d7e541b0fab774bce58f4af7414de67ef89272",
     "functions/api/phase7/preflight.js": "54e6a5e99de735210b28f75cce70c9b94b3d9784",
     "index.html": "699d4f4355f9daf66be5ebb7ce1171384c21abc8",

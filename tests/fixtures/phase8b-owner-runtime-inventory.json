@@ -1,5 +1,5 @@
 {
-  "base": "e625e81ba72f1e61eaf6162deda660f308f8ea0b",
+  "base": "8c4f2e8cf1c1d25c76d0b1af1c758802dbd4d6c9",
   "scope": "Tracked files under functions/, src/, serverless/, public/, scripts/ and repository root files; excludes tests/docs and workflow files.",
   "endpoints": [
     {
@@ -9,7 +9,7 @@
       "effect": "mixed",
       "actions": "list/create/delete/lock/unlock/reset-password",
       "gate": "epoch-fenced account and login-attempt mutations",
-      "diagnosticMode": "draft-write-pilot + independent directory/results flag; proof-gated read-only fixed projection; SQL singleton/epoch/deadline fence; all mutations denied in pilot"
+      "diagnosticMode": "draft-write-pilot + directory/results flag + independent DEMO mutation flag; proof-gated list and versioned synthetic mutations; fenced SQL and atomic delete"
     },
     {
       "path": "functions/api/auth/admin/preview-invite.js",
@@ -235,7 +235,7 @@
     "functions/_shared/phase6-synthetic-publication.mjs": "0872ed03d32c194a04de88a9226c5aa0191aa2eb",
     "functions/_shared/phase6-timed-exam.mjs": "624a628ae8320e1dce54b936d37b4fa6f90b3b9c",
     "functions/_shared/phase7-preview-d1-schema-preflight.mjs": "06c2519d6ee4fad62c1461678866451f2ad750d7",
-    "functions/_shared/phase8b-demo-directory.mjs": "86949acc291728419fe6acfc230994595dc659da",
+    "functions/_shared/phase8b-demo-directory.mjs": "9e419fb8984c28ff3423559c06483f6a73d02faf",
     "functions/_shared/phase8b-google-admin-invites.mjs": "0b1ab460249010ddfb52365599f090b43dac5200",
     "functions/_shared/phase8b-google-admin-roles.mjs": "523c0b12a4243060ca59aa1ce110f160f6a08497",
     "functions/_shared/phase8b-google-observer-management.mjs": "2834cb79fd0d04c12572abfcfdbd560fe4fe4a8d",
@@ -248,7 +248,7 @@
     "functions/_shared/phase8b-owner-runtime-proof.mjs": "41caae81de955acee58ad91c91a57f161d6297e9",
     "functions/_shared/staging-db-binding.mjs": "2fe938628f44d3cb556126d84d701def59e30193",
     "functions/_shared/synthetic-quiz.mjs": "3a99ff3a02d82709f182ddbfea7dea56602e35ad",
-    "functions/api/auth/admin/demo.js": "df8496ae8793e19ea50b5d0c5d4bca94ce1ee1d0",
+    "functions/api/auth/admin/demo.js": "01e8819824900c68e2a0a7f2b4f81f8e684a3540",
     "functions/api/auth/admin/preview-invite.js": "d3e1d5a7788d40a19cb9608810c64d8eb3411097",
     "functions/api/auth/admin/preview-observers.js": "7d8895e12a512fde62158dbe40fda5a969f6c020",
     "functions/api/auth/admin/preview-owner-nomination.js": "96cc90e4f20b3daf83c487e217e99c9ba36ac37e",

@@ -1,3 +1,4 @@
+import {OWNER_FENCE,ownerDraftFenceBindings} from './phase6-synthetic-admin-drafts.mjs';
 import {readOwnerDirectoryRows,ownerReadDenied} from './phase8b-owner-directory-results-read.mjs';
 import {json,hashPassword,randomPassword} from './auth.mjs';
 // Exact lowercase synthetic identity only; never disclose UID, hash or salt.
@@ -68,4 +69,67 @@ export async function resetPreviewDemoAccountPassword(db,username,expectedVersio
   if(result.success!==true)throw Error('DEMO_RESET_WRITE_FAILED');
   if(result.meta?.changes!==1)return json({error:'DEMO_RESET_BLOCKED'},409);
   return json({mode:'synthetic-only',username,password,credentialVersion:expectedVersion+1});
+}
+
+// PR78: synthetic DEMO mutations only. All values in the SQL authority
+// predicate come from the server's freshly verified Owner context.
+const validVersion=v=>Number.isSafeInteger(v)&&v>=0&&v<2147483647;
+const writeConflict=()=>json({error:'OWNER_OR_ACCOUNT_CONFLICT'},409);
+function singleWrite(result){
+  if(result?.success!==true||![0,1].includes(result.meta?.changes))
+    throw Error('OWNER_DEMO_WRITE_UNCONFIRMED');
+  return result.meta.changes===1;
+}
+export async function mutateOwnerFencedDemoAccount(db,data,fence){
+  const args=ownerDraftFenceBindings(fence);
+  if(!db?.prepare||!args)return ownerReadDenied();
+  const exact=(keys)=>data&&Object.keys(data).sort().join(',')===keys.slice().sort().join(',');
+  const action=data?.action;
+  if(action==='create'){
+    if(!exact(['action']))return json({error:'INVALID_REQUEST'},400);
+    const username='test_hv_'+crypto.randomUUID().replaceAll('-','').slice(0,12);
+    const uid='student_'+crypto.randomUUID().replaceAll('-','');
+    const password=randomPassword(),kdf=await hashPassword(password);
+    const result=await db.prepare(`INSERT INTO demo_students
+      (username,firebase_uid,password_salt,password_hash,kdf_iterations,active,created_at,credential_version)
+      SELECT ?,?,?,?,?,1,unixepoch(),0 WHERE ${OWNER_FENCE}`)
+      .bind(username,uid,kdf.salt,kdf.hash,kdf.iterations,...args).run();
+    return singleWrite(result)?json({mode:'synthetic-only',username,password,role:'student',credentialVersion:0},201):writeConflict();
+  }
+  if(!['lock','unlock','reset-password','delete'].includes(action)||
+    !exact(['action','username','expectedVersion'])||typeof data.username!=='string'||
+    !name.test(data.username)||!validVersion(data.expectedVersion))
+    return json({error:'INVALID_REQUEST'},400);
+  const {username,expectedVersion}=data;
+  const versioned=`username=? AND ${synthetic} AND credential_version=?`;
+  if(action==='lock'||action==='unlock'){
+    const active=action==='unlock'?1:0;
+    // Invalidate previously issued student sessions even after unlocking.
+    const result=await db.prepare(`UPDATE demo_students SET active=?,credential_version=credential_version+1
+      WHERE ${versioned} AND active=? AND ${OWNER_FENCE}`)
+      .bind(active,username,expectedVersion,1-active,...args).run();
+    return singleWrite(result)?json({mode:'synthetic-only',username,active:active===1,credentialVersion:expectedVersion+1}):writeConflict();
+  }
+  if(action==='reset-password'){
+    const password=randomPassword(),kdf=await hashPassword(password);
+    const result=await db.prepare(`UPDATE demo_students SET password_salt=?,password_hash=?,kdf_iterations=?,
+      credential_version=credential_version+1 WHERE ${versioned} AND active=1 AND ${noRunningExam} AND ${OWNER_FENCE}`)
+      .bind(kdf.salt,kdf.hash,kdf.iterations,username,expectedVersion,...args).run();
+    return singleWrite(result)?json({mode:'synthetic-only',username,password,credentialVersion:expectedVersion+1}):writeConflict();
+  }
+  if(typeof db.batch!=='function')throw Error('OWNER_DEMO_BATCH_REQUIRED');
+  // An unused account and its login counter are removed together. A final
+  // mandatory SQL assertion aborts the entire batch on no-op or expired fence.
+  // JSON is deliberately invalid only on the failing CASE branch.
+  const condition=`${versioned} AND ${noExams} AND ${OWNER_FENCE}`;
+  const result=await db.batch([
+    db.prepare(`DELETE FROM login_attempts WHERE username=? AND EXISTS(SELECT 1 FROM demo_students WHERE ${condition})`)
+      .bind(username,username,expectedVersion,...args),
+    db.prepare(`DELETE FROM demo_students WHERE ${condition}`).bind(username,expectedVersion,...args),
+    db.prepare(`SELECT CASE WHEN changes()=1 AND ${OWNER_FENCE} THEN 1 ELSE json('') END AS deleted`).bind(...args),
+  ]);
+  if(!Array.isArray(result)||result.length!==3||result.some(r=>r?.success!==true)||
+    ![0,1].includes(result[0].meta?.changes)||result[1].meta?.changes!==1||
+    result[2].results?.length!==1||result[2].results[0].deleted!==1)throw Error('OWNER_DEMO_DELETE_UNCONFIRMED');
+  return json({mode:'synthetic-only',deleted:true,username});
 }

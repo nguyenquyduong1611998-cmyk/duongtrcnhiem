@@ -1,5 +1,5 @@
 {
-  "base": "ee3c35a1224e5b2ef13ecac64c176b84ac1e8aee",
+  "base": "024f10c412798002c51829a1d81481b7c390e4cf",
   "scope": "Tracked files under functions/, src/, serverless/, public/, scripts/ and repository root files; excludes tests/docs and workflow files.",
   "endpoints": [
     {
@@ -162,7 +162,7 @@
       "effect": "mixed",
       "actions": "list/get/create/save/delete",
       "gate": "fence CRUD including trigger audit and optimistic version",
-      "diagnosticMode": "blocked before identity/SQL"
+      "diagnosticMode": "draft-write-pilot + explicit flag: only proof-gated version/epoch/deadline fenced save; all other actions blocked"
     },
     {
       "path": "functions/api/phase6/admin/publish.js",
@@ -205,7 +205,7 @@
       "effect": "read",
       "actions": "schema inspect",
       "gate": "replace read gate; no implicit observer access",
-      "diagnosticMode": "inspect-owner for diagnostic/diagnostic-lookup; diagnostic-proof issues/verifies signed proof after full lookup; no grant"
+      "diagnosticMode": "diagnostic and lookup inspect; diagnostic-proof and separately opted-in draft-write-pilot issue/verify distinct proof purposes, no grant from preflight"
     }
   ],
   "blobs": {
@@ -231,7 +231,7 @@
     "functions/_shared/phase5-synthetic-grading.mjs": "08052ee6ba393af05c76d85d688e3dfab999c908",
     "functions/_shared/phase6-results-readonly.mjs": "2e9690fa940b1820a3a3086b1cf8dd090168bbcc",
     "functions/_shared/phase6-student-timed-exam.mjs": "56ac31d7aa4720ac911d32aed8462e14c07bc8cb",
-    "functions/_shared/phase6-synthetic-admin-drafts.mjs": "03fe5b8bf42f74ebf670868ead76a740f7b3d84f",
+    "functions/_shared/phase6-synthetic-admin-drafts.mjs": "cfcb8117b339ee1f31f81e194ec32b4a69b871d5",
     "functions/_shared/phase6-synthetic-publication.mjs": "2dde774c5d01962e1e60a18a7e7b4c96e441e2d7",
     "functions/_shared/phase6-timed-exam.mjs": "624a628ae8320e1dce54b936d37b4fa6f90b3b9c",
     "functions/_shared/phase7-preview-d1-schema-preflight.mjs": "06c2519d6ee4fad62c1461678866451f2ad750d7",
@@ -242,9 +242,9 @@
     "functions/_shared/phase8b-owner-authority-draft.mjs": "3ad1db89b407d0dc1bde77db56c9d5a4ba7c4e67",
     "functions/_shared/phase8b-owner-authority-shadow.mjs": "46115900f2865df954df93d0dc2daf590fa35391",
     "functions/_shared/phase8b-owner-nominations.mjs": "2cb977e9c919e1ff93ae17c77a4fa7b35ad50c35",
-    "functions/_shared/phase8b-owner-runtime-account.mjs": "b787c7a7b2b28bc6f0f78c529b8abeedf808594d",
-    "functions/_shared/phase8b-owner-runtime-diagnostic.mjs": "b556b2b66ea1164a862537065339d5c80e21c953",
-    "functions/_shared/phase8b-owner-runtime-proof.mjs": "802c810408080848f01638a3fc01e2253ee75232",
+    "functions/_shared/phase8b-owner-runtime-account.mjs": "f64cba4221c18b94258d33757b75b66e4759df47",
+    "functions/_shared/phase8b-owner-runtime-diagnostic.mjs": "ba1d91a9ae17cfbe55c13a6eb8d34fcd585a8116",
+    "functions/_shared/phase8b-owner-runtime-proof.mjs": "41caae81de955acee58ad91c91a57f161d6297e9",
     "functions/_shared/staging-db-binding.mjs": "2fe938628f44d3cb556126d84d701def59e30193",
     "functions/_shared/synthetic-quiz.mjs": "008583e7592f4b490eda8e7c9370c3353365cc7b",
     "functions/api/auth/admin/demo.js": "d57a620d1507e99e06fe3c2033d9da66d05bf1e6",
@@ -265,7 +265,7 @@
     "functions/api/phase5/attempts/student.js": "a290139d125e759df35b22079d96d842bb1a8c75",
     "functions/api/phase5/topics.js": "5cff28e47cbccb6d5c02f9aa5442cce15ddf59c4",
     "functions/api/phase5/topics/[topicId]/versions/[revision].js": "8488c79324835d36f7f14ef734333db5f91a63b5",
-    "functions/api/phase6/admin/drafts.js": "70ace5390de6c9d6b04eca4fa840ff916ba70769",
+    "functions/api/phase6/admin/drafts.js": "5f3e70014e082d4b1461174327909efe03adcd11",
     "functions/api/phase6/admin/publish.js": "ebf505fe26e7fc0fac56ac5f0348619b6da394e4",
     "functions/api/phase6/exam.js": "16936231d9f07ce1782d89a9bd3b522f5fdb978d",
     "functions/api/phase6/results/admin.js": "4f54a2b81ed1c23b9ef8083ea06a286bed7f6b25",

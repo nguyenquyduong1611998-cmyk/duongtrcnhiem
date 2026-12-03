@@ -57,11 +57,16 @@ test('draft leaves existing observer and nomination tables untouched',()=>{
   }finally{sqlite.close();}
 });
 function walk(dir){return readdirSync(dir,{withFileTypes:true}).flatMap(e=>e.isDirectory()?walk(join(dir,e.name)):[join(dir,e.name)]);}
-test('no runtime imports or uses the draft table or reader; existing nine admin gates stay fixed',()=>{
+test('offline fixtures stay isolated; runtime diagnostic is the only new authority reader',()=>{
   for(const p of [...walk('functions'),...walk('src')]){
     if(!/\.(mjs|js|ts|tsx)$/.test(p))continue;
     // Only these exact isolated modules may read the draft authority table.
     // All application/API imports of either remain forbidden.
+    if(p===join('functions','_shared','phase8b-owner-runtime-diagnostic.mjs')){
+      assert.match(readFileSync(p,'utf8'),/authorityGranted:false/);
+      assert.doesNotMatch(readFileSync(p,'utf8'),/\.run\(|\.batch\(|phase8b-owner-authority-shadow|phase8b-owner-fresh-auth|phase8b-owner-account-lookup|phase8b-owner-epoch-fence|phase8b-owner-transfer-atomic/);
+      continue;
+    }
     if(p===join('functions','_shared','phase8b-owner-authority-draft.mjs')||
        p===join('functions','_shared','phase8b-owner-authority-shadow.mjs'))continue;
     assert.doesNotMatch(readFileSync(p,'utf8'),/preview_owner_authority|inspectBootstrapAuthorityDraft|phase8b-owner-authority-draft|inspectPreviewOwnerAuthorityShadow|phase8b-owner-authority-shadow|PHASE8B_OWNER_AUTHORITY_SHADOW_ENABLED|inspectFreshOwner|phase8b-owner-fresh-auth|lookupOwnerAccount|phase8b-owner-account-lookup|phase8b-owner-epoch-fence|issueOwnerEpochProof|inspectOwnerEpochProof|rehearseFencedOwnerWrite|synthetic_owner_audit|synthetic_owner_data|phase8b-owner-transfer-atomic|rehearseOwnerTransfer|synthetic_owner_transfer_receipts/,p);

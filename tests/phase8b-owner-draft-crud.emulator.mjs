@@ -15,6 +15,7 @@ import {onRequestPost as observerHandler} from '../functions/api/auth/admin/prev
 import {onRequestPost as roleHandler} from '../functions/api/auth/admin/preview-role.js';
 import {onRequestPost as nominationHandler} from '../functions/api/auth/admin/preview-owner-nomination.js';
 import {rehearseRuntimeTransfer85} from './fixtures/phase8b-owner-transfer-receipt-rehearsal.mjs';
+import {inspectTransferHistory86,decideRollback86} from './fixtures/phase8b-owner-rollback-checkpoint.mjs';
 import {onRequestPost as phase4Results} from '../functions/api/demo-quiz/admin.js';
 import {onRequestPost as phase5Results} from '../functions/api/phase5/attempts/admin.js';
 import {onRequestPost as phase6Results} from '../functions/api/phase6/results/admin.js';
@@ -803,4 +804,58 @@ test('Offline transfer receipt prevents replay even after authority-only restore
  await f.db.prepare('UPDATE preview_owner_authority SET owner_uid=?,authority_epoch=1,changed_at=?').bind(ADMIN_UID,now-100).run();
  mockBoth85();assert.equal((await transfer85(f,{...data,operationId:'a'.repeat(32)})).status,503);
  assert.deepEqual(await receipts85(f),receipts);assert.equal((await authority84(f))[0].authority_epoch,1);
+}));
+
+const checkpoint86=async f=>{
+ const h=await inspectTransferHistory86(f.db);assert.ok(h);
+ return {project:PROJECT_ID,host:HOST,phase:'ready',...h};
+};
+const decision86=(f,cp,mode='draft-write-pilot')=>decideRollback86(f.db,mode,async()=>cp);
+async function transferred86(f){
+ const {data}=await ready85(f);mockBoth85();assert.equal((await transfer85(f,data)).status,200);
+ return checkpoint86(f);
+}
+test('Independent checkpoint model denies OFF even at epoch one; only consistent pilot may proceed without authority grant',async()=>withD1(async f=>{
+ const cp=await checkpoint86(f);
+ assert.equal(cp.epoch,1);assert.equal(cp.uid,ADMIN_UID);
+ assert.deepEqual(await decision86(f,cp),{allowLegacy:false,allowPilot:true,authorityGranted:false,reason:'consistent-checkpoint'});
+ for(const mode of [undefined,'off','diagnostic','unknown']){
+  const r=await decideRollback86(f.db,mode,async()=>cp);
+  assert.equal(r.allowLegacy,false);assert.equal(r.allowPilot,false);
+ }
+ assert.equal((await decision86(f,null)).allowPilot,false);
+ assert.equal((await decision86(f,{...cp,phase:'transition'})).allowPilot,false);
+ assert.equal((await decision86(f,{...cp,project:'wrong'})).allowPilot,false);
+ assert.equal((await decision86(f,{...cp,host:'wrong'})).allowPilot,false);
+ assert.equal((await decideRollback86(f.db,'draft-write-pilot',async()=>{throw Error('unavailable');})).allowPilot,false);
+}));
+test('Independent epoch-two checkpoint detects authority-only and combined D1 rollback',async()=>withD1(async f=>{
+ const cp=await transferred86(f);assert.equal(cp.epoch,2);
+ assert.equal((await decision86(f,cp)).allowPilot,true);
+ assert.equal((await decision86(f,cp,'off')).allowLegacy,false);
+ await f.db.prepare('UPDATE preview_owner_authority SET owner_uid=?,authority_epoch=1,changed_at=?').bind(ADMIN_UID,now-100).run();
+ assert.equal(await inspectTransferHistory86(f.db),null);
+ assert.equal((await decision86(f,cp)).allowPilot,false);
+ await f.db.prepare('DELETE FROM preview_owner_transfer_receipts').run();
+ assert.equal((await inspectTransferHistory86(f.db)).epoch,1);
+ assert.equal((await decision86(f,cp)).allowPilot,false);
+ assert.equal((await decision86(f,cp,'off')).allowLegacy,false);
+}));
+test('Checkpoint digest detects internally consistent history rewrite and missing nomination evidence',async()=>withD1(async f=>{
+ const cp=await transferred86(f);
+ await f.db.prepare('UPDATE preview_owner_transfer_receipts SET operation_id=?').bind('c'.repeat(32)).run();
+ const altered=await inspectTransferHistory86(f.db);assert.ok(altered);assert.notEqual(altered.historyDigest,cp.historyDigest);
+ assert.equal((await decision86(f,cp)).allowPilot,false);
+ await f.db.prepare("UPDATE preview_owner_nominations SET state='cancelled'").run();
+ assert.equal(await inspectTransferHistory86(f.db),null);
+ assert.equal((await decision86(f,cp)).allowPilot,false);
+}));
+test('Checkpoint transition/change during inspection, missing table and invalid checkpoint fail closed',async()=>withD1(async f=>{
+ const cp=await checkpoint86(f);let calls=0;
+ const changed=await decideRollback86(f.db,'draft-write-pilot',async()=>++calls===1?cp:{...cp,phase:'transition'});
+ assert.equal(changed.allowPilot,false);assert.equal(changed.reason,'checkpoint-changed');
+ calls=0;assert.equal((await decideRollback86(f.db,'draft-write-pilot',async()=>++calls===1?cp:{...cp,historyDigest:'0'.repeat(64)})).allowPilot,false);
+ for(const bad of [{...cp,epoch:'1'},{...cp,extra:true},{...cp,historyDigest:'bad'}])assert.equal((await decision86(f,bad)).allowPilot,false);
+ await f.db.prepare('DROP TABLE preview_owner_transfer_receipts').run();
+ assert.equal((await decision86(f,cp)).allowPilot,false);
 }));

@@ -14,6 +14,7 @@ import {onRequestPost as inviteHandler} from '../functions/api/auth/admin/previe
 import {onRequestPost as observerHandler} from '../functions/api/auth/admin/preview-observers.js';
 import {onRequestPost as roleHandler} from '../functions/api/auth/admin/preview-role.js';
 import {onRequestPost as nominationHandler} from '../functions/api/auth/admin/preview-owner-nomination.js';
+import {rehearseRuntimeTransfer85} from './fixtures/phase8b-owner-transfer-receipt-rehearsal.mjs';
 import {onRequestPost as phase4Results} from '../functions/api/demo-quiz/admin.js';
 import {onRequestPost as phase5Results} from '../functions/api/phase5/attempts/admin.js';
 import {onRequestPost as phase6Results} from '../functions/api/phase6/results/admin.js';
@@ -87,7 +88,7 @@ async function withD1(fn){
  try{
   const db=await mf.getD1Database('TARGET');
   await db.batch([...authoritySQL,...draftSQL,...publicationSQL,
-   ...['d1-staging-schema.sql','d1-phase2-staging-accounts.sql','d1-phase4-synthetic-graded-quiz.sql','d1-phase6-timed-sessions-draft.sql','d1-phase6d-timed-submissions-draft.sql','d1-phase8b-preview-google-admin-invites.sql','d1-phase8b-preview-google-admin-roles.sql','d1-phase8b-preview-owner-nominations.sql'].flatMap(p=>schemaStatements('serverless/'+p))].map(s=>db.prepare(s)));
+   ...['d1-staging-schema.sql','d1-phase2-staging-accounts.sql','d1-phase4-synthetic-graded-quiz.sql','d1-phase6-timed-sessions-draft.sql','d1-phase6d-timed-submissions-draft.sql','d1-phase8b-preview-google-admin-invites.sql','d1-phase8b-preview-google-admin-roles.sql','d1-phase8b-preview-owner-nominations.sql','d1-phase8b-preview-owner-transfer-receipts-draft.sql'].flatMap(p=>schemaStatements('serverless/'+p))].map(s=>db.prepare(s)));
   await db.prepare('UPDATE preview_owner_authority SET changed_at=?').bind(now-100).run();
   let wrong=0,hook=null,batchHook=null,readHook=null,writes=0;
   const wrapped={prepare(q){
@@ -730,4 +731,76 @@ test('Nomination actual guarded read/write deny rotation, preserve all consent h
   assert.equal((await nomination84(f,data,{},jwt)).status,status);
   assert.deepEqual(await rows84(f),before);
  }
+}));
+
+const rehearsalEnv85={TEST_ONLY_OWNER_TRANSFER_REHEARSAL:'true',TEST_ONLY_OWNER_TRANSFER_CONSENT_KEY:Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64url')};
+const transfer85=(f,data,over={},jwt=root)=>f.directory(rehearseRuntimeTransfer85,'/api/auth/admin/preview-owner-nomination',data,{...nominationEnv84,...rehearsalEnv85,...over},jwt);
+const receipts85=async f=>(await f.db.prepare('SELECT * FROM preview_owner_transfer_receipts ORDER BY new_epoch').all()).results;
+const prepare85=x=>({...accept84(x),action:'prepare-transfer'});
+async function ready85(f){
+ const p=await f.mint(),x=await issue84(f,p);
+ mockNominee84();assert.equal((await nomination84(f,accept84(x),{},nominee84)).status,200);
+ const r=await transfer85(f,prepare85(x),{},nominee84);assert.equal(r.status,200);
+ const b=await r.json();assert.equal(b.authorityGranted,false);assert.ok(b.consent);assert.ok(!b.consent.includes(nominee84));assert.ok(b.expiresAt<=Math.floor(Date.now()/1000)+90);
+ return {p,x,data:{action:'commit',operationId:'8'.repeat(32),nominationId:x.nominationId,consent:b.consent,proof:p}};
+}
+function mockBoth85(overrides={}){
+ lookupCalls=[];
+ lookupMock=async(url,init)=>{
+  if(url===tokenUrl)return jsonResponse({access_token:'mock-access',token_type:'Bearer',expires_in:300});
+  const [uid]=JSON.parse(init.body).localId;assert.ok([ADMIN_UID,next].includes(uid));
+  return jsonResponse({users:[{localId:uid,validSince:String(now-100),...(uid===next?{email:nomineeEmail84,emailVerified:true,...overrides}:{})}]});
+ };
+}
+test('Offline runtime transfer records one receipt and increments epoch atomically; website transfer route remains closed',async()=>withD1(async f=>{
+ const {data}=await ready85(f),before=await authority84(f),nominationBefore=await rows84(f);
+ mockBoth85();assert.equal((await nomination84(f,data,rehearsalEnv85)).status,403);
+ mockBoth85();const r=await transfer85(f,data);assert.equal(r.status,200);const body=await r.json();
+ assert.deepEqual(body,{mode:'offline-owner-transfer-rehearsal',authorityGranted:false,operationId:data.operationId,nominationId:data.nominationId,newEpoch:2,transferRecorded:true,nominationConsumed:true});
+ const receipts=await receipts85(f);assert.equal(receipts.length,1);
+ assert.equal(receipts[0].old_uid,ADMIN_UID);assert.equal(receipts[0].new_uid,next);assert.equal(receipts[0].old_epoch,1);assert.equal(receipts[0].new_epoch,2);
+ assert.equal(receipts[0].old_changed_at,before[0].changed_at);assert.equal(receipts[0].nomination_id,data.nominationId);
+ assert.deepEqual(await authority84(f),[{singleton_id:1,owner_uid:next,authority_epoch:2,changed_at:receipts[0].transferred_at}]);
+ assert.deepEqual(await rows84(f),nominationBefore);assert.deepEqual(await state80(f),[[],[]]);
+ mockBoth85();assert.equal((await transfer85(f,data)).status,403);
+ mockRole83(next,{email:nomineeEmail84});assert.equal((await role83(f,nominee84)).status,403);
+ assert.deepEqual(await receipts85(f),receipts);
+}));
+test('Offline transfer requires fresh candidate consent and current verified email and separate gate',async()=>withD1(async f=>{
+ const {x,data}=await ready85(f),before=await authority84(f);
+ for(const over of [{disabled:true},{validSince:String(now-20)},{email:'changed@example.invalid'},{emailVerified:false}]){
+  mockBoth85(over);assert.equal((await transfer85(f,data)).status,403);
+ }
+ mockBoth85();
+ for(const d of [{...data,consent:'bad'},{...data,proof:'wrong'},{...data,nominationId:'b'.repeat(32)},{...data,operationId:'bad'}])assert.equal((await transfer85(f,d)).status,403);
+ assert.equal((await transfer85(f,data,{TEST_ONLY_OWNER_TRANSFER_REHEARSAL:'false'})).status,403);
+ assert.equal((await transfer85(f,data,{TEST_ONLY_OWNER_TRANSFER_CONSENT_KEY:pilotEnv.PHASE8B_OWNER_PROOF_KEY})).status,403);
+ mockNominee84();assert.equal((await nomination84(f,prepare85(x),rehearsalEnv85,nominee84)).status,403);
+ assert.deepEqual(await authority84(f),before);assert.deepEqual(await receipts85(f),[]);
+}));
+test('Offline transfer rejects rotation and failed authority update; receipt rolls back with authority',async()=>withD1(async f=>{
+ const {data}=await ready85(f),before=await authority84(f),n=await rows84(f);
+ f.beforeBatch(async()=>{await f.db.prepare('UPDATE preview_owner_authority SET owner_uid=?,authority_epoch=2,changed_at=?').bind(next,now-10).run();});
+ mockBoth85();assert.equal((await transfer85(f,data)).status,503);assert.deepEqual(await receipts85(f),[]);
+ f.beforeBatch(null);await f.db.prepare('UPDATE preview_owner_authority SET owner_uid=?,authority_epoch=1,changed_at=?').bind(ADMIN_UID,now-100).run();
+ await f.db.prepare("CREATE TRIGGER deny_transfer85 BEFORE UPDATE ON preview_owner_authority BEGIN SELECT RAISE(ABORT,'local fixture'); END").run();
+ mockBoth85();assert.equal((await transfer85(f,data)).status,503);
+ assert.deepEqual(await authority84(f),before);assert.deepEqual(await receipts85(f),[]);assert.deepEqual(await rows84(f),n);
+}));
+test('Offline transfer rejects cancellation after consent and missing receipt table; no authority changes',async()=>withD1(async f=>{
+ const {p,x,data}=await ready85(f),before=await authority84(f);
+ mockAccount(ADMIN_UID);assert.equal((await nomination84(f,{action:'cancel',nominationId:x.nominationId,proof:p})).status,200);
+ mockBoth85();assert.equal((await transfer85(f,data)).status,503);
+ assert.deepEqual(await receipts85(f),[]);assert.deepEqual(await authority84(f),before);
+ await f.db.prepare('DROP TABLE preview_owner_transfer_receipts').run();
+ mockBoth85();assert.equal((await transfer85(f,data)).status,503);assert.deepEqual(await authority84(f),before);
+}));
+test('Offline transfer receipt prevents replay even after authority-only restore; one concurrent winner',async()=>withD1(async f=>{
+ const {data}=await ready85(f);mockBoth85();
+ const rs=await Promise.all([transfer85(f,data),transfer85(f,{...data,operationId:'9'.repeat(32)})]);
+ assert.equal(rs.filter(r=>r.status===200).length,1);assert.ok(rs.every(r=>[200,403,503].includes(r.status)));
+ const receipts=await receipts85(f);assert.equal(receipts.length,1);
+ await f.db.prepare('UPDATE preview_owner_authority SET owner_uid=?,authority_epoch=1,changed_at=?').bind(ADMIN_UID,now-100).run();
+ mockBoth85();assert.equal((await transfer85(f,{...data,operationId:'a'.repeat(32)})).status,503);
+ assert.deepEqual(await receipts85(f),receipts);assert.equal((await authority84(f))[0].authority_epoch,1);
 }));

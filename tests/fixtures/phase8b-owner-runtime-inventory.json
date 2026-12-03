@@ -1,5 +1,5 @@
 {
-  "base": "889faeee80548040587729098616e16d6c7e8999",
+  "base": "982f5262d971dfab32ad972b82581609ed5314a3",
   "scope": "Tracked files under functions/, src/, serverless/, public/, scripts/ and repository root files; excludes tests/docs and workflow files.",
   "endpoints": [
     {
@@ -205,7 +205,7 @@
       "effect": "read",
       "actions": "schema inspect",
       "gate": "replace read gate; no implicit observer access",
-      "diagnosticMode": "inspect-owner only, diagnostic no grant; other actions blocked"
+      "diagnosticMode": "inspect-owner only; diagnostic-lookup requires separate reader and successful revocation check; no grant"
     }
   ],
   "blobs": {
@@ -242,7 +242,8 @@
     "functions/_shared/phase8b-owner-authority-draft.mjs": "3ad1db89b407d0dc1bde77db56c9d5a4ba7c4e67",
     "functions/_shared/phase8b-owner-authority-shadow.mjs": "46115900f2865df954df93d0dc2daf590fa35391",
     "functions/_shared/phase8b-owner-nominations.mjs": "2cb977e9c919e1ff93ae17c77a4fa7b35ad50c35",
-    "functions/_shared/phase8b-owner-runtime-diagnostic.mjs": "3dcf2f6aa1bca61c1b9c43eccb13a1ebe10f18bb",
+    "functions/_shared/phase8b-owner-runtime-account.mjs": "54cdfad8bcfa2e9f3ad6743652c90ce7ae0e8e72",
+    "functions/_shared/phase8b-owner-runtime-diagnostic.mjs": "a3a84cd71397fc9452fed4453d770b78d7ec8e68",
     "functions/_shared/staging-db-binding.mjs": "2fe938628f44d3cb556126d84d701def59e30193",
     "functions/_shared/synthetic-quiz.mjs": "008583e7592f4b490eda8e7c9370c3353365cc7b",
     "functions/api/auth/admin/demo.js": "d57a620d1507e99e06fe3c2033d9da66d05bf1e6",

@@ -13,6 +13,7 @@ import {onRequestPost as unitDirectory} from '../functions/api/auth/admin/unit-a
 import {onRequestPost as inviteHandler} from '../functions/api/auth/admin/preview-invite.js';
 import {onRequestPost as observerHandler} from '../functions/api/auth/admin/preview-observers.js';
 import {onRequestPost as roleHandler} from '../functions/api/auth/admin/preview-role.js';
+import {onRequestPost as nominationHandler} from '../functions/api/auth/admin/preview-owner-nomination.js';
 import {onRequestPost as phase4Results} from '../functions/api/demo-quiz/admin.js';
 import {onRequestPost as phase5Results} from '../functions/api/phase5/attempts/admin.js';
 import {onRequestPost as phase6Results} from '../functions/api/phase6/results/admin.js';
@@ -86,13 +87,13 @@ async function withD1(fn){
  try{
   const db=await mf.getD1Database('TARGET');
   await db.batch([...authoritySQL,...draftSQL,...publicationSQL,
-   ...['d1-staging-schema.sql','d1-phase2-staging-accounts.sql','d1-phase4-synthetic-graded-quiz.sql','d1-phase6-timed-sessions-draft.sql','d1-phase6d-timed-submissions-draft.sql','d1-phase8b-preview-google-admin-invites.sql','d1-phase8b-preview-google-admin-roles.sql'].flatMap(p=>schemaStatements('serverless/'+p))].map(s=>db.prepare(s)));
+   ...['d1-staging-schema.sql','d1-phase2-staging-accounts.sql','d1-phase4-synthetic-graded-quiz.sql','d1-phase6-timed-sessions-draft.sql','d1-phase6d-timed-submissions-draft.sql','d1-phase8b-preview-google-admin-invites.sql','d1-phase8b-preview-google-admin-roles.sql','d1-phase8b-preview-owner-nominations.sql'].flatMap(p=>schemaStatements('serverless/'+p))].map(s=>db.prepare(s)));
   await db.prepare('UPDATE preview_owner_authority SET changed_at=?').bind(now-100).run();
   let wrong=0,hook=null,batchHook=null,readHook=null,writes=0;
   const wrapped={prepare(q){
    const st=db.prepare(q);
    if(q.startsWith('SELECT d.* FROM (SELECT 1 AS allowed WHERE ')||q.startsWith('SELECT r.*, a.allowed AS owner_read_allowed FROM (SELECT 1 AS allowed WHERE '))return {bind(...args){const bound=st.bind(...args);return {async all(){if(readHook)await readHook();return bound.all();}};}};
-   if(!(/^(INSERT INTO|UPDATE) preview_google_admin_(invites|roles)/.test(q)&&q.includes('preview_owner_authority'))&&!/^(INSERT INTO|UPDATE|DELETE FROM) unit_accounts/.test(q)&&!/^(INSERT INTO|UPDATE) demo_students/.test(q)&&!/^(INSERT INTO|UPDATE|DELETE FROM) phase6_admin_drafts/.test(q))return st;
+   if(!(/^(INSERT INTO|UPDATE) (?:preview_google_admin_(invites|roles)|preview_owner_nominations)/.test(q)&&q.includes('preview_owner_authority'))&&!/^(INSERT INTO|UPDATE|DELETE FROM) unit_accounts/.test(q)&&!/^(INSERT INTO|UPDATE) demo_students/.test(q)&&!/^(INSERT INTO|UPDATE|DELETE FROM) phase6_admin_drafts/.test(q))return st;
    return {bind(...args){const bound=st.bind(...args);return {async run(){writes++;if(hook)await hook();return bound.run();}};}};
   },async batch(stmts){if(batchHook)await batchHook();return db.batch(stmts);}};
   const env={AUTH_DB_PREVIEW:wrapped,AUTH_DB:{prepare(){wrong++;throw Error('WRONG BINDING');}},STAGING_AUTH_ENABLED:'true',FIREBASE_PROJECT_ID:PROJECT_ID,FIREBASE_SERVICE_ACCOUNT_EMAIL:'fake@example.invalid',FIREBASE_PRIVATE_KEY:'FAKE',PHASE4_STAGING_HOSTNAME:HOST,PHASE4_PREVIEW_HOST_OPT_IN:'true',PHASE7_PREVIEW_SCHEMA_PREFLIGHT_ENABLED:'true',...pilotEnv,PHASE6_ADMIN_PUBLISH_ENABLED:'true',PHASE8B_OWNER_PUBLISH_ENABLED:'true'};
@@ -658,4 +659,75 @@ test('Role discovery rejects authority rotation or revocation at actual guarded 
  await f.db.prepare("INSERT INTO preview_google_admin_roles VALUES (?,'observer',1,?,unixepoch())").bind(next,ADMIN_UID).run();
  mockRole83(next);assert.equal((await role83(f,future)).status,403);
  assert.equal((await role83(f,future,{PHASE8B_OWNER_AUTHORITY_MODE:'off'},{})).status,200);
+}));
+
+const nominationEnv84={PHASE8B_OWNER_NOMINATION_ENABLED:'true',PHASE8B_GOOGLE_ADMIN_ROLE_ENABLED:'true',PHASE8B_OWNER_NOMINATION_TENURE_PILOT_ENABLED:'true'};
+const nomination84=(f,data,over={},jwt=root)=>f.directory(nominationHandler,'/api/auth/admin/preview-owner-nomination',data,{...nominationEnv84,...over},jwt);
+const nomineeEmail84='nominee@example.invalid';
+const nominee84=await token(next,{email:nomineeEmail84});
+const mockNominee84=(over={})=>mockAccount(next,{email:nomineeEmail84,emailVerified:true,...over});
+async function issue84(f,p){
+ mockAccount(ADMIN_UID);
+ const r=await nomination84(f,{action:'create',email:nomineeEmail84,proof:p});assert.equal(r.status,200);
+ const body=await r.json();assert.equal(body.state,'pending');assert.equal(body.authorityGranted,false);
+ assert.match(body.nominationId,/^[a-f0-9]{32}$/);assert.match(body.code,/^[A-Za-z0-9_-]{43}$/);
+ assert.deepEqual(body.tenure,{ownerUid:ADMIN_UID,epoch:1,changedAt:now-100});
+ return body;
+}
+const accept84=x=>({action:'accept',nominationId:x.nominationId,code:x.code,tenure:x.tenure});
+const rows84=async f=>(await f.db.prepare('SELECT * FROM preview_owner_nominations ORDER BY nomination_id').all()).results;
+const authority84=async f=>(await f.db.prepare('SELECT * FROM preview_owner_authority').all()).results;
+test('Owner tenure nomination lifecycle, legacy hash isolation, accepted consent never transfers authority',async()=>withD1(async f=>{
+ const p=await f.mint(),before=await authority84(f),x=await issue84(f,p);
+ const stored=(await rows84(f))[0];assert.notEqual(stored.code_hash,x.code);assert.equal(stored.code_hash.length,64);assert.notEqual(stored.email_hash,nomineeEmail84);
+ assert.equal((await nomination84(f,{action:'accept',nominationId:x.nominationId,code:x.code},{PHASE8B_OWNER_AUTHORITY_MODE:'off'},nominee84)).status,409);
+ mockNominee84();assert.equal((await nomination84(f,accept84(x),{},nominee84)).status,200);
+ assert.equal((await nomination84(f,accept84(x),{},nominee84)).status,409);
+ mockAccount(ADMIN_UID);
+ const status={action:'status',nominationId:x.nominationId,proof:p};
+ const r=await nomination84(f,status);assert.equal(r.status,200);const body=await r.json();
+ assert.equal(body.state,'accepted');assert.equal(body.candidateUid,next);assert.equal(body.authorityGranted,false);assert.ok(!Object.hasOwn(body,'code_hash'));assert.ok(!Object.hasOwn(body,'email_hash'));
+ for(const action of ['transfer','approve','commit'])assert.equal((await nomination84(f,{...status,action})).status,403);
+ assert.equal((await nomination84(f,{...status,action:'cancel'})).status,200);
+ assert.equal((await nomination84(f,{...status,action:'cancel'})).status,409);
+ assert.equal((await rows84(f))[0].state,'cancelled');assert.deepEqual(await authority84(f),before);assert.deepEqual(await state80(f),[[],[]]);
+}));
+test('Owner nomination single live cap, wrong email/code/tenure, expiry and independent flags',async()=>withD1(async f=>{
+ const p=await f.mint(),x=await issue84(f,p);
+ assert.equal((await nomination84(f,{action:'create',email:nomineeEmail84,proof:p})).status,409);
+ assert.equal((await nomination84(f,{action:'create',email:'demo@example.invalid',proof:p})).status,400);
+ assert.equal((await nomination84(f,{action:'create',email:nomineeEmail84,proof:p},{PHASE8B_OWNER_NOMINATION_TENURE_PILOT_ENABLED:'false'})).status,503);
+ const wrong=await token(next,{email:'other@example.invalid'});
+ mockNominee84({email:'other@example.invalid'});assert.equal((await nomination84(f,accept84(x),{},wrong)).status,409);
+ mockNominee84();
+ assert.equal((await nomination84(f,{...accept84(x),code:(x.code[0]==='A'?'B':'A')+x.code.slice(1)}, {},nominee84)).status,409);
+ await f.db.prepare('UPDATE preview_owner_authority SET authority_epoch=2,changed_at=?').bind(now-90).run();
+ assert.equal((await nomination84(f,accept84(x),{},nominee84)).status,409);
+ await f.db.prepare('UPDATE preview_owner_authority SET authority_epoch=1,changed_at=?').bind(now-100).run();
+ await f.db.prepare('UPDATE preview_owner_nominations SET created_at=unixepoch()-1801,expires_at=unixepoch()-1 WHERE nomination_id=?').bind(x.nominationId).run();
+ assert.equal((await nomination84(f,accept84(x),{},nominee84)).status,409);
+ await issue84(f,p);assert.equal((await rows84(f)).length,2);
+}));
+test('Nomination candidate denies disabled, revoked, changed or unverified current email, stale or tenant identity',async()=>withD1(async f=>{
+ const p=await f.mint(),x=await issue84(f,p),before=await rows84(f);
+ for(const over of [{disabled:true},{validSince:String(now-20)},{email:'changed@example.invalid'},{emailVerified:false}]){
+  mockNominee84(over);assert.equal((await nomination84(f,accept84(x),{},nominee84)).status,403);
+ }
+ mockNominee84();
+ for(const changes of [{auth_time:now-400},{email_verified:false},{firebase:{sign_in_provider:'google.com',tenant:'test'}}]){
+  assert.equal((await nomination84(f,accept84(x),{},await token(next,{email:nomineeEmail84,...changes}))).status,403);
+ }
+ assert.equal((await nomination84(f,accept84(x),{},root)).status,403);assert.equal((await nomination84(f,accept84(x),{},stu)).status,403);
+ assert.deepEqual(await rows84(f),before);
+}));
+test('Nomination actual guarded read/write deny rotation, preserve all consent history',async()=>withD1(async f=>{
+ const p=await f.mint(),x=await issue84(f,p),before=await rows84(f);
+ const rotate=async()=>{await f.db.prepare('UPDATE preview_owner_authority SET owner_uid=?,authority_epoch=2,changed_at=?').bind(next,now-10).run();};
+ for(const [data,jwt,status] of [[{action:'status',nominationId:x.nominationId,proof:p},root,403],[{action:'cancel',nominationId:x.nominationId,proof:p},root,409],[accept84(x),nominee84,409]]){
+  await f.db.prepare('UPDATE preview_owner_authority SET owner_uid=?,authority_epoch=1,changed_at=?').bind(ADMIN_UID,now-100).run();
+  f.beforeRead(rotate);f.beforeWrite(rotate);
+  if(jwt===root)mockAccount(ADMIN_UID);else mockNominee84();
+  assert.equal((await nomination84(f,data,{},jwt)).status,status);
+  assert.deepEqual(await rows84(f),before);
+ }
 }));

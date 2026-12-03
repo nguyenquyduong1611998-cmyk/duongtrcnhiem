@@ -26,7 +26,7 @@ function changed(r){
 }
 // Candidate verification does not grant Owner or Observer authority. The
 // supplied tenure is only an expected SQL tuple, not an authenticated claim.
-async function candidateContext(request,env,tenure){
+export async function candidateContext(request,env,tenure,requireCurrentEmail=false){
  try{
   const authorization=request.headers.get('authorization')||'';
   const m=/^Bearer ([A-Za-z0-9_.-]+)$/.exec(authorization);
@@ -38,8 +38,9 @@ async function candidateContext(request,env,tenure){
   const fresh=t=>[c.auth_time,c.iat,c.exp,t].every(positive)&&c.auth_time<=c.iat&&c.iat<=t&&t<c.exp&&t-c.auth_time<300&&c.auth_time>tenure.changedAt&&
     (c.nbf===undefined||(positive(c.nbf)&&c.nbf<=t));
   if(c.sub!==identity.uid||!c.firebase||Object.hasOwn(c.firebase,'tenant')||!fresh(start))return null;
-  const account=await readRuntimeOwnerAccount(snapshot,env,identity.uid),finished=now();
+  const account=await readRuntimeOwnerAccount(snapshot,env,identity.uid,requireCurrentEmail),finished=now();
   if(!account||account.projectId!==PROJECT_ID||account.uid!==identity.uid||account.disabled!==false||
+    (requireCurrentEmail&&(account.emailVerified!==true||email(account.email)!==email(identity.email)))||
     !positive(account.validSince)||c.auth_time<=account.validSince||!positive(account.checkedAt)||account.checkedAt<start||account.checkedAt>finished||
     finished<start||finished-start>5||!fresh(finished))return null;
   const deadline=Math.min(start+5,c.exp-1,c.auth_time+299);

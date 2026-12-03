@@ -4,6 +4,7 @@
 import {json} from './auth.mjs';
 import {
   validatePhase6SyntheticPublishDraft,privatePhase6SyntheticTemplate,
+  OWNER_FENCE,ownerDraftFenceBindings,readOwnerFencedDraftRows,
 } from './phase6-synthetic-admin-drafts.mjs';
 
 const ID=/^p6_demo_[a-f0-9]{32}$/;
@@ -56,7 +57,7 @@ async function priorPublication(db,id,version){
 }
 function prepared(db,sql,...params){return db.prepare(sql).bind(...params);}
 
-function makePublishBatch(db,draft,now){
+function makePublishBatch(db,draft,now,fenceArgs=null){
   const {draftId:id,version,titleCode,minutes,title,templates}=draft;
   const stored=JSON.stringify(templates);
   const guard=[id,version,titleCode,minutes,stored];
@@ -101,6 +102,22 @@ function makePublishBatch(db,draft,now){
     'AND v.published_at=? AND d.version=? AND d.title_code=? '+
     'AND d.minutes=? AND d.templates_json=? AND d.marker=\''+SOURCE_MARKER+'\'',
     now,PUB_MARKER,id,version,now,version,titleCode,minutes,stored));
+  if(fenceArgs){
+    // The final metadata insert MUST attempt exactly one row. A false
+    // fence yields NULL in a NOT NULL column, aborting the entire batch.
+    // Merely adding WHERE to INSERT could silently commit partial writes.
+    statements[statements.length-1]=prepared(db,
+      `INSERT INTO phase6_admin_publications(draft_id,revision,published_at,marker)
+       SELECT CASE WHEN ${OWNER_FENCE}
+       AND EXISTS(SELECT 1 FROM phase6_admin_drafts WHERE ${where} AND created_at=? AND updated_at=?)
+       AND EXISTS(SELECT 1 FROM phase5_content_versions WHERE topic_id=? AND revision=? AND state='published' AND published_at=? AND time_limit_seconds=?)
+       AND (SELECT COUNT(*) FROM phase5_content_questions WHERE topic_id=? AND revision=?)=?
+       AND (SELECT COUNT(*) FROM phase5_content_answer_keys WHERE topic_id=? AND revision=?)=?
+       THEN ? ELSE NULL END,?,?,?`,
+      ...fenceArgs,...guard,draft.createdAt,draft.updatedAt,
+      id,version,now,minutes*60,id,version,templates.length,id,version,templates.length,
+      id,version,now,PUB_MARKER);
+  }
   return statements;
 }
 
@@ -154,4 +171,35 @@ export async function handlePhase6SyntheticPublication(db,data){
      saved.publication.timeLimitSeconds!==draft.minutes*60)
     throw new Error('PHASE6_PUBLISH_SNAPSHOT_MISMATCH');
   return json({...saved,created:true},201);
+}
+
+// PR76: proof-gated synthetic publication. No legacy retry/read fallback.
+// A failed or ambiguous batch requires reconciliation, never automatic retry.
+export async function publishOwnerFencedSyntheticDraft(db,data,fence){
+  const args=ownerDraftFenceBindings(fence);
+  if(!args)return json({error:'ADMIN_AUTH_REQUIRED'},403);
+  if(!db?.prepare||typeof db.batch!=='function'||
+    !exact(data,['action','draftId','version','confirmation'])||
+    data.action!=='publish'||data.confirmation!==CONFIRM||
+    typeof data.draftId!=='string'||!ID.test(data.draftId)||!validVersion(data.version))
+    return json({error:'INVALID_REQUEST'},400);
+  const rows=await readOwnerFencedDraftRows(db,fence,data.draftId);
+  if(!rows)return json({error:'ADMIN_AUTH_REQUIRED'},403);
+  if(!rows.length)return json({error:'DRAFT_NOT_FOUND'},404);
+  const draft=validatePhase6SyntheticPublishDraft(rows[0]);
+  if(draft.version!==data.version)return json({error:'VERSION_CONFLICT'},409);
+  if(!draft.templates.length)return json({error:'DRAFT_EMPTY'},400);
+  if(rows[0].templates_json!==JSON.stringify(draft.templates))return json({error:'VERSION_CONFLICT'},409);
+  const now=Math.floor(Date.now()/1000);
+  if(now<fence.notBefore||now>fence.deadline||now<draft.updatedAt)return json({error:'ADMIN_AUTH_REQUIRED'},403);
+  const results=await db.batch(makePublishBatch(db,draft,now,args));
+  const expected=4+draft.templates.length*2;
+  if(!Array.isArray(results)||results.length!==expected||
+    results.some(r=>r?.success!==true||!Number.isSafeInteger(r.meta?.changes))||
+    results[0].meta.changes<0||results[0].meta.changes>1||
+    results.slice(1).some(r=>r.meta.changes!==1))throw Error('PHASE6_PUBLISH_BATCH_UNCONFIRMED');
+  // Report only the committed snapshot; no unfenced post-commit query.
+  return json({mode:'phase6-synthetic-publication',publication:{
+    topicId:draft.draftId,revision:draft.version,questionCount:draft.templates.length,
+    timeLimitSeconds:draft.minutes*60,publishedAt:now,status:'published'},created:true},201);
 }

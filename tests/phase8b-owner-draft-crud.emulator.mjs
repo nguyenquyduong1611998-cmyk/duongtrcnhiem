@@ -15,6 +15,7 @@ import {onRequestPost as observerHandler} from '../functions/api/auth/admin/prev
 import {onRequestPost as roleHandler} from '../functions/api/auth/admin/preview-role.js';
 import {onRequestPost as nominationHandler} from '../functions/api/auth/admin/preview-owner-nomination.js';
 import {rehearseRuntimeTransfer85} from './fixtures/phase8b-owner-transfer-receipt-rehearsal.mjs';
+import {rehearseReservedTransfer89} from './fixtures/phase8b-owner-reserved-transfer.mjs';
 import {inspectTransferHistory86,decideRollback86} from './fixtures/phase8b-owner-rollback-checkpoint.mjs';
 import {createCheckpointStore87,reopenCheckpointStore87,enroll87,reserve87,reconcile87,decide87} from './fixtures/phase8b-owner-checkpoint-recovery.mjs';
 import {mkdtempSync,rmSync} from 'node:fs';
@@ -999,5 +1000,57 @@ test('Recovery checkpoint digest agrees with actual cutover admission at bootstr
  assert.ok(recovered);assert.equal([recovered.epoch,recovered.uid,recovered.changedAt,recovered.historyDigest].join(':'),successorLock.PHASE8B_OWNER_CUTOVER_CHECKPOINT);
  mockRole83(next);assert.equal((await role83(f,future,successorLock)).status,200);
  mockRole83(ADMIN_UID);assert.equal((await role83(f,root,lock)).status,403);
+ assert.equal((await decide87(s.store,f.db,'draft-write-pilot')).allowPilot,true);
+})));
+
+const reserved89=(f,store,data,lock,revision=2,over={})=>f.directory(ctx=>rehearseReservedTransfer89(ctx,store,revision),'/api/auth/admin/preview-owner-nomination',data,{...nominationEnv84,...rehearsalEnv85,...lock,TEST_ONLY_OWNER_RESERVED_TRANSFER_REHEARSAL:'true',...over});
+async function ready89(f,s){
+ const cp=await enroll87(s.store,f.db),{data}=await ready85(f);
+ const lock={PHASE8B_OWNER_CUTOVER_LOCK:'locked',PHASE8B_OWNER_CUTOVER_CHECKPOINT:[cp.epoch,cp.uid,cp.changedAt,cp.historyDigest].join(':')};
+ return {cp,data,lock};
+}
+test('Reserved transfer coordinator requires matching independent checkpoint, reservation, identity and consent before dispatch',async()=>withD1(async f=>withStore87(async s=>{
+ const {data,lock}=await ready89(f,s);
+ mockBoth85();assert.equal((await reserved89(f,s.store,data,lock)).status,403);
+ await reserve87(s.store,f.db,1,intent87(data));
+ for(const [d,l,r,over] of [[{...data,operationId:'b'.repeat(32)},lock,2,{}],[{...data,nominationId:'b'.repeat(32)},lock,2,{}],[data,lock,1,{}],[data,{...lock,PHASE8B_OWNER_CUTOVER_CHECKPOINT:'bad'},2,{}],[data,lock,2,{TEST_ONLY_OWNER_RESERVED_TRANSFER_REHEARSAL:'false'}],[{...data,consent:'bad'},lock,2,{}],[{...data,proof:'bad'},lock,2,{}]]){
+  mockBoth85();assert.equal((await reserved89(f,s.store,d,l,r,over)).status,403);
+ }
+ mockBoth85({disabled:true});assert.equal((await reserved89(f,s.store,data,lock)).status,403);
+ assert.equal(s.store.read().phase,'transition');assert.equal(s.store.read().revision,2);
+ assert.deepEqual(await receipts85(f),[]);assert.equal((await authority84(f))[0].authority_epoch,1);
+})));
+test('Reserved transfer dispatch and reconcile exactly once, concurrent replay cannot write another receipt',async()=>withD1(async f=>withStore87(async s=>{
+ const {data,lock}=await ready89(f,s);await reserve87(s.store,f.db,1,intent87(data));
+ let batches=0;f.beforeBatch(async()=>{batches++;assert.equal(s.store.read().phase,'dispatched');assert.equal(s.store.read().revision,3);assert.equal((await decide87(s.store,f.db,'draft-write-pilot')).allowPilot,false);});
+ mockBoth85();const rs=await Promise.all([reserved89(f,s.store,data,lock),reserved89(f,s.store,data,lock)]);
+ assert.equal(rs.filter(r=>r.status===200).length,1);assert.ok(rs.every(r=>[200,403].includes(r.status)));
+ const body=await rs.find(r=>r.status===200).json();assert.deepEqual(body,{mode:'offline-reserved-transfer-rehearsal',authorityGranted:false,transferRecorded:true,checkpointReconciled:true,epoch:2,revision:4});
+ assert.equal(batches,1);assert.equal((await receipts85(f)).length,1);assert.equal(s.reopen().read().epoch,2);
+ assert.equal((await reserved89(f,s.store,data,lock)).status,403);
+ assert.equal((await decide87(s.store,f.db,'draft-write-pilot')).allowPilot,true);
+})));
+test('Dispatched transfer remains locked after D1 batch failure, reopen cannot redispatch',async()=>withD1(async f=>withStore87(async s=>{
+ const {data,lock}=await ready89(f,s);await reserve87(s.store,f.db,1,intent87(data));
+ await f.db.prepare("CREATE TRIGGER deny_transfer89 BEFORE UPDATE ON preview_owner_authority BEGIN SELECT RAISE(ABORT,'local fixture'); END").run();
+ mockBoth85();assert.equal((await reserved89(f,s.store,data,lock)).status,503);
+ assert.equal(s.reopen().read().phase,'dispatched');assert.deepEqual(await receipts85(f),[]);assert.equal((await authority84(f))[0].authority_epoch,1);
+ assert.equal(await reconcile87(s.store,f.db,3),null);
+ assert.equal((await reserved89(f,s.store,data,lock,3)).status,403);
+ assert.equal((await decide87(s.store,f.db,'draft-write-pilot')).allowPilot,false);
+})));
+test('Reserved transfer recovery reconciles a committed batch with lost response without replaying D1',async()=>withD1(async f=>withStore87(async s=>{
+ const {data,lock}=await ready89(f,s);await reserve87(s.store,f.db,1,intent87(data));
+ // Simulate a response lost after the dispatch claim and D1 commit, before
+ // independent finalization. Only the read/append reconciliation is retried.
+ const flaky={read:()=>s.store.read(),append:(revision,state)=>{
+  if(state.phase==='ready'&&revision===3)throw Error('independent store unavailable');
+  return s.store.append(revision,state);
+ }};
+ mockBoth85();assert.equal((await reserved89(f,flaky,data,lock)).status,503);
+ assert.equal(s.reopen().read().phase,'dispatched');assert.equal((await receipts85(f)).length,1);
+ assert.equal((await reserved89(f,s.store,data,lock,3)).status,403);
+ const recovered=await reconcile87(s.store,f.db,3);assert.equal(recovered?.epoch,2);assert.equal(recovered?.revision,4);
+ assert.equal((await receipts85(f)).length,1);
  assert.equal((await decide87(s.store,f.db,'draft-write-pilot')).allowPilot,true);
 })));

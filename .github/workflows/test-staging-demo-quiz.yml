@@ -271,6 +271,7 @@ jobs:
           cp tests/fixtures/phase8b-owner-transfer-receipt-rehearsal.mjs "$BASE/tests/fixtures/"
           cp tests/fixtures/phase8b-owner-rollback-checkpoint.mjs "$BASE/tests/fixtures/"
           cp tests/fixtures/phase8b-owner-checkpoint-recovery.mjs "$BASE/tests/fixtures/"
+          cp tests/fixtures/phase8b-owner-reserved-transfer.mjs "$BASE/tests/fixtures/"
           cp serverless/d1-phase6b-synthetic-admin-drafts-draft.sql serverless/d1-phase5-preview-additive-schema.sql serverless/d1-phase6c-publication-metadata-draft.sql serverless/d1-staging-schema.sql serverless/d1-phase2-staging-accounts.sql serverless/d1-phase4-synthetic-graded-quiz.sql serverless/d1-phase6-timed-sessions-draft.sql serverless/d1-phase6d-timed-submissions-draft.sql serverless/d1-phase8b-preview-google-admin-invites.sql serverless/d1-phase8b-preview-google-admin-roles.sql serverless/d1-phase8b-preview-owner-nominations.sql serverless/d1-phase8b-preview-owner-transfer-receipts-draft.sql "$BASE/serverless/"
           cd "$BASE"
           env -i PATH="$PATH" HOME="$PWD/isolated-home" CI=true node --test tests/phase8b-owner-draft-crud.emulator.mjs

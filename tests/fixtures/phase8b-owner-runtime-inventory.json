@@ -1,5 +1,5 @@
 {
-  "base": "e5878d1cd62adcd6b6f60b92125308795f05e471",
+  "base": "8cf153044cf5fe41ed411286c1d57293243fe7f1",
   "scope": "Tracked files under functions/, src/, serverless/, public/, scripts/ and repository root files; excludes tests/docs and workflow files.",
   "endpoints": [
     {
@@ -45,7 +45,7 @@
       "effect": "read",
       "actions": "role discovery",
       "gate": "replace fixed owner; define observer policy; never infer write permission",
-      "diagnosticMode": "blocked before identity/SQL"
+      "diagnosticMode": "Independent read-only role diagnostic, fresh identity and current tenure grant provenance; legacy OFF excludes retained PR82 nonce provenance; no authorization"
     },
     {
       "path": "functions/api/auth/admin/unit-accounts.js",
@@ -237,7 +237,7 @@
     "functions/_shared/phase7-preview-d1-schema-preflight.mjs": "06c2519d6ee4fad62c1461678866451f2ad750d7",
     "functions/_shared/phase8b-demo-directory.mjs": "9e419fb8984c28ff3423559c06483f6a73d02faf",
     "functions/_shared/phase8b-google-admin-invites.mjs": "0b1ab460249010ddfb52365599f090b43dac5200",
-    "functions/_shared/phase8b-google-admin-roles.mjs": "523c0b12a4243060ca59aa1ce110f160f6a08497",
+    "functions/_shared/phase8b-google-admin-roles.mjs": "d2381026cac10e6dbfd13863d67b0ea3a5af189f",
     "functions/_shared/phase8b-google-observer-management.mjs": "2834cb79fd0d04c12572abfcfdbd560fe4fe4a8d",
     "functions/_shared/phase8b-owner-authority-draft.mjs": "3ad1db89b407d0dc1bde77db56c9d5a4ba7c4e67",
     "functions/_shared/phase8b-owner-authority-shadow.mjs": "46115900f2865df954df93d0dc2daf590fa35391",
@@ -245,6 +245,7 @@
     "functions/_shared/phase8b-owner-invite-tenure.mjs": "fe4a50be5bf8bf323710a27977fc7e034dd779b9",
     "functions/_shared/phase8b-owner-nominations.mjs": "2cb977e9c919e1ff93ae17c77a4fa7b35ad50c35",
     "functions/_shared/phase8b-owner-observer-management.mjs": "06233d8666d9bbaa4bfa816572ecf5a11f2b5879",
+    "functions/_shared/phase8b-owner-role-discovery.mjs": "cfe31fe73a5549bbd2552d97d6279331c528d048",
     "functions/_shared/phase8b-owner-runtime-account.mjs": "3bdef8667848685e450b91e98b298a5e100172dd",
     "functions/_shared/phase8b-owner-runtime-diagnostic.mjs": "ba1d91a9ae17cfbe55c13a6eb8d34fcd585a8116",
     "functions/_shared/phase8b-owner-runtime-proof.mjs": "41caae81de955acee58ad91c91a57f161d6297e9",
@@ -254,7 +255,7 @@
     "functions/api/auth/admin/preview-invite.js": "3b4acccee4950b26131739bd4f142c12d713622e",
     "functions/api/auth/admin/preview-observers.js": "5300171265564f3aa7a508662ed9308eb978843e",
     "functions/api/auth/admin/preview-owner-nomination.js": "96cc90e4f20b3daf83c487e217e99c9ba36ac37e",
-    "functions/api/auth/admin/preview-role.js": "4f5426a80c5017242f13fc77e1a5b15eda27a9af",
+    "functions/api/auth/admin/preview-role.js": "22a4f070cb091db891048f2628df354968692689",
     "functions/api/auth/admin/unit-accounts.js": "8c12de2dcd75ed4f98af701015bd5c0dcd773310",
     "functions/api/auth/status.js": "0b72761e44e60ee51c3da04ec0b39fe857b1f25b",
     "functions/api/auth/student/login.js": "4b0cff0dbc346fdbf8d4c42ca0ccfba63cc7d5b2",

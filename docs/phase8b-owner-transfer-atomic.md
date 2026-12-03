@@ -1,0 +1,13 @@
+# PR69 — Atomic Owner transfer and nomination consumption (offline rehearsal)
+
+Base PR68 merge 5063cc467ef580be066741fe8bedc224ad9615db; GitHub post-merge checks passed and Cloudflare operator-confirmed. PR68 read-only acceptance pending.
+
+## Model
+Use PR68 Owner proof, PR66/67 signed Google and mock account evidence, and the actual nomination schema from PR56 inside disposable Miniflare. Require both identities, exact Preview, both existing nomination/role flags plus the shadow gate, fresh candidate auth after acceptance, matching candidate UID and normalized nominated email hash, accepted/unexpired nomination created strictly after current tenure began, current nominator, non-overflowing epoch, and a short verification deadline. Same-second auth/acceptance or nomination/tenure equality conservatively denies. Candidate is verified independently without granting any existing role.
+
+The synthetic receipt table has unique operation ID and unique nomination ID; its CHECK fence checks the singleton UID/epoch/changed_at and exact nomination inside the D1 transaction. Insert receipt then update Owner UID/epoch/changed_at in the same batch. The accepted nomination is immutable consent history; the receipt is its one-time consumption marker and transfer audit. This is NOT a change to the existing nomination state machine. Tests cover success, stale or invalid nomination, candidate identity/email/revocation, flags, cancellation race, late SQL failure rollback, competing transfers, replay with authority-only rollback, deadline. No live D1 tables or flags added.
+
+## Limits and integration gates
+No actual Owner grants or runtime endpoint. Current fixed-bootstrap Admin and nomination handlers remain unchanged; an accepted consumed nomination would still look accepted to existing UI. A future runtime must atomically distinguish consumed consent, handle other outstanding nominations and Observer/legacy role access, fence all Admin writers, and support authenticated two-party confirmation without sharing raw bearer tokens between people. The two-request interface here is an isolated test harness, not a proposed public API. Need independent protected epoch/receipt evidence and recovery, actual Firebase IAM/lookup tests, real D1 migration and server-side Firestore denial. Receipt rollback with authority rollback remains undetected; ambiguous commit must be reconciled, not automatically retried. Local Miniflare cannot prove remote D1 guarantees. Five-second window is a proposed rehearsal policy. No real migration, credentials, IAM, Production or additional paid resources.
+
+Before merge require PR68 read-only acceptance, exact-head CI 3/3 and explicit approval. After merge verify Preview; no live migration.

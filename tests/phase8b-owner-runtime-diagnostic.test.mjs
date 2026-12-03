@@ -76,7 +76,7 @@ test('default OFF and explicit off keep legacy branch; all other values deny leg
 test('actual 13 Owner-related endpoints deny legacy requests before SQL or identity in diagnostic and invalid modes',async()=>{
  const f=fixture();try{
  const before=jwksReads;
- for(const mode of ['diagnostic','diagnostic-lookup','active','typo'])for(const h of handlers){
+ for(const mode of ['diagnostic','diagnostic-lookup','diagnostic-proof','active','typo'])for(const h of handlers){
    const r=await h.handler({request:request(root,{action:'list'},'https://'+HOST+'/'+h.path.replace(/^functions\//,'').replace(/\.js$/,'')),env:{...f.env,PHASE8B_OWNER_AUTHORITY_MODE:mode}});
    assert.equal(r.status,503,h.path);
    assert.deepEqual(await r.json(),{error:'OWNER_AUTHORITY_NOT_ENABLED'});
@@ -167,5 +167,79 @@ test('rotation during account lookup invalidates diagnostic; no fallback or stal
   return response;
  };
  assert.equal((await f.run(root,lookupEnv)).status,403);assert.equal(f.counts().queries,2);
+ }finally{lookupMock=null;f.sqlite.close();}
+});
+
+const proofBytes=crypto.getRandomValues(new Uint8Array(32));
+const proofEnv={...lookupEnv,PHASE8B_OWNER_AUTHORITY_MODE:'diagnostic-proof',PHASE8B_OWNER_PROOF_KEY:Buffer.from(proofBytes).toString('base64url')};
+const issueBody={action:'issue-owner-proof'};
+const verifyBody=proof=>({action:'verify-owner-proof',proof});
+async function issue(f,jwt=root,env=proofEnv){
+ mockAccount(jwt===future?next:ADMIN_UID);
+ const r=await f.run(jwt,env,issueBody);
+ assert.equal(r.status,200);
+ const value=await r.json();
+ assert.equal(value.authorityGranted,false);assert.equal(value.revocationCheck,'verified');
+ assert.equal(typeof value.proof,'string');assert.equal(typeof value.expiresAt,'number');
+ assert.deepEqual(Object.keys(value).sort(),['authorityEpoch','authorityGranted','expiresAt','matches','mode','proof','revocationCheck']);
+ return value;
+}
+test('runtime Web Crypto proof is signed, bounded and reverified with fresh account lookup',async()=>{
+ const f=fixture();try{
+ const before=f.snapshot(),value=await issue(f);
+ assert.equal(value.authorityEpoch,1);
+ assert.ok(value.expiresAt<=Math.floor(Date.now()/1000)+120);
+ const body=JSON.parse(Buffer.from(value.proof.split('.')[0],'base64url'));
+ assert.equal(body[0],'preview-owner-diagnostic-proof-v1');
+ assert.equal(body[3],ADMIN_UID);assert.equal(body[4],1);
+ assert.equal(body[7],Buffer.from(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(root))).toString('base64url'));
+ assert.ok(!value.proof.includes(root));
+ mockAccount(ADMIN_UID);
+ const r=await f.run(root,proofEnv,verifyBody(value.proof));
+ assert.equal(r.status,200);assert.deepEqual(await r.json(),{...expected(1),revocationCheck:'verified',proofVerified:true,expiresAt:value.expiresAt});
+ assert.deepEqual(lookupCalls.map(x=>x.url),[tokenUrl,lookupUrl]);
+ assert.deepEqual(f.counts(),{queries:4,wrong:0});assert.deepEqual(f.snapshot(),before);
+ }finally{lookupMock=null;f.sqlite.close();}
+});
+test('proof cannot cross token, signing key, host, mode or accept tampered data',async()=>{
+ const f=fixture();try{
+ const {proof}=await issue(f);
+ const parts=proof.split('.'),tampered=parts[0]+'.'+(parts[1][0]==='A'?'B':'A')+parts[1].slice(1);
+ const different=await token(ADMIN_UID,{iat:now-2});
+ for(const [jwt,p,over] of [[root,tampered,{}],[root,proof+'=',{}],[root,'x'.repeat(100),{}],[different,proof,{}],[root,proof,{PHASE8B_OWNER_PROOF_KEY:Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64url')}]]){
+  mockAccount(ADMIN_UID);assert.equal((await f.run(jwt,{...proofEnv,...over},verifyBody(p))).status,403);
+ }
+ assert.equal((await f.run(root,lookupEnv,verifyBody(proof))).status,503);
+ assert.equal((await f.run(root,proofEnv,verifyBody(proof),'https://duongtrcnhiem-test.pages.dev/api/phase7/preflight')).status,503);
+ assert.equal((await f.run(root,proofEnv,{action:'issue-owner-proof',epoch:1})).status,503);
+ assert.equal((await f.run(root,proofEnv,{action:'inspect-owner'})).status,503);
+ }finally{lookupMock=null;f.sqlite.close();}
+});
+test('signed but expired or wrong-purpose proof is denied',async()=>{
+ const f=fixture();try{
+ const {proof}=await issue(f);
+ const original=JSON.parse(Buffer.from(proof.split('.')[0],'base64url'));
+ const k=await crypto.subtle.importKey('raw',proofBytes,{name:'HMAC',hash:'SHA-256'},false,['sign']);
+ for(const changed of [p=>{p[8]=now-15;p[9]=now-1;},p=>{p[0]='wrong-purpose';},p=>{p[4]=2;},p=>{p[9]=p[8]+121;}]){
+  const p=original.slice();changed(p);
+  const b=enc(p),sig=Buffer.from(await crypto.subtle.sign('HMAC',k,new TextEncoder().encode(b))).toString('base64url');
+  mockAccount(ADMIN_UID);assert.equal((await f.run(root,proofEnv,verifyBody(b+'.'+sig))).status,403);
+ }
+ }finally{lookupMock=null;f.sqlite.close();}
+});
+test('proof revalidation denies revoked account, missing secret, and Owner rotation',async()=>{
+ const f=fixture();try{
+ const {proof}=await issue(f);
+ for(const u of [{disabled:true},{validSince:String(now-20)}]){
+  mockAccount(ADMIN_UID,u);assert.equal((await f.run(root,proofEnv,verifyBody(proof))).status,403);
+ }
+ for(const k of [undefined,'invalid',Buffer.alloc(32).toString('base64url')]){
+  mockAccount(ADMIN_UID);assert.equal((await f.run(root,{...proofEnv,PHASE8B_OWNER_PROOF_KEY:k},issueBody)).status,403);
+ }
+ f.sqlite.prepare('UPDATE preview_owner_authority SET owner_uid=?,authority_epoch=2,changed_at=?').run(next,now-40);
+ assert.equal((await f.run(root,proofEnv,verifyBody(proof))).status,403);
+ const nextProof=await issue(f,future);
+ assert.equal(nextProof.authorityEpoch,2);
+ mockAccount(next);assert.equal((await f.run(future,proofEnv,verifyBody(proof))).status,403);
  }finally{lookupMock=null;f.sqlite.close();}
 });

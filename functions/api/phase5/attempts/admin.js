@@ -1,3 +1,4 @@
+import {legacyOwnerRoutesAllowed,ownerMaintenanceResponse} from '../../../_shared/phase8b-owner-runtime-diagnostic.mjs';
 // Phase 5F: DEMO Google Admin score list, strictly READ ONLY and Preview only.
 // Independent default-OFF flag. Never infer Admin from browser roles.
 import {bindStagingDatabaseForRequest} from '../../../_shared/staging-db-binding.mjs';
@@ -11,6 +12,7 @@ import {handlePhase5SyntheticAdmin}
   from '../../../_shared/phase5-synthetic-admin.mjs';
 
 export async function onRequestPost({request,env}){
+  if(!legacyOwnerRoutesAllowed(env))return ownerMaintenanceResponse();
   let url;
   try{url=new URL(request.url);}catch{return json({error:'NOT_FOUND'},404);}
   if(env?.PHASE5_ADMIN_RESULTS_ENABLED!=='true'||

@@ -1,3 +1,4 @@
+import {legacyOwnerRoutesAllowed,ownerMaintenanceResponse} from '../../../_shared/phase8b-owner-runtime-diagnostic.mjs';
 import {PHASE4_PILOT_PREVIEW_HOST,isApprovedPhase4StagingHost} from '../../../_shared/phase4-host-guard.mjs';
 import {listPreviewDemoAccounts,deleteUnusedPreviewDemoAccount,changePreviewDemoAccountStatus,resetPreviewDemoAccountPassword} from '../../../_shared/phase8b-demo-directory.mjs';
 import {bindStagingDatabaseForRequest} from '../../../_shared/staging-db-binding.mjs';
@@ -7,6 +8,7 @@ import {
 } from '../../../_shared/auth.mjs';
 
 export async function onRequestPost({request,env}){
+  if(!legacyOwnerRoutesAllowed(env))return ownerMaintenanceResponse();
   env=bindStagingDatabaseForRequest(env,request);
   const invalid=checkRequest(request);
   if(invalid)return invalid;

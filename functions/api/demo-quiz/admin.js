@@ -1,3 +1,4 @@
+import {legacyOwnerRoutesAllowed,ownerMaintenanceResponse} from '../../_shared/phase8b-owner-runtime-diagnostic.mjs';
 import {bindStagingDatabaseForRequest} from '../../_shared/staging-db-binding.mjs';
 import {
   requireStaging,json,checkRequest,smallJson,verifiedGoogleAdmin,
@@ -10,6 +11,7 @@ import {isApprovedPhase4StagingHost}
 // Read-only Admin dashboard of synthetic D1 graded attempts.
 // A browser-local Admin role never grants access to this endpoint.
 export async function onRequestPost({request,env}) {
+  if(!legacyOwnerRoutesAllowed(env))return ownerMaintenanceResponse();
   env=bindStagingDatabaseForRequest(env,request);
   const bad=checkRequest(request);
   if(bad)return bad;

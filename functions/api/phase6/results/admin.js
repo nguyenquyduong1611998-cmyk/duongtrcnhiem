@@ -1,3 +1,4 @@
+import {legacyOwnerRoutesAllowed,ownerMaintenanceResponse} from '../../../_shared/phase8b-owner-runtime-diagnostic.mjs';
 // Phase 6E: signed Google Admin, read-only synthetic D1 score board.
 // Independent default-OFF gate. Preview DB binding only, never Production.
 import {bindStagingDatabaseForRequest} from '../../../_shared/staging-db-binding.mjs';
@@ -10,6 +11,7 @@ import {PHASE4_PILOT_PREVIEW_HOST,isApprovedPhase4StagingHost}
 import {handlePhase6AdminResults} from '../../../_shared/phase6-results-readonly.mjs';
 
 export async function onRequestPost({request,env}){
+  if(!legacyOwnerRoutesAllowed(env))return ownerMaintenanceResponse();
   let url;
   try{url=new URL(request.url);}catch{return json({error:'NOT_FOUND'},404);}
   if(env?.PHASE6_ADMIN_RESULTS_ENABLED!=='true'||

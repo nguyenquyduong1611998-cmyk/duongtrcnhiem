@@ -324,3 +324,18 @@ test('database-side deadline rejects delayed write without mutating data',async(
  assert.deepEqual(f.get(),before);assert.equal(f.events().length,1);
  }finally{lookupMock=null;f.sqlite.close();}
 });
+
+test('retained cutover lock or checkpoint prevents legacy fallback at all 13 actual endpoints, even OFF',async()=>{
+ const f=fixture();try{
+  const before=jwksReads;
+  for(const mode of [undefined,'off'])for(const lock of [{PHASE8B_OWNER_CUTOVER_LOCK:'locked'},{PHASE8B_OWNER_CUTOVER_CHECKPOINT:'retained'},{PHASE8B_OWNER_CUTOVER_LOCK:'invalid'},{PHASE8B_OWNER_CUTOVER_LOCK:'false'}]){
+   const env={...f.env,PHASE8B_OWNER_AUTHORITY_MODE:mode,...lock};
+   assert.equal(legacyOwnerRoutesAllowed(env),false);
+   for(const h of handlers){
+    const r=await h.handler({request:request(root,{action:'list'},'https://'+HOST+'/'+h.path.replace(/^functions\//,'').replace(/\.js$/,'')),env});
+    assert.equal(r.status,503,h.path);assert.deepEqual(await r.json(),{error:'OWNER_AUTHORITY_NOT_ENABLED'});
+   }
+  }
+  assert.deepEqual(f.counts(),{queries:0,wrong:0});assert.equal(jwksReads,before);
+ }finally{f.sqlite.close();}
+});

@@ -8,6 +8,7 @@ const uidOK=x=>typeof x==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(x)&&!x.startsW
 const address=x=>typeof x==='string'&&x.length<=254&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x.trim())?x.trim().toLowerCase():null;
 const now=()=>Math.floor(Date.now()/1000);
 const hash=async(id,t,value)=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(['preview-owner-invite-tenure-v1',PROJECT_ID,'email',id,t.uid,t.epoch,t.changedAt,value])))),x=>x.toString(16).padStart(2,'0')).join('');
+import {ownerCutoverConfigured,readCutoverAuthority} from './phase8b-owner-cutover-lock.mjs';
 export const ownerRoleDiscoveryPilot=env=>ownerInviteTenurePilot(env)&&env.PHASE8B_OWNER_ROLE_DISCOVERY_PILOT_ENABLED==='true';
 export async function discoverOwnerRole(request,env,db,data){
  if(!ownerRoleDiscoveryPilot(env)||!db?.prepare)return ownerReadDenied();
@@ -22,7 +23,7 @@ export async function discoverOwnerRole(request,env,db,data){
   const c=decodeSegment(m[1].split('.')[1]),start=now();
   const fresh=t=>[t,c.auth_time,c.iat,c.exp].every(positive)&&c.auth_time<=c.iat&&c.iat<=t&&t<c.exp&&t-c.auth_time<300&&(c.nbf===undefined||(positive(c.nbf)&&c.nbf<=t));
   if(c.sub!==identity.uid||!c.firebase||Object.hasOwn(c.firebase,'tenant')||!fresh(start))return ownerReadDenied();
-  const read=await db.prepare('SELECT singleton_id,owner_uid,authority_epoch,changed_at FROM preview_owner_authority LIMIT 2').all();
+  const read=ownerCutoverConfigured(env)?await readCutoverAuthority(request,env,db):await db.prepare('SELECT singleton_id,owner_uid,authority_epoch,changed_at FROM preview_owner_authority LIMIT 2').all();
   if(read?.success!==true||!Array.isArray(read.results)||read.results.length!==1)return ownerReadDenied();
   const r=read.results[0];
   if(!r||r.singleton_id!==1||!uidOK(r.owner_uid)||!positive(r.authority_epoch)||!positive(r.changed_at)||r.changed_at>=c.auth_time||(r.authority_epoch===1&&r.owner_uid!==ADMIN_UID))return ownerReadDenied();
@@ -31,6 +32,10 @@ export async function discoverOwnerRole(request,env,db,data){
   const account=await readRuntimeOwnerAccount(snapshot,env,identity.uid,true),finished=now();
   if(!account||account.projectId!==PROJECT_ID||account.uid!==identity.uid||account.disabled!==false||account.emailVerified!==true||address(account.email)!==address(identity.email)||
     !positive(account.validSince)||c.auth_time<=account.validSince||!positive(account.checkedAt)||account.checkedAt<afterRead||account.checkedAt>finished||finished<afterRead||finished-start>5||!fresh(finished))return ownerReadDenied();
+  if(ownerCutoverConfigured(env)){
+   const recheck=await readCutoverAuthority(request,env,db),row=recheck?.results?.[0];
+   if(!row||row.owner_uid!==r.owner_uid||row.authority_epoch!==r.authority_epoch||row.changed_at!==r.changed_at)return ownerReadDenied();
+  }
   const fence={uid:r.owner_uid,epoch:r.authority_epoch,changedAt:r.changed_at,notBefore:finished,deadline:Math.min(start+5,c.exp-1,c.auth_time+299)};
   if(fence.deadline<finished)return ownerReadDenied();
   const ok=role=>json({mode:'preview-owner-role-diagnostic',role,authorityEpoch:fence.epoch,authorityGranted:false});

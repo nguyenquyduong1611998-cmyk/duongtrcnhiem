@@ -1,5 +1,5 @@
 {
-  "base": "ecdc42f16dba416ad5cc26b8e4c896ed154b940e",
+  "base": "b7e40763536380f7da04ac0379c7ddb6c28b968b",
   "scope": "Tracked files under functions/, src/, serverless/, public/, scripts/ and repository root files; excludes tests/docs and workflow files.",
   "endpoints": [
     {
@@ -241,14 +241,15 @@
     "functions/_shared/phase8b-google-observer-management.mjs": "2834cb79fd0d04c12572abfcfdbd560fe4fe4a8d",
     "functions/_shared/phase8b-owner-authority-draft.mjs": "3ad1db89b407d0dc1bde77db56c9d5a4ba7c4e67",
     "functions/_shared/phase8b-owner-authority-shadow.mjs": "46115900f2865df954df93d0dc2daf590fa35391",
+    "functions/_shared/phase8b-owner-cutover-lock.mjs": "e4bbb0911fffeeef6f0e00b34d47abcee45edc65",
     "functions/_shared/phase8b-owner-directory-results-read.mjs": "544093ff8a9b88f8e5f0dbeaee4ea2396e3f7518",
-    "functions/_shared/phase8b-owner-invite-tenure.mjs": "810676e753dc37570394de9e771f8f8a3db1d922",
+    "functions/_shared/phase8b-owner-invite-tenure.mjs": "9bd8bac667f5f2bfd655da814d7c3bf913d836a6",
     "functions/_shared/phase8b-owner-nomination-tenure.mjs": "5e0c6dc93d815ab6cb223b9f95de5a3165b7cec9",
     "functions/_shared/phase8b-owner-nominations.mjs": "2cb977e9c919e1ff93ae17c77a4fa7b35ad50c35",
     "functions/_shared/phase8b-owner-observer-management.mjs": "06233d8666d9bbaa4bfa816572ecf5a11f2b5879",
-    "functions/_shared/phase8b-owner-role-discovery.mjs": "cfe31fe73a5549bbd2552d97d6279331c528d048",
+    "functions/_shared/phase8b-owner-role-discovery.mjs": "5cc46d935d3b62866921b6b777ab8d7ffd6a6a71",
     "functions/_shared/phase8b-owner-runtime-account.mjs": "3bdef8667848685e450b91e98b298a5e100172dd",
-    "functions/_shared/phase8b-owner-runtime-diagnostic.mjs": "ba1d91a9ae17cfbe55c13a6eb8d34fcd585a8116",
+    "functions/_shared/phase8b-owner-runtime-diagnostic.mjs": "2eabf6f26777520fe2c53f42d17f770304211d91",
     "functions/_shared/phase8b-owner-runtime-proof.mjs": "41caae81de955acee58ad91c91a57f161d6297e9",
     "functions/_shared/staging-db-binding.mjs": "2fe938628f44d3cb556126d84d701def59e30193",
     "functions/_shared/synthetic-quiz.mjs": "3a99ff3a02d82709f182ddbfea7dea56602e35ad",

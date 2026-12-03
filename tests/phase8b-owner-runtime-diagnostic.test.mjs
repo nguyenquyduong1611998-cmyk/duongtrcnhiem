@@ -263,7 +263,7 @@ function draftFixture(){
  const run=(jwt,data,over={})=>draftHandler({request:request(jwt,data,draftUrl),env:{...env,...over}});
  const get=()=>f.sqlite.prepare('SELECT * FROM phase6_admin_drafts WHERE draft_id=?').get(draftId);
  const events=()=>f.sqlite.prepare('SELECT event_type,version FROM phase6_admin_draft_events ORDER BY id').all();
- const mint=async(jwt=root)=> (await issue(f,jwt,pilotEnv)).proof;
+ const mint=async(jwt=root,over=pilotEnv)=> (await issue(f,jwt,over)).proof;
  return {...f,run,get,events,mint,counts:()=>({writes,wrong}),beforeWrite:x=>{hook=x;}};
 }
 test('actual draft save updates only exact version, trigger audit is atomic; stale replay denies',async()=>{
@@ -288,7 +288,7 @@ test('epoch changes between proof verification and actual write deny without aud
 });
 test('pilot rejects old diagnostic proof, malformed input, missing flag and non-save actions',async()=>{
  const f=draftFixture();try{
- const old=(await issue(f)).proof,p=await f.mint(),before=f.get();
+ const old=await f.mint(root,proofEnv),p=await f.mint(),before=f.get();
  mockAccount(ADMIN_UID);assert.equal((await f.run(root,saveData(old))).status,403);
  assert.equal((await f.run(root,saveData(p),{PHASE8B_OWNER_DRAFT_WRITE_ENABLED:'false'})).status,503);
  assert.equal((await f.run(root,{action:'delete',draftId,version:1,proof:p})).status,400);

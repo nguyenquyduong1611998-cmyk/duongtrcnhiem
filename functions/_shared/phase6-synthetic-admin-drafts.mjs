@@ -149,32 +149,56 @@ export function privatePhase6SyntheticTemplate(code) {
 export const PHASE6_SYNTHETIC_TITLES=Object.keys(TITLES);
 export const PHASE6_SYNTHETIC_TEMPLATES=Object.keys(TEMPLATES);
 
-// PR74: restricted pilot save. The caller obtains the fence exclusively
-// from server-side proof revalidation. Do not call this with client claims.
-// Single conditional UPDATE: Owner and version predicates are evaluated
-// in the actual write transaction. Existing AFTER UPDATE audit is atomic.
-const SQL_FENCED_SAVE=`UPDATE phase6_admin_drafts
-  SET title_code=?,minutes=?,templates_json=?,version=version+1,updated_at=unixepoch()
-  WHERE draft_id=? AND version=? AND marker='PHASE6_SYNTHETIC_DRAFT'
-    AND updated_at<=unixepoch() AND created_at<=unixepoch()
-    AND (SELECT COUNT(*) FROM preview_owner_authority)=1
+// PR75: restricted pilot mutations. Fence values come only from fresh
+// server verification. Every mutation tests the authority tuple and clock
+// inside the same statement as the existing audit trigger.
+const OWNER_FENCE=`(SELECT COUNT(*) FROM preview_owner_authority)=1
     AND EXISTS(SELECT 1 FROM preview_owner_authority
       WHERE singleton_id=1 AND owner_uid=? AND authority_epoch=? AND changed_at=?)
     AND unixepoch() BETWEEN ? AND ?`;
-export async function saveOwnerFencedSyntheticDraft(db,data,fence){
+const SQL_FENCED_SAVE=`UPDATE phase6_admin_drafts
+  SET title_code=?,minutes=?,templates_json=?,version=version+1,updated_at=unixepoch()
+  WHERE draft_id=? AND version=? AND marker='PHASE6_SYNTHETIC_DRAFT'
+    AND updated_at<=unixepoch() AND created_at<=unixepoch() AND ${OWNER_FENCE}`;
+const SQL_FENCED_CREATE=`INSERT INTO phase6_admin_drafts
+  (draft_id,title_code,minutes,templates_json,version,created_at,updated_at,marker)
+  SELECT ?,?,?,'[]',1,unixepoch(),unixepoch(),'PHASE6_SYNTHETIC_DRAFT'
+  WHERE (SELECT COUNT(*) FROM phase6_admin_drafts)<100
+    AND NOT EXISTS(SELECT 1 FROM phase6_admin_drafts WHERE draft_id=?)
+    AND NOT EXISTS(SELECT 1 FROM phase6_admin_draft_events WHERE draft_id=?)
+    AND ${OWNER_FENCE}`;
+const SQL_FENCED_DELETE=`DELETE FROM phase6_admin_drafts
+  WHERE draft_id=? AND version=? AND marker='PHASE6_SYNTHETIC_DRAFT'
+    AND updated_at<=unixepoch() AND created_at<=unixepoch() AND ${OWNER_FENCE}`;
+export async function mutateOwnerFencedSyntheticDraft(db,data,fence){
   const positive=n=>Number.isSafeInteger(n)&&n>0;
   if(!db?.prepare||!fence||typeof fence.uid!=='string'||! /^[A-Za-z0-9_-]{1,128}$/.test(fence.uid)||fence.uid.startsWith('student_')||
     ![fence.epoch,fence.changedAt,fence.notBefore,fence.deadline].every(positive)||
     fence.changedAt>=fence.notBefore||fence.deadline<fence.notBefore||
     fence.deadline-fence.notBefore>5)return json({error:'ADMIN_AUTH_REQUIRED'},403);
-  if(!exact(data,['action','draftId','version','titleCode','minutes','templates'])||
-    data.action!=='save'||!validId(data.draftId)||!safeVersion(data.version)||data.version>=100000||
-    !safeTitle(data.titleCode)||!safeMinutes(data.minutes)||!safeTemplates(data.templates))
-    return json({error:'INVALID_REQUEST'},400);
-  const result=await db.prepare(SQL_FENCED_SAVE).bind(data.titleCode,data.minutes,JSON.stringify(data.templates),
-    data.draftId,data.version,fence.uid,fence.epoch,fence.changedAt,fence.notBefore,fence.deadline).run();
-  if(!changed(result))return json({error:'OWNER_OR_VERSION_CONFLICT'},409);
-  // Return only the version committed by this operation; never reread a
-  // potentially newer draft after commit. On an ambiguous error do not retry.
-  return json({mode:'owner-draft-write-pilot',saved:true,draftId:data.draftId,version:data.version+1});
+  const args=[fence.uid,fence.epoch,fence.changedAt,fence.notBefore,fence.deadline];
+  const conflict=()=>json({error:'OWNER_OR_VERSION_CONFLICT'},409);
+  const invalid=()=>json({error:'INVALID_REQUEST'},400);
+  if(!validId(data?.draftId))return invalid();
+  if(exact(data,['action','draftId','titleCode','minutes'])&&data.action==='create'){
+    if(!safeTitle(data.titleCode)||!safeMinutes(data.minutes))return invalid();
+    // Client-generated draft ID is stable across retries. Never recreate an
+    // ID with existing audit history, including after deletion.
+    const result=await db.prepare(SQL_FENCED_CREATE).bind(data.draftId,data.titleCode,data.minutes,
+      data.draftId,data.draftId,...args).run();
+    return changed(result)?json({mode:'owner-draft-write-pilot',created:true,draftId:data.draftId,version:1},201):conflict();
+  }
+  if(exact(data,['action','draftId','version','titleCode','minutes','templates'])&&data.action==='save'){
+    if(!safeVersion(data.version)||data.version>=100000||!safeTitle(data.titleCode)||
+      !safeMinutes(data.minutes)||!safeTemplates(data.templates))return invalid();
+    const result=await db.prepare(SQL_FENCED_SAVE).bind(data.titleCode,data.minutes,JSON.stringify(data.templates),
+      data.draftId,data.version,...args).run();
+    return changed(result)?json({mode:'owner-draft-write-pilot',saved:true,draftId:data.draftId,version:data.version+1}):conflict();
+  }
+  if(exact(data,['action','draftId','version'])&&data.action==='delete'){
+    if(!safeVersion(data.version))return invalid();
+    const result=await db.prepare(SQL_FENCED_DELETE).bind(data.draftId,data.version,...args).run();
+    return changed(result)?json({mode:'owner-draft-write-pilot',deleted:true,draftId:data.draftId}):conflict();
+  }
+  return invalid();
 }

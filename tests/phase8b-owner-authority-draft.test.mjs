@@ -71,7 +71,8 @@ test('offline fixtures stay isolated; only reviewed runtime diagnostic and draft
        p===join('functions','_shared','phase8b-owner-authority-shadow.mjs'))continue;
     let source=readFileSync(p,'utf8');
     if(p===join('functions','_shared','phase6-synthetic-admin-drafts.mjs')){
-      assert.match(source,/AND \(SELECT COUNT\(\*\) FROM preview_owner_authority\)=1/);
+      assert.match(source,/const OWNER_FENCE=`\(SELECT COUNT\(\*\) FROM preview_owner_authority\)=1/);
+      assert.equal((source.match(/\$\{OWNER_FENCE\}/g)||[]).length,3);
       assert.match(source,/WHERE singleton_id=1 AND owner_uid=\? AND authority_epoch=\? AND changed_at=\?/);
       assert.equal((source.match(/preview_owner_authority/g)||[]).length,2);
       source=source.replaceAll('preview_owner_authority','reviewed_authority_reference');

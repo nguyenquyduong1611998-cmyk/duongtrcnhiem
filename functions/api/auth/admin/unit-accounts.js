@@ -1,3 +1,4 @@
+import {ownerDirectoryResultsPilot,verifyOwnerDirectoryRead,ownerReadDenied,readOwnerDirectoryRows} from '../../../_shared/phase8b-owner-directory-results-read.mjs';
 import {legacyOwnerRoutesAllowed,ownerMaintenanceResponse} from '../../../_shared/phase8b-owner-runtime-diagnostic.mjs';
 import {bindStagingDatabaseForRequest} from '../../../_shared/staging-db-binding.mjs';
 import {
@@ -27,16 +28,19 @@ function publicAccount(row) {
   };
 }
 
-export async function handleSyntheticUnitAccountAction(db, data) {
+export async function handleSyntheticUnitAccountAction(db, data, fence) {
   const action = data.action;
   if (action === 'list') {
     if (!isExactFields(data, ['action'])) return json({error:'INVALID_REQUEST'},400);
-    const result = await db.prepare(
-      "SELECT username, active, password_reset_required, created_at FROM unit_accounts " +
-      "WHERE username GLOB 'test_unit_*' ORDER BY created_at DESC, username DESC LIMIT 50"
-    ).all();
+    const sql="SELECT username, active, password_reset_required, created_at FROM unit_accounts " +
+      "WHERE username GLOB 'test_unit_*' ORDER BY created_at DESC, username DESC LIMIT 50";
+    const guarded=fence?await readOwnerDirectoryRows(db,sql,[],'created_at DESC,username DESC',fence):null;
+    if(fence&&!guarded)return ownerReadDenied();
+    if(fence&&guarded.some(row=>!isSyntheticUsername(row.username)))return ownerReadDenied();
+    const result=fence?{results:guarded}:await db.prepare(sql).all();
     return json({accounts:(result.results || []).map(publicAccount),mode:'synthetic-only'});
   }
+  if(fence)return ownerReadDenied();
   if (action === 'create') {
     if (!isExactFields(data, ['action'])) return json({error:'INVALID_REQUEST'},400);
     const username = 'test_unit_' + crypto.randomUUID().replaceAll('-','').slice(0,12);
@@ -113,19 +117,25 @@ export async function handleSyntheticUnitAccountAction(db, data) {
 }
 
 export async function onRequestPost({request, env}) {
-  if(!legacyOwnerRoutesAllowed(env))return ownerMaintenanceResponse();
+  const pilot=ownerDirectoryResultsPilot(env);
+  if(!legacyOwnerRoutesAllowed(env)&&!pilot)return ownerMaintenanceResponse();
   env=bindStagingDatabaseForRequest(env,request);
   const invalid = checkRequest(request);
   if (invalid) return invalid;
   try { requireStaging(env); } catch { return noSecrets(); }
   // Verify signed Google Firebase ID token and exact bootstrap Admin UID.
-  if (!await verifiedGoogleAdmin(request)) {
+  if (!pilot&&!await verifiedGoogleAdmin(request)) {
     return json({error:'ADMIN_AUTH_REQUIRED'},403);
   }
   let data;
   try { data = await smallJson(request); }
   catch { return json({error:'INVALID_REQUEST'},400); }
   try {
+    if(pilot){
+      const verified=await verifyOwnerDirectoryRead(request,env,data,{list:['action']});
+      if(!verified)return ownerReadDenied();
+      return await handleSyntheticUnitAccountAction(env.AUTH_DB,verified.payload,verified.fence);
+    }
     return await handleSyntheticUnitAccountAction(env.AUTH_DB, data);
   } catch (error) {
     // No passwords, hashes, SQL text or JWTs in client responses/logs.

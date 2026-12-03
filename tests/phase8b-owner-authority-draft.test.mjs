@@ -64,7 +64,7 @@ test('no runtime imports or uses the draft table or reader; existing nine admin 
     // All application/API imports of either remain forbidden.
     if(p===join('functions','_shared','phase8b-owner-authority-draft.mjs')||
        p===join('functions','_shared','phase8b-owner-authority-shadow.mjs'))continue;
-    assert.doesNotMatch(readFileSync(p,'utf8'),/preview_owner_authority|inspectBootstrapAuthorityDraft|phase8b-owner-authority-draft|inspectPreviewOwnerAuthorityShadow|phase8b-owner-authority-shadow|PHASE8B_OWNER_AUTHORITY_SHADOW_ENABLED|inspectFreshOwner|phase8b-owner-fresh-auth|lookupOwnerAccount|phase8b-owner-account-lookup/,p);
+    assert.doesNotMatch(readFileSync(p,'utf8'),/preview_owner_authority|inspectBootstrapAuthorityDraft|phase8b-owner-authority-draft|inspectPreviewOwnerAuthorityShadow|phase8b-owner-authority-shadow|PHASE8B_OWNER_AUTHORITY_SHADOW_ENABLED|inspectFreshOwner|phase8b-owner-fresh-auth|lookupOwnerAccount|phase8b-owner-account-lookup|phase8b-owner-epoch-fence|issueOwnerEpochProof|inspectOwnerEpochProof|rehearseFencedOwnerWrite|synthetic_owner_audit|synthetic_owner_data/,p);
   }
   for(const p of ['auth/admin/demo','auth/admin/unit-accounts','demo-quiz/admin','demo-quiz/preflight','phase5/attempts/admin','phase6/admin/drafts','phase6/admin/publish','phase6/results/admin','phase7/preflight']){
     assert.match(readFileSync('functions/api/'+p+'.js','utf8'),/verifiedGoogleAdmin\(request\)/,p);

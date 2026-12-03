@@ -211,6 +211,8 @@ jobs:
         run: node --test tests/phase8b-owner-authority-draft.test.mjs
       - name: Phase 8B signed Google identity and D1 Owner epoch shadow rehearsal (offline, no grant)
         run: node --test tests/phase8b-owner-authority-shadow.test.mjs
+      - name: Phase 8B recent Google authentication and mock revocation (offline, no grant)
+        run: node --test tests/phase8b-owner-fresh-auth.test.mjs
       - name: Phase 8B one-shot Owner bootstrap and rollback (offline SQLite, no migration)
         run: node --test tests/phase8b-owner-bootstrap-once.test.mjs
       - name: Phase 8B independent bootstrap ledger and recovery rehearsal (offline SQLite)

@@ -15,7 +15,7 @@ const same=(a,b)=>a.uid===b.uid&&a.epoch===b.epoch&&a.changedAt===b.changedAt&&a
 const denied=reason=>Object.freeze({allowLegacy:false,allowPilot:false,authorityGranted:false,reason});
 // Read singleton, entire bounded receipt chain and nomination linkage in one
 // statement. Never use a count or latest row as the sole history evidence.
-export async function inspectTransferHistory86(db){
+export async function inspectTransferHistory86(db,{includeRecoveryEvidence=false}={}){
  try{
   const result=await db.prepare(`SELECT a.singleton_id,a.owner_uid,a.authority_epoch,a.changed_at,
    r.operation_id,r.nomination_id,r.old_uid,r.new_uid,r.old_epoch,r.new_epoch,r.old_changed_at,r.transferred_at,r.allowed,
@@ -48,7 +48,11 @@ export async function inspectTransferHistory86(db){
    }
    if(previous.uid!==tuple.uid||previous.epoch!==tuple.epoch||previous.changedAt!==tuple.changedAt)return null;
   }
-  return Object.freeze({...tuple,historyDigest:digest(['owner-checkpoint-v1',PROJECT_ID,HOST,tuple.uid,tuple.epoch,tuple.changedAt,chain])});
+  const resultTuple={...tuple,historyDigest:digest(['owner-checkpoint-v1',PROJECT_ID,HOST,tuple.uid,tuple.epoch,tuple.changedAt,chain])};
+  if(!includeRecoveryEvidence)return Object.freeze(resultTuple);
+  const last=chain.at(-1);
+  return Object.freeze({...resultTuple,lastOperationId:last?.[0]??null,lastNominationId:last?.[1]??null,
+   previousHistoryDigest:last?digest(['owner-checkpoint-v1',PROJECT_ID,HOST,last[2],last[4],last[6],chain.slice(0,-1)]):null});
  }catch{return null;}
 }
 // Checkpoint comes from an independent trusted control plane, NOT D1 or the

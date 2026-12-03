@@ -6,7 +6,9 @@ import {PHASE4_PILOT_PREVIEW_HOST as HOST,isApprovedPhase4StagingHost} from './p
 import {bindStagingDatabaseForRequest} from './staging-db-binding.mjs';
 import {readRuntimeOwnerAccount} from './phase8b-owner-runtime-account.mjs';
 import {issueRuntimeDiagnosticProof,verifyRuntimeDiagnosticProof} from './phase8b-owner-runtime-proof.mjs';
+import {ownerCutoverConfigured,readCutoverAuthority} from './phase8b-owner-cutover-lock.mjs';
 export function legacyOwnerRoutesAllowed(env){
+  if(ownerCutoverConfigured(env))return false;
   const mode=env?.PHASE8B_OWNER_AUTHORITY_MODE;
   return mode===undefined||mode==='off';
 }
@@ -38,7 +40,7 @@ async function inspectRuntimeOwner(request,env){
     const fresh=t=>[c.auth_time,c.iat,c.exp,t].every(positive)&&c.auth_time<=c.iat&&c.iat<=t&&t<c.exp&&t-c.auth_time<=300;
     const start=now();
     if(c.sub!==identity.uid||Object.hasOwn(c.firebase,'tenant')||!fresh(start))return null;
-    const read=()=>bound.AUTH_DB.prepare('SELECT singleton_id,owner_uid,authority_epoch,changed_at FROM preview_owner_authority LIMIT 2').all();
+    const read=()=>ownerCutoverConfigured(env)?readCutoverAuthority(request,env,bound.AUTH_DB):bound.AUTH_DB.prepare('SELECT singleton_id,owner_uid,authority_epoch,changed_at FROM preview_owner_authority LIMIT 2').all();
     const result=await read();
     const end=now();
     if(result?.success!==true||!Array.isArray(result.results)||result.results.length!==1||end<start||end-start>5||!fresh(end))return null;

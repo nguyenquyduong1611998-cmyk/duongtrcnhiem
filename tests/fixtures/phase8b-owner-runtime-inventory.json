@@ -1,5 +1,5 @@
 {
-  "base": "1352b3901c7c15594b31abeedc77a33e1de621d1",
+  "base": "2ec607bf2276ae38266f57696230518995d2ef96",
   "scope": "Tracked files under functions/, src/, serverless/, public/, scripts/ and repository root files; excludes tests/docs and workflow files.",
   "endpoints": [
     {
@@ -18,7 +18,7 @@
       "effect": "mixed",
       "actions": "create/status/cancel/approve/accept",
       "gate": "fence owner mutations; candidate acceptance bound to tenure; observer grants atomic",
-      "diagnosticMode": "blocked before identity/SQL"
+      "diagnosticMode": "independent Owner observer-management pilot: existing grantor-scoped status/cancel only; create/accept/approve blocked"
     },
     {
       "path": "functions/api/auth/admin/preview-observers.js",
@@ -27,7 +27,7 @@
       "effect": "mixed",
       "actions": "list/revoke",
       "gate": "fence revocation; determine observer tenure policy",
-      "diagnosticMode": "blocked before identity/SQL"
+      "diagnosticMode": "independent Owner observer-management pilot: grantor-scoped list and conditional revocation only"
     },
     {
       "path": "functions/api/auth/admin/preview-owner-nomination.js",
@@ -243,14 +243,15 @@
     "functions/_shared/phase8b-owner-authority-shadow.mjs": "46115900f2865df954df93d0dc2daf590fa35391",
     "functions/_shared/phase8b-owner-directory-results-read.mjs": "544093ff8a9b88f8e5f0dbeaee4ea2396e3f7518",
     "functions/_shared/phase8b-owner-nominations.mjs": "2cb977e9c919e1ff93ae17c77a4fa7b35ad50c35",
+    "functions/_shared/phase8b-owner-observer-management.mjs": "06233d8666d9bbaa4bfa816572ecf5a11f2b5879",
     "functions/_shared/phase8b-owner-runtime-account.mjs": "f64cba4221c18b94258d33757b75b66e4759df47",
     "functions/_shared/phase8b-owner-runtime-diagnostic.mjs": "ba1d91a9ae17cfbe55c13a6eb8d34fcd585a8116",
     "functions/_shared/phase8b-owner-runtime-proof.mjs": "41caae81de955acee58ad91c91a57f161d6297e9",
     "functions/_shared/staging-db-binding.mjs": "2fe938628f44d3cb556126d84d701def59e30193",
     "functions/_shared/synthetic-quiz.mjs": "3a99ff3a02d82709f182ddbfea7dea56602e35ad",
     "functions/api/auth/admin/demo.js": "01e8819824900c68e2a0a7f2b4f81f8e684a3540",
-    "functions/api/auth/admin/preview-invite.js": "d3e1d5a7788d40a19cb9608810c64d8eb3411097",
-    "functions/api/auth/admin/preview-observers.js": "7d8895e12a512fde62158dbe40fda5a969f6c020",
+    "functions/api/auth/admin/preview-invite.js": "5a4a1fb1487bcb1cfe463ab3f9f7a3bd45aa59ad",
+    "functions/api/auth/admin/preview-observers.js": "5300171265564f3aa7a508662ed9308eb978843e",
     "functions/api/auth/admin/preview-owner-nomination.js": "96cc90e4f20b3daf83c487e217e99c9ba36ac37e",
     "functions/api/auth/admin/preview-role.js": "4f5426a80c5017242f13fc77e1a5b15eda27a9af",
     "functions/api/auth/admin/unit-accounts.js": "8c12de2dcd75ed4f98af701015bd5c0dcd773310",

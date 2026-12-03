@@ -17,7 +17,8 @@ const positive=n=>Number.isSafeInteger(n)&&n>0;
 const uidOK=x=>typeof x==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(x)&&!x.startsWith('student_');
 const now=()=>Math.floor(Date.now()/1000);
 function diagnosticEnabled(request,env){
-  return ['diagnostic','diagnostic-lookup','diagnostic-proof'].includes(env?.PHASE8B_OWNER_AUTHORITY_MODE)&&
+  return ['diagnostic','diagnostic-lookup','diagnostic-proof','draft-write-pilot'].includes(env?.PHASE8B_OWNER_AUTHORITY_MODE)&&
+    (env.PHASE8B_OWNER_AUTHORITY_MODE!=='draft-write-pilot'||env.PHASE8B_OWNER_DRAFT_WRITE_ENABLED==='true')&&
     env.PHASE7_PREVIEW_SCHEMA_PREFLIGHT_ENABLED==='true'&&
     env.PHASE4_STAGING_HOSTNAME===HOST&&isApprovedPhase4StagingHost(request,env);
 }
@@ -46,7 +47,7 @@ async function inspectRuntimeOwner(request,env){
       !positive(r.authority_epoch)||!positive(r.changed_at)||r.changed_at>=c.auth_time||
       (r.authority_epoch===1&&r.owner_uid!==ADMIN_UID))return null;
     let revocationCheck='not-performed',verifiedAt=end;
-    if(['diagnostic-lookup','diagnostic-proof'].includes(env.PHASE8B_OWNER_AUTHORITY_MODE)){
+    if(['diagnostic-lookup','diagnostic-proof','draft-write-pilot'].includes(env.PHASE8B_OWNER_AUTHORITY_MODE)){
       const account=await readRuntimeOwnerAccount(snapshot,env,identity.uid);
       const checked=now();
       if(!account||account.projectId!==PROJECT_ID||account.uid!==identity.uid||
@@ -74,7 +75,7 @@ export async function handleRuntimeOwnerDiagnostic(request,env){
   let data;
   try{data=await smallJson(request);}catch{return json({error:'INVALID_REQUEST'},400);}
   const fields=Object.keys(data).sort().join(',');
-  const proofMode=env.PHASE8B_OWNER_AUTHORITY_MODE==='diagnostic-proof';
+  const proofMode=['diagnostic-proof','draft-write-pilot'].includes(env.PHASE8B_OWNER_AUTHORITY_MODE);
   const inspect=fields==='action'&&data.action==='inspect-owner'&&!proofMode;
   const issue=proofMode&&fields==='action'&&data.action==='issue-owner-proof';
   const verify=proofMode&&fields==='action,proof'&&data.action==='verify-owner-proof'&&
@@ -88,4 +89,23 @@ export async function handleRuntimeOwnerDiagnostic(request,env){
   const proofResult=issue?await issueRuntimeDiagnosticProof(request,env,result):
     await verifyRuntimeDiagnosticProof(request,env,data.proof,result);
   return proofResult?json({...safe,...proofResult}):denied();
+}
+
+// Server-only: a proof by itself never grants a write. This context is valid
+// only for the restricted draft save pilot; SQL must check the tuple again.
+export async function verifyOwnerDraftWriteContext(request,env,proof){
+  try{
+    if(env?.PHASE8B_OWNER_AUTHORITY_MODE!=='draft-write-pilot'||
+      env.PHASE8B_OWNER_DRAFT_WRITE_ENABLED!=='true'||
+      env.PHASE6_ADMIN_DRAFTS_ENABLED!=='true'||
+      typeof proof!=='string'||proof.length<1||proof.length>2048)return null;
+    const a=await inspectRuntimeOwner(request,env);
+    if(!a||a.revocationCheck!=='verified')return null;
+    const result=await verifyRuntimeDiagnosticProof(request,env,proof,a);
+    if(!result?.proofVerified)return null;
+    const deadline=Math.min(result.expiresAt-1,a.startedAt+5,a.tokenExp-1,a.authTime+299);
+    const t=now();
+    if(t<a.verifiedAt||t>deadline)return null;
+    return Object.freeze({uid:a.uid,epoch:a.authorityEpoch,changedAt:a.changedAt,notBefore:a.verifiedAt,deadline});
+  }catch{return null;}
 }

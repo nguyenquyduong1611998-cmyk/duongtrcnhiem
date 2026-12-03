@@ -1,5 +1,5 @@
 {
-  "base": "89203e780e4118ccee6e8395c856b886e1e227ce",
+  "base": "ecdc42f16dba416ad5cc26b8e4c896ed154b940e",
   "scope": "Tracked files under functions/, src/, serverless/, public/, scripts/ and repository root files; excludes tests/docs and workflow files.",
   "endpoints": [
     {
@@ -316,6 +316,7 @@
     "serverless/d1-phase8b-preview-google-admin-roles.sql": "ba3ad80a688c4c852d094876286d184eee5d4c19",
     "serverless/d1-phase8b-preview-owner-authority-draft.sql": "cbfc597b257d92f2ebd4235416b2312ebcd26903",
     "serverless/d1-phase8b-preview-owner-nominations.sql": "0a68444a210375f54fcb09b1f8fd67a1a86464d2",
+    "serverless/d1-phase8b-preview-owner-transfer-receipts-draft.sql": "ff12cf87c52546da9d90ba43cc48e1a49783c066",
     "serverless/d1-staging-schema.sql": "3e7fad26d982551bff254199dd8d23cfff9d647b",
     "src/App.tsx": "0df0854f85a570b2a0c866daf7787d978302c97f",
     "src/components/AdminPanel.tsx": "2bcdb568728ad4f44a2986be5868e42de19edb68",

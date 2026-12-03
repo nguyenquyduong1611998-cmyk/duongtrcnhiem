@@ -1,3 +1,4 @@
+import {ownerDirectoryResultsPilot,verifyOwnerDirectoryRead,ownerReadDenied} from '../../../_shared/phase8b-owner-directory-results-read.mjs';
 import {legacyOwnerRoutesAllowed,ownerMaintenanceResponse} from '../../../_shared/phase8b-owner-runtime-diagnostic.mjs';
 // Phase 6E: signed Google Admin, read-only synthetic D1 score board.
 // Independent default-OFF gate. Preview DB binding only, never Production.
@@ -11,7 +12,8 @@ import {PHASE4_PILOT_PREVIEW_HOST,isApprovedPhase4StagingHost}
 import {handlePhase6AdminResults} from '../../../_shared/phase6-results-readonly.mjs';
 
 export async function onRequestPost({request,env}){
-  if(!legacyOwnerRoutesAllowed(env))return ownerMaintenanceResponse();
+  const pilot=ownerDirectoryResultsPilot(env);
+  if(!legacyOwnerRoutesAllowed(env)&&!pilot)return ownerMaintenanceResponse();
   let url;
   try{url=new URL(request.url);}catch{return json({error:'NOT_FOUND'},404);}
   if(env?.PHASE6_ADMIN_RESULTS_ENABLED!=='true'||
@@ -27,11 +29,16 @@ export async function onRequestPost({request,env}){
   const bound=bindStagingDatabaseForRequest(env,request);
   try{requireStaging(bound);}catch{return noSecrets();}
   try{
-    if(!await verifiedGoogleAdmin(request))
+    if(!pilot&&!await verifiedGoogleAdmin(request))
       return json({error:'ADMIN_AUTH_REQUIRED'},403);
     let data;
     try{data=await smallJson(request);}
     catch{return json({error:'INVALID_REQUEST'},400);}
+    if(pilot){
+      const verified=await verifyOwnerDirectoryRead(request,env,data,{list:['action','offset'],summary:['action']});
+      if(!verified)return ownerReadDenied();
+      return await handlePhase6AdminResults(bound.AUTH_DB,verified.payload,verified.fence);
+    }
     return await handlePhase6AdminResults(bound.AUTH_DB,data);
   }catch(error){
     console.error('Phase6 admin results failed:',error?.name||'unknown');

@@ -1,0 +1,16 @@
+# PR71 — Runtime Owner diagnostic and legacy-route maintenance fence
+
+## Scope and mode contract
+PR70 merge 16e18b15e26d6c5af305fb689bf1d3cfe2aad4a2 passed all three exact-commit checks. PR70 is test/docs/CI only; operator opted for less manual work and the assistant deferred its repeated read-only acceptance until runtime changes. PR71 changes server runtime. No environment changes authorized.
+
+PHASE8B_OWNER_AUTHORITY_MODE is a server-only proposed variable. Absent or exact 'off': retain previous behavior. Exact 'diagnostic': all 13 inventoried Owner-related HTTP routes reject legacy operations with 503, including reads, candidate acceptance and role discovery. The only exception is POST /api/phase7/preflight with exact body {"action":"inspect-owner"}, existing preflight flag, exact opted-in Preview host, valid staging configuration and Preview D1. Any other mode value blocks legacy paths and does not enable the diagnostic. No new route, no UI or student API changes. Do not set this variable now: enabling it interrupts Owner/Observer workflows. A mistaken non-off variable on another deployment also blocks its Admin routes; it never enables a diagnostic there.
+
+The diagnostic verifies the signature and project of the same immutable Google token, verified email, nonstudent UID, no tenant, strict numeric recent auth_time/iat/exp, D1 singleton cardinality and UID/epoch/changed_at. Requires authentication strictly after changed_at; equality denies, and epoch one must match the bootstrap UID. Rechecks freshness after the query, no cache of Owner data, no fallback on missing/malformed/unavailable D1. Result contains matches, epoch, authorityGranted:false and revocationCheck:not-performed, no UID or permission. No live Firebase account lookup, no proof/session issuance, no grants and no writes. Existing legacy Google signature behavior in OFF mode unchanged.
+
+## Verification
+Tests invoke the actual 13 endpoint handlers and real runtime diagnostic module, local SQLite and synthetic RSA/JWK only. Existing suite covers legacy behavior. Inventory rebaseline explicitly limited to 14 runtime paths (13 handlers plus helper); all 159 scoped files pinned. Test-only shadow/proof/transfer fixtures remain isolated. Student functions unchanged.
+
+## No-go
+This is maintenance/diagnostic mode, NOT Owner cutover. Turning OFF or removing the variable restores legacy authority; no durable rollback prevention is implemented. Firestore direct access, legacy client UID, concurrent already-admitted requests, revocation and remote D1 consistency are not solved. Do not enable diagnostic until an approved maintenance window, verified backup, reviewed migration and separate approval. No migration, IAM, credentials, Firebase Rules or Production change. Next: real account lookup with least privilege and separate approval; runtime epoch-bound proof and fenced writers; durable cutover and explicit Observer policy; two-party confirmation; migration/restore rehearsal, deployed Firestore barrier and end-to-end Preview acceptance. No automatic fallback after real cutover.
+
+Before merge: all three exact-head checks and explicit approval. After merge: all three exact-merge checks; operator verifies PC/iPhone/D1 with mode absent/OFF, including deferred PR70 regression. Never activate the variable merely to test the merged build.

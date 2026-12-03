@@ -1,3 +1,4 @@
+import {legacyOwnerRoutesAllowed,ownerMaintenanceResponse} from '../../../_shared/phase8b-owner-runtime-diagnostic.mjs';
 // Phase 6C: separately gated Preview-only synthetic Admin publication API.
 // This route is OFF without explicit operator approval. No DB migrations here.
 import {bindStagingDatabaseForRequest} from '../../../_shared/staging-db-binding.mjs';
@@ -11,6 +12,7 @@ import {handlePhase6SyntheticPublication}
   from '../../../_shared/phase6-synthetic-publication.mjs';
 
 export async function onRequestPost({request,env}){
+  if(!legacyOwnerRoutesAllowed(env))return ownerMaintenanceResponse();
   let url;
   try{url=new URL(request.url);}catch{return json({error:'NOT_FOUND'},404);}
   if(env?.PHASE6_ADMIN_PUBLISH_ENABLED!=='true'||

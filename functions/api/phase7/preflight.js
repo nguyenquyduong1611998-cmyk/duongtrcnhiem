@@ -1,3 +1,4 @@
+import {legacyOwnerRoutesAllowed,handleRuntimeOwnerDiagnostic} from '../../_shared/phase8b-owner-runtime-diagnostic.mjs';
 // Phase 7A: schema-only inspection for the exact isolated Preview D1.
 // READ-ONLY. Admin-only, default OFF and pinned HTTPS hostname.
 // No migration, backup, seed, table data, file upload or arbitrary SQL.
@@ -12,6 +13,7 @@ import {inspectPhase7PreviewSchema}
   from '../../_shared/phase7-preview-d1-schema-preflight.mjs';
 
 export async function onRequestPost({request,env}){
+  if(!legacyOwnerRoutesAllowed(env))return handleRuntimeOwnerDiagnostic(request,env);
   let url;
   try{url=new URL(request.url);}catch{return json({error:'NOT_FOUND'},404);}
   if(env?.PHASE7_PREVIEW_SCHEMA_PREFLIGHT_ENABLED!=='true'||

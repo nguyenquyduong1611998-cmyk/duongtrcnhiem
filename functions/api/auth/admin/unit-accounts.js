@@ -1,3 +1,4 @@
+import {legacyOwnerRoutesAllowed,ownerMaintenanceResponse} from '../../../_shared/phase8b-owner-runtime-diagnostic.mjs';
 import {bindStagingDatabaseForRequest} from '../../../_shared/staging-db-binding.mjs';
 import {
   requireStaging, json, checkRequest, smallJson, verifiedGoogleAdmin,
@@ -112,6 +113,7 @@ export async function handleSyntheticUnitAccountAction(db, data) {
 }
 
 export async function onRequestPost({request, env}) {
+  if(!legacyOwnerRoutesAllowed(env))return ownerMaintenanceResponse();
   env=bindStagingDatabaseForRequest(env,request);
   const invalid = checkRequest(request);
   if (invalid) return invalid;

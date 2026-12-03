@@ -1,3 +1,4 @@
+import {legacyOwnerRoutesAllowed,ownerMaintenanceResponse} from '../../../_shared/phase8b-owner-runtime-diagnostic.mjs';
 // Phase 6B: Preview-only synthetic draft CRUD for verified Google Admin.
 // Default OFF: no D1 migration, secret, or flag is set by GitHub code.
 import {bindStagingDatabaseForRequest} from '../../../_shared/staging-db-binding.mjs';
@@ -11,6 +12,7 @@ import {handlePhase6SyntheticAdminDrafts}
   from '../../../_shared/phase6-synthetic-admin-drafts.mjs';
 
 export async function onRequestPost({request,env}){
+  if(!legacyOwnerRoutesAllowed(env))return ownerMaintenanceResponse();
   let url;
   try{url=new URL(request.url);}catch{return json({error:'NOT_FOUND'},404);}
   if(env?.PHASE6_ADMIN_DRAFTS_ENABLED!=='true'||

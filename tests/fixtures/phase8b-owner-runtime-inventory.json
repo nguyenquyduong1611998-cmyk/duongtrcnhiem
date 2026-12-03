@@ -1,5 +1,5 @@
 {
-  "base": "b9cfb82258177e225daaeec4ee04099a8f985a92",
+  "base": "e625e81ba72f1e61eaf6162deda660f308f8ea0b",
   "scope": "Tracked files under functions/, src/, serverless/, public/, scripts/ and repository root files; excludes tests/docs and workflow files.",
   "endpoints": [
     {
@@ -253,7 +253,7 @@
     "functions/api/auth/admin/preview-observers.js": "7d8895e12a512fde62158dbe40fda5a969f6c020",
     "functions/api/auth/admin/preview-owner-nomination.js": "96cc90e4f20b3daf83c487e217e99c9ba36ac37e",
     "functions/api/auth/admin/preview-role.js": "4f5426a80c5017242f13fc77e1a5b15eda27a9af",
-    "functions/api/auth/admin/unit-accounts.js": "024c8cc3ecc4eab99c93512490da3ce15be73a51",
+    "functions/api/auth/admin/unit-accounts.js": "e0afb099e1ee747acc8d13672f3b6bf1629b0fd7",
     "functions/api/auth/status.js": "0b72761e44e60ee51c3da04ec0b39fe857b1f25b",
     "functions/api/auth/student/login.js": "4b0cff0dbc346fdbf8d4c42ca0ccfba63cc7d5b2",
     "functions/api/auth/student/session.js": "39b46ee6f8bb5027e3f2b03a8f37d54f962a56b1",

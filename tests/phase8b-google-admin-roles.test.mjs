@@ -25,6 +25,7 @@ test.after(()=>{globalThis.fetch=originalFetch;});
 function fixture(){
   const sqlite=new DatabaseSync(':memory:');
   sqlite.exec(readFileSync('serverless/d1-phase8b-preview-google-admin-roles.sql','utf8'));
+  sqlite.exec(readFileSync('serverless/d1-phase8b-preview-google-admin-invites.sql','utf8'));
   const queries=[];
   const db={prepare(sql){queries.push(sql);return {bind(...args){return {async first(){return sqlite.prepare(sql).get(...args)??null;}};}};}};
   const env={AUTH_DB_PREVIEW:db,AUTH_DB:{prepare(){throw Error('WRONG DB');}},STAGING_AUTH_ENABLED:'true',FIREBASE_PROJECT_ID:PROJECT_ID,FIREBASE_SERVICE_ACCOUNT_EMAIL:'fake@example.invalid',FIREBASE_PRIVATE_KEY:'FAKE',PHASE4_STAGING_HOSTNAME:HOST,PHASE4_PREVIEW_HOST_OPT_IN:'true',PHASE8B_GOOGLE_ADMIN_ROLE_ENABLED:'true'};
@@ -82,4 +83,15 @@ test('existing Admin authorization and frontend gates remain separate',()=>{
   }
   assert.match(readFileSync('src/utils/phase8aPreviewSession.ts','utf8'),/verifiedAdminUid===adminUid/);
   assert.match(readFileSync('src/utils/phase8aDirectGoogleAdmin.ts','utf8'),/user.uid!==expectedUid/);
+});
+
+test('legacy role discovery excludes retained pilot provenance, fails closed if invite history unavailable',async()=>{
+ const f=fixture();try{
+  f.insert('syntheticGoogleObserver');
+  f.sqlite.prepare("INSERT INTO preview_google_admin_invites(invite_id,code_hash,email_hash,created_by,created_at,expires_at,state,candidate_uid,approval_nonce,approved_at) VALUES (?,?,?,?,?,?,'approved',?,?,?)").run('a'.repeat(32),'b'.repeat(64),'c'.repeat(64),ADMIN_UID,now-10,now+100,'syntheticGoogleObserver','t82_'+'d'.repeat(32),now);
+  assert.equal((await f.send(delegate)).status,403);
+  f.sqlite.exec('DROP TABLE preview_google_admin_invites');
+  assert.equal((await f.send(delegate)).status,503);
+  assert.equal((await f.send(owner)).status,200);
+ }finally{f.sqlite.close();}
 });

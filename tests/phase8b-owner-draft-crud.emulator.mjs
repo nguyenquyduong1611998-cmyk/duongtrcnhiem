@@ -12,6 +12,7 @@ import {onRequestPost as demoDirectory} from '../functions/api/auth/admin/demo.j
 import {onRequestPost as unitDirectory} from '../functions/api/auth/admin/unit-accounts.js';
 import {onRequestPost as inviteHandler} from '../functions/api/auth/admin/preview-invite.js';
 import {onRequestPost as observerHandler} from '../functions/api/auth/admin/preview-observers.js';
+import {onRequestPost as roleHandler} from '../functions/api/auth/admin/preview-role.js';
 import {onRequestPost as phase4Results} from '../functions/api/demo-quiz/admin.js';
 import {onRequestPost as phase5Results} from '../functions/api/phase5/attempts/admin.js';
 import {onRequestPost as phase6Results} from '../functions/api/phase6/results/admin.js';
@@ -608,4 +609,53 @@ test('Owner approval rolls back on epoch rotation before batch or role insert tr
  await f.db.prepare("CREATE TRIGGER fail_approval82 BEFORE INSERT ON preview_google_admin_roles BEGIN SELECT RAISE(ABORT,'local fixture'); END").run();
  mockBoth82();assert.equal((await invite82(f,data)).status,503);
  assert.deepEqual(await state80(f),before);
+}));
+
+const role83=(f,jwt=root,over={},data={action:'inspect-role'})=>f.directory(roleHandler,'/api/auth/admin/preview-role',data,{...observerEnv80,PHASE8B_OWNER_INVITE_TENURE_PILOT_ENABLED:'true',PHASE8B_OWNER_ROLE_DISCOVERY_PILOT_ENABLED:'true',...over},jwt);
+const mockRole83=(uid,over={})=>mockAccount(uid,{email:'demo@example.invalid',emailVerified:true,...over});
+test('Owner role discovery is diagnostic only; exact current Owner and no fixed UID fallback in pilot',async()=>withD1(async f=>{
+ mockRole83(ADMIN_UID);let r=await role83(f);assert.equal(r.status,200);
+ assert.deepEqual(await r.json(),{mode:'preview-owner-role-diagnostic',role:'owner',authorityEpoch:1,authorityGranted:false});
+ assert.equal((await role83(f,root,{PHASE8B_OWNER_ROLE_DISCOVERY_PILOT_ENABLED:'false'})).status,503);
+ assert.equal((await role83(f,root,{},{})).status,400);
+ assert.equal((await role83(f,root,{}, {action:'inspect-role',uid:next})).status,400);
+ await f.db.prepare('UPDATE preview_owner_authority SET owner_uid=?,authority_epoch=2,changed_at=?').bind(next,now-80).run();
+ mockRole83(next);r=await role83(f,future);assert.equal(r.status,200);assert.equal((await r.json()).authorityEpoch,2);
+ mockRole83(ADMIN_UID);assert.equal((await role83(f)).status,403);
+}));
+test('Observer role discovery requires exact current tenure grant provenance and denies legacy OFF discovery',async()=>withD1(async f=>{
+ const {data}=await ready82(f);mockBoth82();assert.equal((await invite82(f,data)).status,200);
+ mockRole83(observer);let r=await role83(f,obs);assert.equal(r.status,200);assert.deepEqual(await r.json(),{mode:'preview-owner-role-diagnostic',role:'observer',authorityEpoch:1,authorityGranted:false});
+ assert.equal((await role83(f,obs,{PHASE8B_OWNER_AUTHORITY_MODE:'off'},{})).status,403);
+ await f.db.prepare('UPDATE preview_owner_authority SET authority_epoch=2,changed_at=?').bind(now-90).run();
+ mockRole83(observer);assert.equal((await role83(f,obs)).status,403);
+ await f.db.prepare('UPDATE preview_owner_authority SET authority_epoch=1,changed_at=?').bind(now-100).run();
+ await f.db.prepare('UPDATE preview_google_admin_roles SET active=0 WHERE firebase_uid=?').bind(observer).run();
+ assert.equal((await role83(f,obs)).status,403);
+}));
+test('Role discovery rejects unverified, disabled, revoked, old and unknown identities without granting any permission',async()=>withD1(async f=>{
+ const {data}=await ready82(f);mockBoth82();assert.equal((await invite82(f,data)).status,200);
+ const before=await state80(f);
+ for(const over of [{disabled:true},{validSince:String(now-20)},{emailVerified:false},{email:'changed@example.invalid'}]){
+  mockRole83(observer,over);assert.equal((await role83(f,obs)).status,403);
+ }
+ mockRole83(observer);
+ for(const changes of [{auth_time:now-400},{email_verified:false},{firebase:{sign_in_provider:'google.com',tenant:'test'}}]){
+  assert.equal((await role83(f,await token(observer,changes))).status,403);
+ }
+ assert.equal((await role83(f,stu)).status,403);
+ mockRole83(next);assert.equal((await role83(f,future)).status,403);
+ assert.deepEqual(await state80(f),before);
+}));
+test('Role discovery rejects authority rotation or revocation at actual guarded read; legacy grants do not inherit',async()=>withD1(async f=>{
+ const {data}=await ready82(f);mockBoth82();assert.equal((await invite82(f,data)).status,200);
+ f.beforeRead(async()=>{await f.db.prepare('UPDATE preview_owner_authority SET owner_uid=?,authority_epoch=2,changed_at=?').bind(next,now-80).run();});
+ mockRole83(observer);assert.equal((await role83(f,obs)).status,403);
+ await f.db.prepare('UPDATE preview_owner_authority SET owner_uid=?,authority_epoch=1,changed_at=?').bind(ADMIN_UID,now-100).run();
+ f.beforeRead(async()=>{await f.db.prepare('UPDATE preview_google_admin_roles SET active=0 WHERE firebase_uid=?').bind(observer).run();});
+ mockRole83(observer);assert.equal((await role83(f,obs)).status,403);
+ f.beforeRead(null);
+ await f.db.prepare("INSERT INTO preview_google_admin_roles VALUES (?,'observer',1,?,unixepoch())").bind(next,ADMIN_UID).run();
+ mockRole83(next);assert.equal((await role83(f,future)).status,403);
+ assert.equal((await role83(f,future,{PHASE8B_OWNER_AUTHORITY_MODE:'off'},{})).status,200);
 }));

@@ -1,3 +1,4 @@
+import {ownerDirectoryResultsPilot,verifyOwnerDirectoryRead,ownerReadDenied} from '../../../_shared/phase8b-owner-directory-results-read.mjs';
 import {legacyOwnerRoutesAllowed,ownerMaintenanceResponse} from '../../../_shared/phase8b-owner-runtime-diagnostic.mjs';
 import {PHASE4_PILOT_PREVIEW_HOST,isApprovedPhase4StagingHost} from '../../../_shared/phase4-host-guard.mjs';
 import {listPreviewDemoAccounts,deleteUnusedPreviewDemoAccount,changePreviewDemoAccountStatus,resetPreviewDemoAccountPassword} from '../../../_shared/phase8b-demo-directory.mjs';
@@ -8,14 +9,22 @@ import {
 } from '../../../_shared/auth.mjs';
 
 export async function onRequestPost({request,env}){
-  if(!legacyOwnerRoutesAllowed(env))return ownerMaintenanceResponse();
+  const pilot=ownerDirectoryResultsPilot(env);
+  if(!legacyOwnerRoutesAllowed(env)&&!pilot)return ownerMaintenanceResponse();
   env=bindStagingDatabaseForRequest(env,request);
   const invalid=checkRequest(request);
   if(invalid)return invalid;
   try{requireStaging(env);}catch{return noSecrets();}
-  if(!await verifiedGoogleAdmin(request))return json({error:'ADMIN_AUTH_REQUIRED'},403);
+  if (!pilot&&!await verifiedGoogleAdmin(request))return json({error:'ADMIN_AUTH_REQUIRED'},403);
   let data;
   try{data=await smallJson(request);}catch{return json({error:'INVALID_REQUEST'},400);}
+  if(pilot){
+    try{
+      const verified=await verifyOwnerDirectoryRead(request,env,data,{list:['action']});
+      if(!verified)return ownerReadDenied();
+      return await listPreviewDemoAccounts(env.AUTH_DB,verified.fence);
+    }catch{return json({error:'D1_DIRECTORY_FAILED'},503);}
+  }
   const action=data.action;
   const preview=new URL(request.url).hostname===PHASE4_PILOT_PREVIEW_HOST;
   if(action==='list'||action==='lock'||action==='unlock'||action==='reset-password'||(preview&&action==='delete')){

@@ -8,7 +8,7 @@ import {
 } from '../../../_shared/auth.mjs';
 import {PHASE4_PILOT_PREVIEW_HOST,isApprovedPhase4StagingHost}
   from '../../../_shared/phase4-host-guard.mjs';
-import {handlePhase6SyntheticAdminDrafts,mutateOwnerFencedSyntheticDraft}
+import {handlePhase6SyntheticAdminDrafts,mutateOwnerFencedSyntheticDraft,readOwnerFencedSyntheticDraft}
   from '../../../_shared/phase6-synthetic-admin-drafts.mjs';
 
 export async function onRequestPost({request,env}){
@@ -35,13 +35,16 @@ export async function onRequestPost({request,env}){
     catch{return json({error:'INVALID_REQUEST'},400);}
     if(pilot){
       const fields=Object.keys(data).sort().join(',');
-      if(!((data.action==='create'&&fields==='action,draftId,minutes,proof,titleCode')||
+      if(!((data.action==='list'&&fields==='action,proof')||
+        (data.action==='get'&&fields==='action,draftId,proof')||
+        (data.action==='create'&&fields==='action,draftId,minutes,proof,titleCode')||
         (data.action==='save'&&fields==='action,draftId,minutes,proof,templates,titleCode,version')||
         (data.action==='delete'&&fields==='action,draftId,proof,version')))
         return json({error:'INVALID_REQUEST'},400);
       const {proof,...mutation}=data;
       const fence=await verifyOwnerDraftWriteContext(request,env,proof);
       if(!fence)return json({error:'ADMIN_AUTH_REQUIRED'},403);
+      if(['list','get'].includes(mutation.action))return await readOwnerFencedSyntheticDraft(bound.AUTH_DB,mutation,fence);
       return await mutateOwnerFencedSyntheticDraft(bound.AUTH_DB,mutation,fence);
     }
     return await handlePhase6SyntheticAdminDrafts(bound.AUTH_DB,data);

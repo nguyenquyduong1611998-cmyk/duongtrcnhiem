@@ -250,6 +250,14 @@ jobs:
           cd "$BASE"
           env -i PATH="$PATH" HOME="$PWD/isolated-home" CI=true node --test tests/phase8b-owner-epoch-fence.emulator.mjs
 
+      - name: Phase 8B atomic Owner transfer and nomination consumption (local only)
+        run: |
+          BASE="$RUNNER_TEMP/owner-d1-pr65"
+          cp tests/phase8b-owner-transfer-atomic.emulator.mjs "$BASE/tests/"
+          cp tests/fixtures/phase8b-owner-transfer-atomic.mjs serverless/d1-phase8b-preview-owner-nominations.sql "$BASE/tests/fixtures/"
+          cd "$BASE"
+          env -i PATH="$PATH" HOME="$PWD/isolated-home" CI=true node --test tests/phase8b-owner-transfer-atomic.emulator.mjs
+
   firestore-barrier-emulator:
     runs-on: ubuntu-latest
     timeout-minutes: 15

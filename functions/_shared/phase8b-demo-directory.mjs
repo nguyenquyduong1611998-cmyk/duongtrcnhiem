@@ -1,3 +1,4 @@
+import {readOwnerDirectoryRows,ownerReadDenied} from './phase8b-owner-directory-results-read.mjs';
 import {json,hashPassword,randomPassword} from './auth.mjs';
 // Exact lowercase synthetic identity only; never disclose UID, hash or salt.
 const name=/^test_hv_[a-f0-9]{12}$/;
@@ -9,8 +10,11 @@ const noExams=[
   ['phase6_exam_submissions','student_uid'],
 ].map(([table,col])=>`NOT EXISTS (SELECT 1 FROM ${table} WHERE ${col}=demo_students.firebase_uid)`).join(' AND ');
 const eligible=`username=? AND ${synthetic} AND ${noExams}`;
-export async function listPreviewDemoAccounts(db){
-  const result=await db.prepare(`SELECT username,active,created_at,credential_version,(${noExams}) AS no_exams FROM demo_students WHERE ${synthetic} ORDER BY created_at DESC,username DESC LIMIT 51`).all();
+export async function listPreviewDemoAccounts(db,fence){
+  const sql=`SELECT username,active,created_at,credential_version,(${noExams}) AS no_exams FROM demo_students WHERE ${synthetic} ORDER BY created_at DESC,username DESC LIMIT 51`;
+  const guarded=fence?await readOwnerDirectoryRows(db,sql,[],'created_at DESC,username DESC',fence):null;
+  if(fence&&!guarded)return ownerReadDenied();
+  const result=fence?{success:true,results:guarded}:await db.prepare(sql).all();
   if(result.success!==true||!Array.isArray(result.results))throw Error('DIRECTORY_READ_FAILED');
   if(result.results.some(row=>!Number.isSafeInteger(row.credential_version)||row.credential_version<0||row.credential_version>2147483647))throw Error('INVALID_CREDENTIAL_VERSION');
   return json({mode:'synthetic-only',truncated:result.results.length>50,accounts:result.results.slice(0,50).map(row=>({

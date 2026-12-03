@@ -1,3 +1,4 @@
+import {readOwnerDirectoryRows,ownerReadDenied} from './phase8b-owner-directory-results-read.mjs';
 // Phase 6E: strictly read-only projection of committed Phase 6D DEMO grades.
 // Never SELECT answer keys, answers_json, session IDs, JWTs, password data or
 // student UIDs into a response. No SQL writes and no arbitrary query filters.
@@ -101,10 +102,12 @@ export async function handlePhase6StudentHistory(db,uid,data){
     ...page(result.results,data.offset,false),
   });
 }
-export async function handlePhase6AdminResults(db,data){
+export async function handlePhase6AdminResults(db,data,fence){
   if(!db?.prepare)return json({error:'INVALID_REQUEST'},400);
   if(exact(data,['action'])&&data.action==='summary'){
-    const row=await db.prepare(SUMMARY_SQL).first();
+    const guarded=fence?await readOwnerDirectoryRows(db,SUMMARY_SQL,[],'',fence):null;
+    if(fence&&(!guarded||guarded.length!==1))return ownerReadDenied();
+    const row=fence?guarded[0]:await db.prepare(SUMMARY_SQL).first();
     if(!row||!Number.isSafeInteger(row.attempt_count)||
        row.attempt_count<0||row.attempt_count>1000000||
        !Number.isSafeInteger(row.student_count)||row.student_count<0||
@@ -126,7 +129,9 @@ export async function handlePhase6AdminResults(db,data){
   if(!exact(data,['action','offset'])||data.action!=='list'||
      !validOffset(data.offset))
     return json({error:'INVALID_REQUEST'},400);
-  const result=await db.prepare(ADMIN_SQL).bind(data.offset).all();
+  const guarded=fence?await readOwnerDirectoryRows(db,ADMIN_SQL,[data.offset],'submitted_at DESC,username ASC,topic_id ASC,revision DESC',fence):null;
+  if(fence&&!guarded)return ownerReadDenied();
+  const result=fence?{results:guarded}:await db.prepare(ADMIN_SQL).bind(data.offset).all();
   if(!Array.isArray(result?.results))throw new Error('PHASE6_ADMIN_HISTORY_DB_INVALID');
   return json({
     mode:'phase6-admin-results-readonly',

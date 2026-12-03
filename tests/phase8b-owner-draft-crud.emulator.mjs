@@ -8,6 +8,11 @@ import {PHASE4_PILOT_PREVIEW_HOST as HOST} from '../functions/_shared/phase4-hos
 import {onRequestPost as preflight} from '../functions/api/phase7/preflight.js';
 import {onRequestPost as draftHandler} from '../functions/api/phase6/admin/drafts.js';
 import {onRequestPost as publishHandler} from '../functions/api/phase6/admin/publish.js';
+import {onRequestPost as demoDirectory} from '../functions/api/auth/admin/demo.js';
+import {onRequestPost as unitDirectory} from '../functions/api/auth/admin/unit-accounts.js';
+import {onRequestPost as phase4Results} from '../functions/api/demo-quiz/admin.js';
+import {onRequestPost as phase5Results} from '../functions/api/phase5/attempts/admin.js';
+import {onRequestPost as phase6Results} from '../functions/api/phase6/results/admin.js';
 if(!globalThis.crypto)globalThis.crypto=webcrypto;
 const pair=await crypto.subtle.generateKey({name:'RSASSA-PKCS1-v1_5',hash:'SHA-256',modulusLength:2048,publicExponent:new Uint8Array([1,0,1])},true,['sign','verify']);
 const jwk={...await crypto.subtle.exportKey('jwk',pair.publicKey),kid:'runtime-diagnostic-test'};
@@ -77,12 +82,13 @@ async function withD1(fn){
  const mf=new Miniflare({modules:true,script:"export default {fetch(){return new Response('offline only',{status:404})}}",host:'127.0.0.1',port:0,cf:false,compatibilityDate:'2026-01-28',d1Persist:false,d1Databases:{TARGET:'00000000-0000-4000-8000-000000000075'}});
  try{
   const db=await mf.getD1Database('TARGET');
-  await db.batch([...authoritySQL,...draftSQL,...publicationSQL].map(s=>db.prepare(s)));
+  await db.batch([...authoritySQL,...draftSQL,...publicationSQL,
+   ...['d1-staging-schema.sql','d1-phase2-staging-accounts.sql','d1-phase4-synthetic-graded-quiz.sql','d1-phase6-timed-sessions-draft.sql','d1-phase6d-timed-submissions-draft.sql'].flatMap(p=>schemaStatements('serverless/'+p))].map(s=>db.prepare(s)));
   await db.prepare('UPDATE preview_owner_authority SET changed_at=?').bind(now-100).run();
   let wrong=0,hook=null,batchHook=null,readHook=null,writes=0;
   const wrapped={prepare(q){
    const st=db.prepare(q);
-   if(q.startsWith('SELECT d.* FROM (SELECT 1 AS allowed WHERE '))return {bind(...args){const bound=st.bind(...args);return {async all(){if(readHook)await readHook();return bound.all();}};}};
+   if(q.startsWith('SELECT d.* FROM (SELECT 1 AS allowed WHERE ')||q.startsWith('SELECT r.*, a.allowed AS owner_read_allowed FROM (SELECT 1 AS allowed WHERE '))return {bind(...args){const bound=st.bind(...args);return {async all(){if(readHook)await readHook();return bound.all();}};}};
    if(!/^(INSERT INTO|UPDATE|DELETE FROM) phase6_admin_drafts/.test(q))return st;
    return {bind(...args){const bound=st.bind(...args);return {async run(){writes++;if(hook)await hook();return bound.run();}};}};
   },async batch(stmts){if(batchHook)await batchHook();return db.batch(stmts);}};
@@ -90,9 +96,10 @@ async function withD1(fn){
   const mint=async()=>{mockAccount(ADMIN_UID);const r=await preflight({request:request(root,{action:'issue-owner-proof'}),env});assert.equal(r.status,200);return (await r.json()).proof;};
   const run=(data,over={})=>draftHandler({request:request(root,data,draftUrl),env:{...env,...over}});
   const publish=(data,over={})=>publishHandler({request:request(root,data,'https://'+HOST+'/api/phase6/admin/publish'),env:{...env,...over}});
+  const directory=(handler,path,data,over={},jwt=root)=>handler({request:request(jwt,data,'https://'+HOST+path),env:{...env,PHASE8B_OWNER_DIRECTORY_RESULTS_ENABLED:'true',PHASE4_SYNTHETIC_QUIZ_ENABLED:'true',PHASE5_ADMIN_RESULTS_ENABLED:'true',PHASE5_READONLY_TOPICS_ENABLED:'true',PHASE6_ADMIN_RESULTS_ENABLED:'true',PHASE6_RESULTS_READONLY_ENABLED:'true',...over}});
   const rows=async()=> (await db.prepare('SELECT * FROM phase6_admin_drafts ORDER BY draft_id').all()).results;
   const events=async()=> (await db.prepare('SELECT draft_id,event_type,version FROM phase6_admin_draft_events ORDER BY id').all()).results;
-  await fn({db,mint,run,publish,rows,events,beforeWrite:x=>{hook=x;},beforeRead:x=>{readHook=x;},beforeBatch:x=>{batchHook=x;},counts:()=>({wrong,writes})});
+  await fn({db,mint,run,publish,directory,rows,events,beforeWrite:x=>{hook=x;},beforeRead:x=>{readHook=x;},beforeBatch:x=>{batchHook=x;},counts:()=>({wrong,writes})});
   assert.equal(wrong,0);
  }finally{lookupMock=null;await mf.dispose();}
 }
@@ -195,4 +202,75 @@ test('Miniflare changed source snapshot and metadata failure roll back whole pub
  await f.db.prepare("CREATE TRIGGER fail_publication BEFORE INSERT ON phase6_admin_publications BEGIN SELECT RAISE(ABORT,'local fixture'); END").run();
  mockAccount(ADMIN_UID);assert.equal((await f.publish({...publishData(p),version:3})).status,503);
  assert.deepEqual(await countsPublication(f),before);
+}));
+
+const directoryRoutes=[
+ [demoDirectory,'/api/auth/admin/demo',{action:'list'},'accounts'],
+ [unitDirectory,'/api/auth/admin/unit-accounts',{action:'list'},'accounts'],
+ [phase4Results,'/api/demo-quiz/admin',{action:'list'},'attempts'],
+ [phase5Results,'/api/phase5/attempts/admin',{action:'list'},'attempts'],
+ [phase6Results,'/api/phase6/results/admin',{action:'list',offset:0},'entries'],
+];
+test('Owner directory and all three score lists return authorized empty pages; flag and proof deny',async()=>withD1(async f=>{
+ const p=await f.mint();mockAccount(ADMIN_UID);
+ for(const [h,path,data,key] of directoryRoutes){
+  const r=await f.directory(h,path,{...data,proof:p});
+  assert.equal(r.status,200,path);assert.deepEqual((await r.json())[key],[]);
+  assert.equal((await f.directory(h,path,{...data,proof:p},{PHASE8B_OWNER_DIRECTORY_RESULTS_ENABLED:'false'})).status,503,path);
+  assert.equal((await f.directory(h,path,data)).status,403,path);
+  assert.equal((await f.directory(h,path,{...data,proof:p},{},obs)).status,403,path);
+ }
+ const summary=await f.directory(phase6Results,'/api/phase6/results/admin',{action:'summary',proof:p});
+ assert.equal(summary.status,200);assert.deepEqual((await summary.json()).summary,{attemptCount:0,studentCount:0,averageScore:null,maxScore:10});
+}));
+test('Owner reads populated directories and committed score rows without returning private fields',async()=>withD1(async f=>{
+ const p=await f.mint();await savedDraft(f,p);mockAccount(ADMIN_UID);assert.equal((await f.publish(publishData(p))).status,201);
+ const uid=student,username='test_hv_'+'a'.repeat(12),unit='test_unit_'+'b'.repeat(12);
+ await f.db.prepare("INSERT INTO demo_students(username,firebase_uid,password_salt,password_hash,created_at) VALUES (?,?,?,?,unixepoch())").bind(username,uid,'fake-salt','fake-hash').run();
+ await f.db.prepare("INSERT INTO unit_accounts(username,firebase_uid,password_salt,password_hash,created_at,updated_at) VALUES (?,?,?,?,unixepoch(),unixepoch())").bind(unit,'student_'+'b'.repeat(32),'cf-chain-v1.fixture','x'.repeat(43)).run();
+ await f.db.prepare("INSERT INTO synthetic_graded_attempts(firebase_uid,answer_index,score,submitted_at) VALUES (?,1,10,unixepoch())").bind(uid).run();
+ const session='synthetic_session_77';
+ await f.db.prepare("INSERT INTO phase6_exam_sessions(session_id,student_uid,topic_id,revision,question_count,time_limit_seconds,started_at,expires_at) VALUES (?,?,?,2,1,1200,unixepoch(),unixepoch()+1200)").bind(session,uid,id(1)).run();
+ await f.db.prepare("INSERT INTO phase6_exam_submissions(submission_id,session_id,student_uid,topic_id,revision,answers_json,correct_count,total_count,score_tenths,submitted_at) VALUES (?,?,?,?,2,'{\"q1\":1}',1,1,100,unixepoch())").bind('synthetic_submission_77',session,uid,id(1)).run();
+ await f.db.batch([
+  f.db.prepare("INSERT INTO phase5_content_topics VALUES ('p5_demo_math',unixepoch())"),
+  f.db.prepare("INSERT INTO phase5_content_versions(topic_id,revision,code,title,description,time_limit_seconds,state,created_at) VALUES ('p5_demo_math',1,'P5','DEMO','',600,'draft',unixepoch())"),
+  f.db.prepare("INSERT INTO phase5_content_questions VALUES ('p5_demo_math',1,'q1',1,'2+2?','3','4','5','6')"),
+  f.db.prepare("INSERT INTO phase5_content_answer_keys VALUES ('p5_demo_math',1,'q1',1,'')"),
+  f.db.prepare("UPDATE phase5_content_versions SET state='published',published_at=unixepoch() WHERE topic_id='p5_demo_math'"),
+  f.db.prepare("INSERT INTO phase5_content_attempts(attempt_id,student_uid,topic_id,revision,answers_json,correct_count,total_count,score_tenths,started_at,submitted_at) VALUES ('synthetic_attempt_77',?,'p5_demo_math',1,'{\"q1\":1}',1,1,100,unixepoch(),unixepoch())").bind(uid)
+ ]);
+ for(const [h,path,data,key] of directoryRoutes){
+  mockAccount(ADMIN_UID);const r=await f.directory(h,path,{...data,proof:p});
+  assert.equal(r.status,200,path);const body=await r.json();assert.equal(body[key].length,1,path);
+  const raw=JSON.stringify(body);
+  for(const forbidden of [uid,'fake-salt','fake-hash','correct_index','answer_index','answers_json','password_hash',session])assert.ok(!raw.includes(forbidden),forbidden);
+ }
+ const s=await f.directory(phase6Results,'/api/phase6/results/admin',{action:'summary',proof:p});
+ assert.equal(s.status,200);assert.deepEqual((await s.json()).summary,{attemptCount:1,studentCount:1,averageScore:10,maxScore:10});
+ const d=await f.directory(demoDirectory,'/api/auth/admin/demo',{action:'list',proof:p});assert.equal((await d.json()).accounts[0].hasExamData,true);
+}));
+test('Owner epoch changes at actual read deny every directory and results projection',async()=>withD1(async f=>{
+ const p=await f.mint();mockAccount(ADMIN_UID);
+ for(const [h,path,data] of [...directoryRoutes,[phase6Results,'/api/phase6/results/admin',{action:'summary'}]]){
+  await f.db.prepare('UPDATE preview_owner_authority SET owner_uid=?,authority_epoch=1,changed_at=?').bind(ADMIN_UID,now-100).run();
+  f.beforeRead(async()=>{await f.db.prepare('UPDATE preview_owner_authority SET owner_uid=?,authority_epoch=2,changed_at=?').bind(next,now-10).run();});
+  const r=await f.directory(h,path,{...data,proof:p});
+  assert.equal(r.status,403,path);assert.deepEqual(await r.json(),{error:'ADMIN_AUTH_REQUIRED'});
+ }
+}));
+test('read-only pilot rejects all account mutations and malformed result requests',async()=>withD1(async f=>{
+ const p=await f.mint();mockAccount(ADMIN_UID);
+ for(const [h,path] of directoryRoutes.slice(0,2)){
+  for(const action of ['create','delete','lock','unlock','reset-password']){
+   const r=await f.directory(h,path,{action,username:'test_hv_'+'a'.repeat(12),proof:p});
+   assert.equal(r.status,403,path+action);
+  }
+ }
+ mockAccount(ADMIN_UID,{disabled:true});
+ assert.equal((await f.directory(phase6Results,'/api/phase6/results/admin',{action:'summary',proof:p})).status,403);
+ mockAccount(ADMIN_UID);
+ assert.equal((await f.directory(phase6Results,'/api/phase6/results/admin',{action:'list',offset:1,proof:p})).status,400);
+ assert.equal((await f.db.prepare('SELECT COUNT(*) n FROM demo_students').first()).n,0);
+ assert.equal((await f.db.prepare('SELECT COUNT(*) n FROM unit_accounts').first()).n,0);
 }));

@@ -1,3 +1,4 @@
+import {readOwnerDirectoryRows,ownerReadDenied} from './phase8b-owner-directory-results-read.mjs';
 // Phase 5F: read-only GOOGLE ADMIN view of staging synthetic D1 scores.
 // Never select answer keys, stored choices, Firebase UIDs, or password data.
 // Only exact DEMO math topic/revision, and only validated DEMO usernames.
@@ -38,11 +39,13 @@ function project(row){
   };
 }
 
-export async function handlePhase5SyntheticAdmin(db,data){
+export async function handlePhase5SyntheticAdmin(db,data,fence){
   if(!db?.prepare||!data||typeof data!=='object'||Array.isArray(data)||
      Object.keys(data).length!==1||data.action!=='list')
     return json({error:'INVALID_REQUEST'},400);
-  const rows=await db.prepare(LIST_SQL).all();
+  const guarded=fence?await readOwnerDirectoryRows(db,LIST_SQL,[],'submitted_at DESC,username ASC',fence):null;
+  if(fence&&!guarded)return ownerReadDenied();
+  const rows=fence?{results:guarded}:await db.prepare(LIST_SQL).all();
   if(!Array.isArray(rows?.results)||rows.results.length>MAX_RESULTS)
     throw new Error('PHASE5_ADMIN_RESULT_SET_INVALID');
   const attempts=rows.results.map(project);

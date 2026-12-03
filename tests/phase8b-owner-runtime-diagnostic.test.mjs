@@ -23,11 +23,39 @@ async function token(uid,changes={}){
 }
 const root=await token(ADMIN_UID),future=await token(next),obs=await token(observer),stu=await token(student);
 const oldFetch=globalThis.fetch;
-let jwksReads=0;
-globalThis.fetch=async url=>{
- assert.equal(url,'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com');
- jwksReads++;return new Response(JSON.stringify({keys:[jwk]}));
+let jwksReads=0,lookupCalls=[],lookupMock=null;
+const readerKey='-----BEGIN PRIVATE KEY-----\n'+Buffer.from(await crypto.subtle.exportKey('pkcs8',pair.privateKey)).toString('base64')+'\n-----END PRIVATE KEY-----';
+const tokenUrl='https://oauth2.googleapis.com/token',lookupUrl='https://identitytoolkit.googleapis.com/v1/projects/'+PROJECT_ID+'/accounts:lookup';
+const lookupEnv={PHASE8B_OWNER_AUTHORITY_MODE:'diagnostic-lookup',PHASE8B_OWNER_LOOKUP_PROJECT_ID:PROJECT_ID,PHASE8B_OWNER_LOOKUP_SERVICE_ACCOUNT_EMAIL:'owner-reader@duongtrcnhiem-staging.iam.gserviceaccount.com',PHASE8B_OWNER_LOOKUP_PRIVATE_KEY:readerKey};
+const jsonResponse=x=>new Response(JSON.stringify(x),{headers:{'content-type':'application/json'}});
+globalThis.fetch=async (url,init)=>{
+ if(url==='https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com'){
+   jwksReads++;return jsonResponse({keys:[jwk]});
+ }
+ assert.ok(url===tokenUrl||url===lookupUrl,'Unexpected network');
+ lookupCalls.push({url,init});
+ assert.ok(lookupMock,'Unexpected lookup');
+ return lookupMock(url,init);
 };
+function mockAccount(uid,overrides={}){
+ lookupCalls=[];
+ lookupMock=async(url,init)=>{
+   assert.equal(init.method,'POST');assert.equal(init.redirect,'error');assert.equal(init.cache,'no-store');
+   if(url===tokenUrl){
+     const params=new URLSearchParams(init.body);
+     assert.equal(params.get('grant_type'),'urn:ietf:params:oauth:grant-type:jwt-bearer');
+     const [head,body,sig]=params.get('assertion').split('.');
+     const claims=JSON.parse(Buffer.from(body,'base64url'));
+     assert.equal(claims.iss,lookupEnv.PHASE8B_OWNER_LOOKUP_SERVICE_ACCOUNT_EMAIL);
+     assert.equal(claims.aud,tokenUrl);assert.equal(claims.scope,'https://www.googleapis.com/auth/identitytoolkit');assert.equal(claims.exp-claims.iat,300);
+     assert.equal(await crypto.subtle.verify('RSASSA-PKCS1-v1_5',pair.publicKey,Buffer.from(sig,'base64url'),new TextEncoder().encode(head+'.'+body)),true);
+     return jsonResponse({access_token:'mock-access',token_type:'Bearer',expires_in:300});
+   }
+   assert.equal(init.headers.authorization,'Bearer mock-access');
+   assert.deepEqual(JSON.parse(init.body),{localId:[uid]});
+   return jsonResponse({users:[{localId:uid,validSince:String(now-100),...overrides}]});
+ };
+}
 test.after(()=>{globalThis.fetch=oldFetch;});
 const request=(jwt,body={action:'inspect-owner'},url='https://'+HOST+'/api/phase7/preflight',headers={})=>new Request(url,{method:'POST',headers:{'content-type':'application/json',...(jwt?{authorization:'Bearer '+jwt}:{}),...headers},body:JSON.stringify(body)});
 function fixture(){
@@ -48,7 +76,7 @@ test('default OFF and explicit off keep legacy branch; all other values deny leg
 test('actual 13 Owner-related endpoints deny legacy requests before SQL or identity in diagnostic and invalid modes',async()=>{
  const f=fixture();try{
  const before=jwksReads;
- for(const mode of ['diagnostic','active','typo'])for(const h of handlers){
+ for(const mode of ['diagnostic','diagnostic-lookup','active','typo'])for(const h of handlers){
    const r=await h.handler({request:request(root,{action:'list'},'https://'+HOST+'/'+h.path.replace(/^functions\//,'').replace(/\.js$/,'')),env:{...f.env,PHASE8B_OWNER_AUTHORITY_MODE:mode}});
    assert.equal(r.status,503,h.path);
    assert.deepEqual(await r.json(),{error:'OWNER_AUTHORITY_NOT_ENABLED'});
@@ -99,4 +127,45 @@ test('missing or malformed authority and unavailable D1 do not fall back to fixe
  f.sqlite.exec('DROP TABLE preview_owner_authority');assert.equal((await f.run(root)).status,403);
  assert.equal(f.counts().wrong,0);
  }finally{f.sqlite.close();}
+});
+
+test('runtime lookup uses separate signed credentials and rereads D1; still no grant',async()=>{
+ const f=fixture();try{
+ mockAccount(ADMIN_UID);const before=f.snapshot();
+ assert.deepEqual(await (await f.run(root,lookupEnv)).json(),{...expected(1),revocationCheck:'verified'});
+ assert.deepEqual(lookupCalls.map(x=>x.url),[tokenUrl,lookupUrl]);
+ assert.deepEqual(f.counts(),{queries:2,wrong:0});assert.deepEqual(f.snapshot(),before);
+ }finally{lookupMock=null;f.sqlite.close();}
+});
+test('lookup never runs in old diagnostic or for mismatched Owner; invalid config denies without network',async()=>{
+ const f=fixture();try{
+ mockAccount(ADMIN_UID);
+ assert.deepEqual(await (await f.run(root)).json(),expected(1));
+ assert.equal((await f.run(future,lookupEnv)).status,403);
+ for(const invalid of [{PHASE8B_OWNER_LOOKUP_PROJECT_ID:'wrong'},{PHASE8B_OWNER_LOOKUP_PRIVATE_KEY:undefined},{PHASE8B_OWNER_LOOKUP_SERVICE_ACCOUNT_EMAIL:'bad@example.invalid'},{FIREBASE_SERVICE_ACCOUNT_EMAIL:lookupEnv.PHASE8B_OWNER_LOOKUP_SERVICE_ACCOUNT_EMAIL},{FIREBASE_PRIVATE_KEY:readerKey}])
+  assert.equal((await f.run(root,{...lookupEnv,...invalid})).status,403);
+ assert.equal(lookupCalls.length,0);
+ }finally{lookupMock=null;f.sqlite.close();}
+});
+test('runtime lookup denies disabled, revoked, wrong account, tenant, malformed and unavailable responses',async()=>{
+ const f=fixture();try{
+ for(const overrides of [{disabled:true},{disabled:'false'},{validSince:String(now-20)},{validSince:String(now-19)},{validSince:undefined},{validSince:'0'},{localId:next},{tenantId:'other'}]){
+  mockAccount(ADMIN_UID,overrides);assert.equal((await f.run(root,lookupEnv)).status,403,JSON.stringify(overrides));
+ }
+ for(const response of [()=>new Response('denied',{status:403}),()=>new Response('{}'),()=>jsonResponse({access_token:'mock',token_type:'Bearer',expires_in:0}),()=>jsonResponse({error:{message:'denied'}}),()=>new Response('x'.repeat(65537),{headers:{'content-type':'application/json'}})]){
+  lookupMock=async()=>response();assert.equal((await f.run(root,lookupEnv)).status,403);
+ }
+ lookupMock=async()=>{throw Error('offline');};assert.equal((await f.run(root,lookupEnv)).status,403);
+ }finally{lookupMock=null;f.sqlite.close();}
+});
+test('rotation during account lookup invalidates diagnostic; no fallback or stale grant',async()=>{
+ const f=fixture();try{
+ mockAccount(ADMIN_UID);const original=lookupMock;
+ lookupMock=async(url,init)=>{
+  const response=await original(url,init);
+  if(url===lookupUrl)f.sqlite.prepare('UPDATE preview_owner_authority SET owner_uid=?,authority_epoch=2,changed_at=?').run(next,now-10);
+  return response;
+ };
+ assert.equal((await f.run(root,lookupEnv)).status,403);assert.equal(f.counts().queries,2);
+ }finally{lookupMock=null;f.sqlite.close();}
 });

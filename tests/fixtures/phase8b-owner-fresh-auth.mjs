@@ -31,7 +31,7 @@ export async function inspectFreshOwner(request,env,expectedEpoch,{lookupAccount
     if(!identity||identity.emailVerified!==true||identity.uid.startsWith('student_'))return null;
     const claims=decodeSegment(match[1].split('.')[1]);
     const start=clock();
-    if(claims.sub!==identity.uid||!fresh(claims,start))return null;
+    if(claims.sub!==identity.uid||Object.hasOwn(claims.firebase,'tenant')||!fresh(claims,start))return null;
     const account=await lookupAccount(identity.uid);
     const checked=clock();
     if(!fresh(claims,checked)||checked<start||!account||

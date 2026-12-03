@@ -1,5 +1,5 @@
 # PR76 — Restricted Owner-fenced draft reads and publication
-Base PR75 merge 68c4dc7fa2e9b4886ac4b104e03b4536a3712eb2: exact merge CI 3/3 passed. PR75 OFF-mode acceptance pending.
+Base PR75 merge 68c4dc7fa2e9b4886ac4b104e03b4536a3712eb2: exact merge CI 3/3 passed. PR75 OFF-mode acceptance confirmed by operator (step 424B: 4/4 PASS).
 
 Extends the existing draft-write-pilot to list/get with the same proof and independent opt-in. Single SQL read checks authority tuple, singleton count and database clock in the same statement, distinguishing an authorized empty result from denial via a LEFT JOIN sentinel. Rechecks local deadline after query. Existing public draft projection strips answer keys.
 
@@ -7,6 +7,6 @@ Publication additionally requires PHASE8B_OWNER_PUBLISH_ENABLED=true plus all ex
 
 Four added local Miniflare groups exercise guarded empty/list/get, authority changes before read, complete publish and duplicate rejection, authority change immediately before batch, changed snapshot and metadata constraint rollback. Existing schemas copied into isolated workspace. All Google auth and account lookup use synthetic keys and mocked responses. No remote D1 writes, IAM, migration, configuration or Production change.
 
-DRAFT / NO MERGE: prior SQLite negative test expects get to be unsupported; must update regression expectation to an actually unsupported action and confirm adapter coverage. An attempted update was blocked by tool safety check. CI not yet verified. No activation: schema/constraints and triggers must be independently verified on approved Preview, along with recovery, durable cutover guard, Firestore barrier, IAM and all remaining protected routes. Emulator does not prove live D1 distributed behavior. Read response is authorized at query time, not after subsequent authority change. Firebase revocation after lookup remains possible within bounded window.
+DRAFT / NO MERGE pending exact-head CI: SQLite regression adapter now executes the actual guarded SELECT. The previous unsupported-get expectation is replaced with positive valid-proof read and negative old-proof, missing-proof, and disabled-account reads; write-denial and audit assertions remain. No runtime authorization rules relaxed. No activation: schema/constraints and triggers must be independently verified on approved Preview, along with recovery, durable cutover guard, Firestore barrier, IAM and all remaining protected routes. Emulator does not prove live D1 distributed behavior. Read response is authorized at query time, not after subsequent authority change. Firebase revocation after lookup remains possible within bounded window.
 
-Before merge: resolve regression blocker, review exact-head CI 3/3, PR75 OFF-mode acceptance, explicit operator approval.
+Before merge: confirm regression repair and exact-head CI 3/3, confirm PR is ready, and obtain explicit operator merge approval. PR75 OFF-mode acceptance is already confirmed.

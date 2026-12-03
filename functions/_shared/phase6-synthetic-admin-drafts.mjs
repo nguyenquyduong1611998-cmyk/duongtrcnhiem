@@ -148,3 +148,33 @@ export function privatePhase6SyntheticTemplate(code) {
 
 export const PHASE6_SYNTHETIC_TITLES=Object.keys(TITLES);
 export const PHASE6_SYNTHETIC_TEMPLATES=Object.keys(TEMPLATES);
+
+// PR74: restricted pilot save. The caller obtains the fence exclusively
+// from server-side proof revalidation. Do not call this with client claims.
+// Single conditional UPDATE: Owner and version predicates are evaluated
+// in the actual write transaction. Existing AFTER UPDATE audit is atomic.
+const SQL_FENCED_SAVE=`UPDATE phase6_admin_drafts
+  SET title_code=?,minutes=?,templates_json=?,version=version+1,updated_at=unixepoch()
+  WHERE draft_id=? AND version=? AND marker='PHASE6_SYNTHETIC_DRAFT'
+    AND updated_at<=unixepoch() AND created_at<=unixepoch()
+    AND (SELECT COUNT(*) FROM preview_owner_authority)=1
+    AND EXISTS(SELECT 1 FROM preview_owner_authority
+      WHERE singleton_id=1 AND owner_uid=? AND authority_epoch=? AND changed_at=?)
+    AND unixepoch() BETWEEN ? AND ?`;
+export async function saveOwnerFencedSyntheticDraft(db,data,fence){
+  const positive=n=>Number.isSafeInteger(n)&&n>0;
+  if(!db?.prepare||!fence||typeof fence.uid!=='string'||! /^[A-Za-z0-9_-]{1,128}$/.test(fence.uid)||fence.uid.startsWith('student_')||
+    ![fence.epoch,fence.changedAt,fence.notBefore,fence.deadline].every(positive)||
+    fence.changedAt>=fence.notBefore||fence.deadline<fence.notBefore||
+    fence.deadline-fence.notBefore>5)return json({error:'ADMIN_AUTH_REQUIRED'},403);
+  if(!exact(data,['action','draftId','version','titleCode','minutes','templates'])||
+    data.action!=='save'||!validId(data.draftId)||!safeVersion(data.version)||data.version>=100000||
+    !safeTitle(data.titleCode)||!safeMinutes(data.minutes)||!safeTemplates(data.templates))
+    return json({error:'INVALID_REQUEST'},400);
+  const result=await db.prepare(SQL_FENCED_SAVE).bind(data.titleCode,data.minutes,JSON.stringify(data.templates),
+    data.draftId,data.version,fence.uid,fence.epoch,fence.changedAt,fence.notBefore,fence.deadline).run();
+  if(!changed(result))return json({error:'OWNER_OR_VERSION_CONFLICT'},409);
+  // Return only the version committed by this operation; never reread a
+  // potentially newer draft after commit. On an ambiguous error do not retry.
+  return json({mode:'owner-draft-write-pilot',saved:true,draftId:data.draftId,version:data.version+1});
+}

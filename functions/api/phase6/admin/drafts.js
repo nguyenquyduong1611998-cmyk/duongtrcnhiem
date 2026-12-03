@@ -1,4 +1,4 @@
-import {legacyOwnerRoutesAllowed,ownerMaintenanceResponse} from '../../../_shared/phase8b-owner-runtime-diagnostic.mjs';
+import {legacyOwnerRoutesAllowed,ownerMaintenanceResponse,verifyOwnerDraftWriteContext} from '../../../_shared/phase8b-owner-runtime-diagnostic.mjs';
 // Phase 6B: Preview-only synthetic draft CRUD for verified Google Admin.
 // Default OFF: no D1 migration, secret, or flag is set by GitHub code.
 import {bindStagingDatabaseForRequest} from '../../../_shared/staging-db-binding.mjs';
@@ -8,11 +8,12 @@ import {
 } from '../../../_shared/auth.mjs';
 import {PHASE4_PILOT_PREVIEW_HOST,isApprovedPhase4StagingHost}
   from '../../../_shared/phase4-host-guard.mjs';
-import {handlePhase6SyntheticAdminDrafts}
+import {handlePhase6SyntheticAdminDrafts,saveOwnerFencedSyntheticDraft}
   from '../../../_shared/phase6-synthetic-admin-drafts.mjs';
 
 export async function onRequestPost({request,env}){
-  if(!legacyOwnerRoutesAllowed(env))return ownerMaintenanceResponse();
+  const pilot=env?.PHASE8B_OWNER_AUTHORITY_MODE==='draft-write-pilot'&&env.PHASE8B_OWNER_DRAFT_WRITE_ENABLED==='true';
+  if(!legacyOwnerRoutesAllowed(env)&&!pilot)return ownerMaintenanceResponse();
   let url;
   try{url=new URL(request.url);}catch{return json({error:'NOT_FOUND'},404);}
   if(env?.PHASE6_ADMIN_DRAFTS_ENABLED!=='true'||
@@ -27,11 +28,19 @@ export async function onRequestPost({request,env}){
   const bound=bindStagingDatabaseForRequest(env,request);
   try{requireStaging(bound);}catch{return noSecrets();}
   try{
-    if(!await verifiedGoogleAdmin(request))
+    if(!pilot&&!await verifiedGoogleAdmin(request))
       return json({error:'ADMIN_AUTH_REQUIRED'},403);
     let data;
     try{data=await smallJson(request);}
     catch{return json({error:'INVALID_REQUEST'},400);}
+    if(pilot){
+      if(Object.keys(data).sort().join(',')!=='action,draftId,minutes,proof,templates,titleCode,version'||data.action!=='save')
+        return json({error:'INVALID_REQUEST'},400);
+      const {proof,...save}=data;
+      const fence=await verifyOwnerDraftWriteContext(request,env,proof);
+      if(!fence)return json({error:'ADMIN_AUTH_REQUIRED'},403);
+      return await saveOwnerFencedSyntheticDraft(bound.AUTH_DB,save,fence);
+    }
     return await handlePhase6SyntheticAdminDrafts(bound.AUTH_DB,data);
   }catch(error){
     // Don't expose payloads, JWTs, SQL statements, answer keys or DB contents.

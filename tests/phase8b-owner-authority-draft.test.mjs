@@ -57,7 +57,7 @@ test('draft leaves existing observer and nomination tables untouched',()=>{
   }finally{sqlite.close();}
 });
 function walk(dir){return readdirSync(dir,{withFileTypes:true}).flatMap(e=>e.isDirectory()?walk(join(dir,e.name)):[join(dir,e.name)]);}
-test('offline fixtures stay isolated; runtime diagnostic is the only new authority reader',()=>{
+test('offline fixtures stay isolated; only reviewed runtime diagnostic and draft SQL may access authority',()=>{
   for(const p of [...walk('functions'),...walk('src')]){
     if(!/\.(mjs|js|ts|tsx)$/.test(p))continue;
     // Only these exact isolated modules may read the draft authority table.
@@ -69,7 +69,14 @@ test('offline fixtures stay isolated; runtime diagnostic is the only new authori
     }
     if(p===join('functions','_shared','phase8b-owner-authority-draft.mjs')||
        p===join('functions','_shared','phase8b-owner-authority-shadow.mjs'))continue;
-    assert.doesNotMatch(readFileSync(p,'utf8'),/preview_owner_authority|inspectBootstrapAuthorityDraft|phase8b-owner-authority-draft|inspectPreviewOwnerAuthorityShadow|phase8b-owner-authority-shadow|PHASE8B_OWNER_AUTHORITY_SHADOW_ENABLED|inspectFreshOwner|phase8b-owner-fresh-auth|lookupOwnerAccount|phase8b-owner-account-lookup|phase8b-owner-epoch-fence|issueOwnerEpochProof|inspectOwnerEpochProof|rehearseFencedOwnerWrite|synthetic_owner_audit|synthetic_owner_data|phase8b-owner-transfer-atomic|rehearseOwnerTransfer|synthetic_owner_transfer_receipts/,p);
+    let source=readFileSync(p,'utf8');
+    if(p===join('functions','_shared','phase6-synthetic-admin-drafts.mjs')){
+      assert.match(source,/AND \(SELECT COUNT\(\*\) FROM preview_owner_authority\)=1/);
+      assert.match(source,/WHERE singleton_id=1 AND owner_uid=\? AND authority_epoch=\? AND changed_at=\?/);
+      assert.equal((source.match(/preview_owner_authority/g)||[]).length,2);
+      source=source.replaceAll('preview_owner_authority','reviewed_authority_reference');
+    }
+    assert.doesNotMatch(source,/preview_owner_authority|inspectBootstrapAuthorityDraft|phase8b-owner-authority-draft|inspectPreviewOwnerAuthorityShadow|phase8b-owner-authority-shadow|PHASE8B_OWNER_AUTHORITY_SHADOW_ENABLED|inspectFreshOwner|phase8b-owner-fresh-auth|lookupOwnerAccount|phase8b-owner-account-lookup|phase8b-owner-epoch-fence|issueOwnerEpochProof|inspectOwnerEpochProof|rehearseFencedOwnerWrite|synthetic_owner_audit|synthetic_owner_data|phase8b-owner-transfer-atomic|rehearseOwnerTransfer|synthetic_owner_transfer_receipts/,p);
   }
   for(const p of ['auth/admin/demo','auth/admin/unit-accounts','demo-quiz/admin','demo-quiz/preflight','phase5/attempts/admin','phase6/admin/drafts','phase6/admin/publish','phase6/results/admin','phase7/preflight']){
     assert.match(readFileSync('functions/api/'+p+'.js','utf8'),/verifiedGoogleAdmin\(request\)/,p);

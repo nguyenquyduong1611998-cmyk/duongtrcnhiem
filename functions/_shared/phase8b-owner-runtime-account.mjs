@@ -83,7 +83,8 @@ async function lookup(uid,config,{transport,clock}){
 
 export async function readRuntimeOwnerAccount(request,env,uid){
   try{
-    if(!['diagnostic-lookup','diagnostic-proof'].includes(env?.PHASE8B_OWNER_AUTHORITY_MODE)||
+    if(!['diagnostic-lookup','diagnostic-proof','draft-write-pilot'].includes(env?.PHASE8B_OWNER_AUTHORITY_MODE)||
+      (env.PHASE8B_OWNER_AUTHORITY_MODE==='draft-write-pilot'&&env.PHASE8B_OWNER_DRAFT_WRITE_ENABLED!=='true')||
       env.PHASE7_PREVIEW_SCHEMA_PREFLIGHT_ENABLED!=='true'||
       env.PHASE4_STAGING_HOSTNAME!==HOST||!isApprovedPhase4StagingHost(request,env)||
       env.STAGING_AUTH_ENABLED!=='true'||env.FIREBASE_PROJECT_ID!==PROJECT_ID||

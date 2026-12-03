@@ -76,7 +76,7 @@ test('default OFF and explicit off keep legacy branch; all other values deny leg
 test('actual 13 Owner-related endpoints deny legacy requests before SQL or identity in diagnostic and invalid modes',async()=>{
  const f=fixture();try{
  const before=jwksReads;
- for(const mode of ['diagnostic','diagnostic-lookup','diagnostic-proof','active','typo'])for(const h of handlers){
+ for(const mode of ['diagnostic','diagnostic-lookup','diagnostic-proof','draft-write-pilot','active','typo'])for(const h of handlers){
    const r=await h.handler({request:request(root,{action:'list'},'https://'+HOST+'/'+h.path.replace(/^functions\//,'').replace(/\.js$/,'')),env:{...f.env,PHASE8B_OWNER_AUTHORITY_MODE:mode}});
    assert.equal(r.status,503,h.path);
    assert.deepEqual(await r.json(),{error:'OWNER_AUTHORITY_NOT_ENABLED'});
@@ -241,5 +241,77 @@ test('proof revalidation denies revoked account, missing secret, and Owner rotat
  const nextProof=await issue(f,future);
  assert.equal(nextProof.authorityEpoch,2);
  mockAccount(next);assert.equal((await f.run(future,proofEnv,verifyBody(proof))).status,403);
+ }finally{lookupMock=null;f.sqlite.close();}
+});
+
+const pilotEnv={...proofEnv,PHASE8B_OWNER_AUTHORITY_MODE:'draft-write-pilot',PHASE8B_OWNER_DRAFT_WRITE_ENABLED:'true',PHASE6_ADMIN_DRAFTS_ENABLED:'true'};
+const draftId='p6_demo_'+'a'.repeat(32);
+const draftHandler=handlers.find(h=>h.path==='functions/api/phase6/admin/drafts.js').handler;
+const draftUrl='https://'+HOST+'/api/phase6/admin/drafts';
+const saveData=proof=>({action:'save',draftId,version:1,titleCode:'practice',minutes:20,templates:['sum_2_2'],proof});
+function draftFixture(){
+ const f=fixture();
+ f.sqlite.exec(readFileSync('serverless/d1-phase6b-synthetic-admin-drafts-draft.sql','utf8'));
+ f.sqlite.prepare("INSERT INTO phase6_admin_drafts(draft_id,title_code,minutes,templates_json,version,created_at,updated_at) VALUES (?,'basic',10,'[]',1,?,?)").run(draftId,now-100,now-100);
+ let writes=0,hook=null,wrong=0;
+ const db={prepare(q){
+  if(q.startsWith('SELECT singleton_id'))return f.env.AUTH_DB_PREVIEW.prepare(q);
+  assert.match(q,/^UPDATE phase6_admin_drafts/);
+  return {bind(...args){return {async run(){writes++;if(hook)hook();const r=f.sqlite.prepare(q).run(...args);return {success:true,meta:{changes:Number(r.changes)}};}};}};
+ }};
+ const env={...f.env,...pilotEnv,AUTH_DB_PREVIEW:db,AUTH_DB:{prepare(){wrong++;throw Error('WRONG DB');}}};
+ const run=(jwt,data,over={})=>draftHandler({request:request(jwt,data,draftUrl),env:{...env,...over}});
+ const get=()=>f.sqlite.prepare('SELECT * FROM phase6_admin_drafts WHERE draft_id=?').get(draftId);
+ const events=()=>f.sqlite.prepare('SELECT event_type,version FROM phase6_admin_draft_events ORDER BY id').all();
+ const mint=async(jwt=root,over=pilotEnv)=> (await issue(f,jwt,over)).proof;
+ return {...f,run,get,events,mint,counts:()=>({writes,wrong}),beforeWrite:x=>{hook=x;}};
+}
+test('actual draft save updates only exact version, trigger audit is atomic; stale replay denies',async()=>{
+ const f=draftFixture();try{
+ const proof=await f.mint(),body=saveData(proof);
+ mockAccount(ADMIN_UID);
+ const r=await f.run(root,body);
+ assert.equal(r.status,200);assert.deepEqual(await r.json(),{mode:'owner-draft-write-pilot',saved:true,draftId,version:2});
+ assert.equal(f.get().version,2);assert.equal(f.get().minutes,20);assert.equal(f.get().title_code,'practice');
+ assert.deepEqual(f.events().map(x=>[x.event_type,x.version]),[['create',1],['save',2]]);
+ mockAccount(ADMIN_UID);assert.equal((await f.run(root,body)).status,409);
+ assert.equal(f.get().version,2);assert.equal(f.events().length,2);assert.equal(f.counts().wrong,0);
+ }finally{lookupMock=null;f.sqlite.close();}
+});
+test('epoch changes between proof verification and actual write deny without audit',async()=>{
+ const f=draftFixture();try{
+ const proof=await f.mint(),before=f.get();
+ f.beforeWrite(()=>f.sqlite.prepare('UPDATE preview_owner_authority SET owner_uid=?,authority_epoch=2,changed_at=?').run(next,now-10));
+ mockAccount(ADMIN_UID);assert.equal((await f.run(root,saveData(proof))).status,409);
+ assert.deepEqual(f.get(),before);assert.equal(f.events().length,1);
+ }finally{lookupMock=null;f.sqlite.close();}
+});
+test('pilot rejects old diagnostic proof, malformed input, missing flag and non-save actions',async()=>{
+ const f=draftFixture();try{
+ const old=await f.mint(root,proofEnv),p=await f.mint(),before=f.get();
+ mockAccount(ADMIN_UID);assert.equal((await f.run(root,saveData(old))).status,403);
+ assert.equal((await f.run(root,saveData(p),{PHASE8B_OWNER_DRAFT_WRITE_ENABLED:'false'})).status,503);
+ assert.equal((await f.run(root,{action:'delete',draftId,version:1,proof:p})).status,400);
+ assert.equal((await f.run(root,{...saveData(p),epoch:1})).status,400);
+ mockAccount(ADMIN_UID);assert.equal((await f.run(root,{...saveData(p),templates:['arbitrary']})).status,400);
+ mockAccount(ADMIN_UID,{disabled:true});assert.equal((await f.run(root,saveData(p))).status,403);
+ assert.deepEqual(f.get(),before);assert.equal(f.events().length,1);assert.equal(f.counts().writes,0);
+ }finally{lookupMock=null;f.sqlite.close();}
+});
+test('audit failure rolls back actual draft save; no success on ambiguous SQL failure',async()=>{
+ const f=draftFixture();try{
+ const proof=await f.mint(),before=f.get();
+ f.sqlite.exec("CREATE TRIGGER fail_audit BEFORE INSERT ON phase6_admin_draft_events WHEN NEW.event_type='save' BEGIN SELECT RAISE(ABORT,'audit failed'); END;");
+ mockAccount(ADMIN_UID);assert.equal((await f.run(root,saveData(proof))).status,503);
+ assert.deepEqual(f.get(),before);assert.equal(f.events().length,1);
+ }finally{lookupMock=null;f.sqlite.close();}
+});
+test('database-side deadline rejects delayed write without mutating data',async()=>{
+ const f=draftFixture();try{
+ const proof=await f.mint(),before=f.get();
+ // Advance SQLite time only, after verification; no wall-clock sleep.
+ f.beforeWrite(()=>f.sqlite.function('unixepoch',()=>now+1000));
+ mockAccount(ADMIN_UID);assert.equal((await f.run(root,saveData(proof))).status,409);
+ assert.deepEqual(f.get(),before);assert.equal(f.events().length,1);
  }finally{lookupMock=null;f.sqlite.close();}
 });

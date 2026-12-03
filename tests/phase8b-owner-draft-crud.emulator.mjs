@@ -327,6 +327,12 @@ test('Owner DEMO delete is atomic with login counter; existing exam history cann
  await f.db.prepare("INSERT INTO synthetic_graded_attempts(firebase_uid,answer_index,score,submitted_at) VALUES (?,1,10,unixepoch())").bind(student).run();
  assert.equal((await demoMutation(f,data)).status,503);assert.deepEqual(await demoState(f),before);
  assert.equal((await f.db.prepare('SELECT COUNT(*) n FROM synthetic_graded_attempts').first()).n,1);
+ const unused='test_hv_'+'c'.repeat(12);
+ await f.db.prepare("INSERT INTO demo_students(username,firebase_uid,password_salt,password_hash,created_at) VALUES (?,?,?,?,unixepoch())").bind(unused,'student_'+'c'.repeat(32),'fixture-salt','fixture-hash').run();
+ await f.db.prepare("INSERT INTO login_attempts(username,failures,first_failed,locked_until) VALUES (?,2,unixepoch(),0)").bind(unused).run();
+ assert.equal((await demoMutation(f,{...data,username:unused})).status,200);
+ assert.deepEqual(await demoState(f),before);
+ assert.equal((await f.db.prepare('SELECT COUNT(*) n FROM synthetic_graded_attempts').first()).n,1);
 }));
 test('Owner DEMO reset preserves a running exam and denies wrong proof, identity and malformed data',async()=>withD1(async f=>{
  const p=await f.mint();await fixtureStudent(f);await savedDraft(f,p);

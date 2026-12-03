@@ -1,7 +1,7 @@
 import {ownerDirectoryResultsPilot,verifyOwnerDirectoryRead,ownerReadDenied} from '../../../_shared/phase8b-owner-directory-results-read.mjs';
 import {legacyOwnerRoutesAllowed,ownerMaintenanceResponse} from '../../../_shared/phase8b-owner-runtime-diagnostic.mjs';
 import {PHASE4_PILOT_PREVIEW_HOST,isApprovedPhase4StagingHost} from '../../../_shared/phase4-host-guard.mjs';
-import {listPreviewDemoAccounts,deleteUnusedPreviewDemoAccount,changePreviewDemoAccountStatus,resetPreviewDemoAccountPassword} from '../../../_shared/phase8b-demo-directory.mjs';
+import {listPreviewDemoAccounts,deleteUnusedPreviewDemoAccount,changePreviewDemoAccountStatus,resetPreviewDemoAccountPassword,mutateOwnerFencedDemoAccount} from '../../../_shared/phase8b-demo-directory.mjs';
 import {bindStagingDatabaseForRequest} from '../../../_shared/staging-db-binding.mjs';
 import {
   requireStaging,json,checkRequest,smallJson,verifiedGoogleAdmin,
@@ -20,9 +20,14 @@ export async function onRequestPost({request,env}){
   try{data=await smallJson(request);}catch{return json({error:'INVALID_REQUEST'},400);}
   if(pilot){
     try{
-      const verified=await verifyOwnerDirectoryRead(request,env,data,{list:['action']});
+      const actions={list:['action']};
+      if(env.PHASE8B_OWNER_DEMO_MUTATIONS_ENABLED==='true'){
+        Object.assign(actions,{create:['action'],lock:['action','username','expectedVersion'],unlock:['action','username','expectedVersion'],'reset-password':['action','username','expectedVersion'],delete:['action','username','expectedVersion']});
+      }
+      const verified=await verifyOwnerDirectoryRead(request,env,data,actions);
       if(!verified)return ownerReadDenied();
-      return await listPreviewDemoAccounts(env.AUTH_DB,verified.fence);
+      if(verified.payload.action==='list')return await listPreviewDemoAccounts(env.AUTH_DB,verified.fence);
+      return await mutateOwnerFencedDemoAccount(env.AUTH_DB,verified.payload,verified.fence);
     }catch{return json({error:'D1_DIRECTORY_FAILED'},503);}
   }
   const action=data.action;

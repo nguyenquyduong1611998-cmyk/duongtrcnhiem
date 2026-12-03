@@ -547,3 +547,65 @@ test('Tenure creation and acceptance deny Owner rotation at actual write; role r
  mockAccount(observer);assert.equal((await invite81(f,accept81(x),{},obs)).status,409);
  assert.deepEqual(await state80(f),before);
 }));
+
+const consentKey82=Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64url');
+const approveEnv82={PHASE8B_OWNER_OBSERVER_APPROVAL_PILOT_ENABLED:'true',PHASE8B_OWNER_OBSERVER_CONSENT_KEY:consentKey82};
+const invite82=(f,data,over={},jwt=root)=>invite81(f,data,{...approveEnv82,...over},jwt);
+const prepare82=x=>({...accept81(x),action:'prepare-approval'});
+async function ready82(f){
+ const p=await f.mint(),x=await issue81(f,p);
+ mockAccount(observer);assert.equal((await invite82(f,accept81(x),{},obs)).status,200);
+ const r=await invite82(f,prepare82(x),{},obs);assert.equal(r.status,200);
+ const body=await r.json();assert.equal(body.authorityGranted,false);assert.ok(body.consent);assert.ok(!body.consent.includes(obs));
+ return {p,x,data:{action:'approve',inviteId:x.inviteId,consent:body.consent,proof:p}};
+}
+function mockBoth82(overrides={}){
+ lookupCalls=[];
+ lookupMock=async(url,init)=>{
+  if(url===tokenUrl)return jsonResponse({access_token:'mock-access',token_type:'Bearer',expires_in:300});
+  const [uid]=JSON.parse(init.body).localId;
+  assert.ok([ADMIN_UID,observer].includes(uid));
+  return jsonResponse({users:[{localId:uid,validSince:String(now-100),...(uid===observer?{email:'demo@example.invalid',emailVerified:true,...overrides}:{})}]});
+ };
+}
+test('Owner Observer approval records exact accepted grant atomically, replay fails, no candidate bearer transferred',async()=>withD1(async f=>{
+ const {x,data}=await ready82(f);mockBoth82();
+ const r=await invite82(f,data);assert.equal(r.status,200);const body=await r.json();
+ assert.equal(body.state,'approved');assert.equal(body.observerGrantRecorded,true);assert.equal(body.authorityGranted,false);
+ const [invites,roles]=await state80(f);
+ assert.equal(invites[0].invite_id,x.inviteId);assert.equal(invites[0].state,'approved');assert.match(invites[0].approval_nonce,/^t82_[a-f0-9]{32}$/);
+ assert.deepEqual(roles,[{firebase_uid:observer,role:'observer',active:1,granted_by:ADMIN_UID,granted_at:invites[0].approved_at}]);
+ assert.equal((await invite82(f,data)).status,503);
+ assert.deepEqual(await state80(f),[invites,roles]);
+}));
+test('Owner approval rejects candidate revocation, disable, current email change and unverified email',async()=>withD1(async f=>{
+ const {data}=await ready82(f),before=await state80(f);
+ for(const over of [{disabled:true},{validSince:String(now-20)},{email:'other@example.invalid'},{emailVerified:false}]){
+  mockBoth82(over);assert.equal((await invite82(f,data)).status,403);
+  assert.deepEqual(await state80(f),before);
+ }
+}));
+test('Owner approval rejects wrong proof/consent, missing flag and wrong invite; candidate consent requires accepted row',async()=>withD1(async f=>{
+ const {p,x,data}=await ready82(f),before=await state80(f);
+ mockBoth82();
+ for(const input of [{...data,proof:'bad'},{...data,consent:'bad'},{...data,inviteId:'b'.repeat(32)}]){
+  assert.equal((await invite82(f,input)).status,403);
+ }
+ assert.equal((await invite82(f,data,{PHASE8B_OWNER_OBSERVER_APPROVAL_PILOT_ENABLED:'false'})).status,403);
+ assert.equal((await invite82(f,data,{PHASE8B_OWNER_OBSERVER_CONSENT_KEY:'bad'})).status,403);
+ mockAccount(observer);assert.equal((await invite82(f,prepare82(x),{},obs)).status,200);
+ assert.equal((await invite82(f,prepare82(x),{},root)).status,403);
+ const y=await issue81(f,p);mockAccount(observer);
+ assert.equal((await invite82(f,prepare82(y),{},obs)).status,409);
+ const [invites,roles]=await state80(f);assert.equal(invites.length,2);assert.deepEqual(roles,before[1]);
+}));
+test('Owner approval rolls back on epoch rotation before batch or role insert trigger failure',async()=>withD1(async f=>{
+ const {data}=await ready82(f),before=await state80(f);
+ f.beforeBatch(async()=>{await f.db.prepare('UPDATE preview_owner_authority SET owner_uid=?,authority_epoch=2,changed_at=?').bind(next,now-10).run();});
+ mockBoth82();assert.equal((await invite82(f,data)).status,503);
+ assert.deepEqual(await state80(f),before);
+ f.beforeBatch(null);await f.db.prepare('UPDATE preview_owner_authority SET owner_uid=?,authority_epoch=1,changed_at=?').bind(ADMIN_UID,now-100).run();
+ await f.db.prepare("CREATE TRIGGER fail_approval82 BEFORE INSERT ON preview_google_admin_roles BEGIN SELECT RAISE(ABORT,'local fixture'); END").run();
+ mockBoth82();assert.equal((await invite82(f,data)).status,503);
+ assert.deepEqual(await state80(f),before);
+}));

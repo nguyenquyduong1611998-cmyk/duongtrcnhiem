@@ -10,6 +10,8 @@ import {onRequestPost as draftHandler} from '../functions/api/phase6/admin/draft
 import {onRequestPost as publishHandler} from '../functions/api/phase6/admin/publish.js';
 import {onRequestPost as demoDirectory} from '../functions/api/auth/admin/demo.js';
 import {onRequestPost as unitDirectory} from '../functions/api/auth/admin/unit-accounts.js';
+import {onRequestPost as inviteHandler} from '../functions/api/auth/admin/preview-invite.js';
+import {onRequestPost as observerHandler} from '../functions/api/auth/admin/preview-observers.js';
 import {onRequestPost as phase4Results} from '../functions/api/demo-quiz/admin.js';
 import {onRequestPost as phase5Results} from '../functions/api/phase5/attempts/admin.js';
 import {onRequestPost as phase6Results} from '../functions/api/phase6/results/admin.js';
@@ -83,13 +85,13 @@ async function withD1(fn){
  try{
   const db=await mf.getD1Database('TARGET');
   await db.batch([...authoritySQL,...draftSQL,...publicationSQL,
-   ...['d1-staging-schema.sql','d1-phase2-staging-accounts.sql','d1-phase4-synthetic-graded-quiz.sql','d1-phase6-timed-sessions-draft.sql','d1-phase6d-timed-submissions-draft.sql'].flatMap(p=>schemaStatements('serverless/'+p))].map(s=>db.prepare(s)));
+   ...['d1-staging-schema.sql','d1-phase2-staging-accounts.sql','d1-phase4-synthetic-graded-quiz.sql','d1-phase6-timed-sessions-draft.sql','d1-phase6d-timed-submissions-draft.sql','d1-phase8b-preview-google-admin-invites.sql','d1-phase8b-preview-google-admin-roles.sql'].flatMap(p=>schemaStatements('serverless/'+p))].map(s=>db.prepare(s)));
   await db.prepare('UPDATE preview_owner_authority SET changed_at=?').bind(now-100).run();
   let wrong=0,hook=null,batchHook=null,readHook=null,writes=0;
   const wrapped={prepare(q){
    const st=db.prepare(q);
    if(q.startsWith('SELECT d.* FROM (SELECT 1 AS allowed WHERE ')||q.startsWith('SELECT r.*, a.allowed AS owner_read_allowed FROM (SELECT 1 AS allowed WHERE '))return {bind(...args){const bound=st.bind(...args);return {async all(){if(readHook)await readHook();return bound.all();}};}};
-   if(!/^(INSERT INTO|UPDATE|DELETE FROM) unit_accounts/.test(q)&&!/^(INSERT INTO|UPDATE) demo_students/.test(q)&&!/^(INSERT INTO|UPDATE|DELETE FROM) phase6_admin_drafts/.test(q))return st;
+   if(!/^UPDATE preview_google_admin_(invites|roles)/.test(q)&&!/^(INSERT INTO|UPDATE|DELETE FROM) unit_accounts/.test(q)&&!/^(INSERT INTO|UPDATE) demo_students/.test(q)&&!/^(INSERT INTO|UPDATE|DELETE FROM) phase6_admin_drafts/.test(q))return st;
    return {bind(...args){const bound=st.bind(...args);return {async run(){writes++;if(hook)await hook();return bound.run();}};}};
   },async batch(stmts){if(batchHook)await batchHook();return db.batch(stmts);}};
   const env={AUTH_DB_PREVIEW:wrapped,AUTH_DB:{prepare(){wrong++;throw Error('WRONG BINDING');}},STAGING_AUTH_ENABLED:'true',FIREBASE_PROJECT_ID:PROJECT_ID,FIREBASE_SERVICE_ACCOUNT_EMAIL:'fake@example.invalid',FIREBASE_PRIVATE_KEY:'FAKE',PHASE4_STAGING_HOSTNAME:HOST,PHASE4_PREVIEW_HOST_OPT_IN:'true',PHASE7_PREVIEW_SCHEMA_PREFLIGHT_ENABLED:'true',...pilotEnv,PHASE6_ADMIN_PUBLISH_ENABLED:'true',PHASE8B_OWNER_PUBLISH_ENABLED:'true'};
@@ -408,4 +410,69 @@ test('Owner unit rejects malformed, disabled or wrong identity and trigger failu
  mockAccount(ADMIN_UID);
  await f.db.prepare("CREATE TRIGGER fail_unit_update BEFORE UPDATE ON unit_accounts BEGIN SELECT RAISE(ABORT,'local fixture'); END").run();
  assert.equal((await unitMutation(f,data)).status,503);assert.deepEqual(await unitState(f),before);
+}));
+
+const inviteId80='8'.repeat(32),otherInvite80='9'.repeat(32);
+const observerEnv80={PHASE8B_OWNER_OBSERVER_MANAGEMENT_PILOT_ENABLED:'true',PHASE8B_GOOGLE_ADMIN_INVITE_ENABLED:'true',PHASE8B_GOOGLE_ADMIN_ROLE_ENABLED:'true',PHASE8B_GOOGLE_OBSERVER_MANAGEMENT_ENABLED:'true'};
+const invite80=(f,data,over={},jwt=root)=>f.directory(inviteHandler,'/api/auth/admin/preview-invite',data,{...observerEnv80,...over},jwt);
+const observer80=(f,data,over={},jwt=root)=>f.directory(observerHandler,'/api/auth/admin/preview-observers',data,{...observerEnv80,...over},jwt);
+async function fixture80(f){
+ await f.db.batch([
+  f.db.prepare("INSERT INTO preview_google_admin_invites(invite_id,code_hash,email_hash,created_by,created_at,expires_at) VALUES (?,?,?,?,unixepoch(),unixepoch()+1800)").bind(inviteId80,'a'.repeat(64),'b'.repeat(64),ADMIN_UID),
+  f.db.prepare("INSERT INTO preview_google_admin_invites(invite_id,code_hash,email_hash,created_by,created_at,expires_at) VALUES (?,?,?,?,unixepoch(),unixepoch()+1800)").bind(otherInvite80,'c'.repeat(64),'d'.repeat(64),next),
+  f.db.prepare("INSERT INTO preview_google_admin_roles VALUES (?,'observer',1,?,?)").bind(observer,ADMIN_UID,now-40),
+  f.db.prepare("INSERT INTO preview_google_admin_roles VALUES ('syntheticOtherObserver','observer',1,?,?)").bind(next,now-40)
+ ]);
+}
+const state80=async f=>Promise.all(['preview_google_admin_invites','preview_google_admin_roles'].map(async t=>(await f.db.prepare('SELECT * FROM '+t).all()).results));
+test('Owner existing invite status and cancellation, grantor scope, no secrets or new grants',async()=>withD1(async f=>{
+ const p=await f.mint();await fixture80(f);mockAccount(ADMIN_UID);
+ const status={action:'status',inviteId:inviteId80,proof:p};
+ const r=await invite80(f,status);assert.equal(r.status,200);const body=await r.json();assert.equal(body.state,'pending');assert.equal(body.candidateUid,null);
+ for(const key of ['code','code_hash','email_hash','approval_nonce','created_by'])assert.ok(!Object.hasOwn(body,key));
+ assert.equal((await invite80(f,{...status,inviteId:otherInvite80})).status,409);
+ assert.equal((await invite80(f,{...status,action:'cancel'})).status,200);
+ assert.equal((await invite80(f,{...status,action:'cancel'})).status,409);
+ assert.equal((await (await invite80(f,status)).json()).state,'cancelled');
+ for(const data of [{action:'create',email:'fixture@example.invalid'},{action:'accept',inviteId:inviteId80,code:'x'.repeat(43)},{action:'approve',inviteId:inviteId80,candidateUid:observer,email:'fixture@example.invalid'}]){
+  assert.equal((await invite80(f,{...data,proof:p})).status,403);
+ }
+ const [invites,roles]=await state80(f);assert.equal(invites.length,2);assert.equal(roles.length,2);
+}));
+test('Owner observer list and conditional revocation preserve other grantors and deny stale rows',async()=>withD1(async f=>{
+ const p=await f.mint();await fixture80(f);mockAccount(ADMIN_UID);
+ const list={action:'list',afterUid:'',proof:p};
+ const r=await observer80(f,list);assert.equal(r.status,200);assert.deepEqual((await r.json()).observers,[{uid:observer,role:'observer',active:true,grantedAt:now-40}]);
+ const revoke={action:'revoke',uid:observer,expectedGrantedAt:now-40,proof:p};
+ assert.equal((await observer80(f,{...revoke,expectedGrantedAt:now-41})).status,409);
+ assert.equal((await observer80(f,{...revoke,uid:'syntheticOtherObserver'})).status,409);
+ assert.equal((await observer80(f,{...revoke,uid:ADMIN_UID})).status,400);
+ assert.equal((await observer80(f,revoke)).status,200);
+ assert.equal((await observer80(f,revoke)).status,409);
+ assert.equal((await (await observer80(f,list)).json()).observers[0].active,false);
+ const [,roles]=await state80(f);assert.equal(roles.find(x=>x.firebase_uid==='syntheticOtherObserver').active,1);
+}));
+test('Owner authority rotation at actual invite/observer read or write denies operation',async()=>withD1(async f=>{
+ const p=await f.mint();await fixture80(f);const before=await state80(f);
+ const rotate=async()=>{await f.db.prepare('UPDATE preview_owner_authority SET owner_uid=?,authority_epoch=2,changed_at=?').bind(next,now-10).run();};
+ for(const [run,data,status] of [[invite80,{action:'status',inviteId:inviteId80},403],[observer80,{action:'list',afterUid:''},403],[invite80,{action:'cancel',inviteId:inviteId80},409],[observer80,{action:'revoke',uid:observer,expectedGrantedAt:now-40},409]]){
+  await f.db.prepare('UPDATE preview_owner_authority SET owner_uid=?,authority_epoch=1,changed_at=?').bind(ADMIN_UID,now-100).run();
+  f.beforeRead(rotate);f.beforeWrite(rotate);mockAccount(ADMIN_UID);
+  assert.equal((await run(f,{...data,proof:p})).status,status);
+  assert.deepEqual(await state80(f),before);
+ }
+}));
+test('Owner observer pilot independently gated; malformed, wrong identity and trigger failure deny',async()=>withD1(async f=>{
+ const p=await f.mint();await fixture80(f);const before=await state80(f);
+ const data={action:'revoke',uid:observer,expectedGrantedAt:now-40,proof:p};
+ mockAccount(ADMIN_UID);
+ assert.equal((await observer80(f,data,{PHASE8B_OWNER_OBSERVER_MANAGEMENT_PILOT_ENABLED:'false'})).status,503);
+ assert.equal((await observer80(f,data,{PHASE8B_GOOGLE_OBSERVER_MANAGEMENT_ENABLED:'false'})).status,404);
+ assert.equal((await observer80(f,{...data,proof:'wrong'})).status,403);
+ assert.equal((await observer80(f,data,{},obs)).status,403);
+ assert.equal((await observer80(f,{...data,expectedGrantedAt:0})).status,400);
+ mockAccount(ADMIN_UID,{disabled:true});assert.equal((await observer80(f,data)).status,403);
+ mockAccount(ADMIN_UID);
+ await f.db.prepare("CREATE TRIGGER fail_observer_revoke BEFORE UPDATE ON preview_google_admin_roles BEGIN SELECT RAISE(ABORT,'local fixture'); END").run();
+ assert.equal((await observer80(f,data)).status,503);assert.deepEqual(await state80(f),before);
 }));

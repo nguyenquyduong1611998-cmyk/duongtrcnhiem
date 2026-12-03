@@ -70,6 +70,13 @@ test('offline fixtures stay isolated; only reviewed runtime diagnostic and draft
     if(p===join('functions','_shared','phase8b-owner-authority-draft.mjs')||
        p===join('functions','_shared','phase8b-owner-authority-shadow.mjs'))continue;
     let source=readFileSync(p,'utf8');
+    if(p===join('functions','_shared','phase8b-owner-role-discovery.mjs')){
+      assert.equal((source.match(/preview_owner_authority/g)||[]).length,1);
+      assert.match(source,/SELECT singleton_id,owner_uid,authority_epoch,changed_at FROM preview_owner_authority LIMIT 2/);
+      assert.match(source,/authorityGranted:false/);
+      assert.doesNotMatch(source,/\.run\(|\.batch\(/);
+      source=source.replaceAll('preview_owner_authority','reviewed_authority_reference');
+    }
     if(p===join('functions','_shared','phase6-synthetic-admin-drafts.mjs')){
       assert.match(source,/export const OWNER_FENCE=`\(SELECT COUNT\(\*\) FROM preview_owner_authority\)=1/);
       assert.equal((source.match(/\$\{OWNER_FENCE\}/g)||[]).length,3);

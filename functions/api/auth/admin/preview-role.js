@@ -1,3 +1,4 @@
+import {ownerRoleDiscoveryPilot,discoverOwnerRole} from '../../../_shared/phase8b-owner-role-discovery.mjs';
 import {legacyOwnerRoutesAllowed,ownerMaintenanceResponse} from '../../../_shared/phase8b-owner-runtime-diagnostic.mjs';
 // Phase 8B.4a: default-OFF, read-only role discovery. No grants or mutations.
 import {bindStagingDatabaseForRequest} from '../../../_shared/staging-db-binding.mjs';
@@ -6,7 +7,8 @@ import {checkRequest,smallJson,json,requireStaging,noSecrets,failSafe} from '../
 import {readPreviewGoogleAdminRole} from '../../../_shared/phase8b-google-admin-roles.mjs';
 
 export async function onRequestPost({request,env}){
-  if(!legacyOwnerRoutesAllowed(env))return ownerMaintenanceResponse();
+  const pilot=ownerRoleDiscoveryPilot(env);
+  if(!legacyOwnerRoutesAllowed(env)&&!pilot)return ownerMaintenanceResponse();
   if(env?.PHASE8B_GOOGLE_ADMIN_ROLE_ENABLED!=='true'||
      env?.PHASE4_STAGING_HOSTNAME!==PHASE4_PILOT_PREVIEW_HOST||
      !isApprovedPhase4StagingHost(request,env))return json({error:'NOT_FOUND'},404);
@@ -18,6 +20,7 @@ export async function onRequestPost({request,env}){
   try{
     let data;
     try{data=await smallJson(request);}catch{return json({error:'INVALID_REQUEST'},400);}
+    if(pilot)return await discoverOwnerRole(request,env,bound.AUTH_DB,data);
     if(Object.keys(data).length!==0)return json({error:'INVALID_REQUEST'},400);
     const role=await readPreviewGoogleAdminRole(request,bound.AUTH_DB);
     if(!role)return json({error:'ADMIN_AUTH_REQUIRED'},403);

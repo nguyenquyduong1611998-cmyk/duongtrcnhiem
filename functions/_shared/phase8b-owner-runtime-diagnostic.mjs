@@ -5,6 +5,7 @@ import {PROJECT_ID,ADMIN_UID,decodeSegment,verifiedGoogleIdentity,requireStaging
 import {PHASE4_PILOT_PREVIEW_HOST as HOST,isApprovedPhase4StagingHost} from './phase4-host-guard.mjs';
 import {bindStagingDatabaseForRequest} from './staging-db-binding.mjs';
 import {readRuntimeOwnerAccount} from './phase8b-owner-runtime-account.mjs';
+import {issueRuntimeDiagnosticProof,verifyRuntimeDiagnosticProof} from './phase8b-owner-runtime-proof.mjs';
 export function legacyOwnerRoutesAllowed(env){
   const mode=env?.PHASE8B_OWNER_AUTHORITY_MODE;
   return mode===undefined||mode==='off';
@@ -16,7 +17,7 @@ const positive=n=>Number.isSafeInteger(n)&&n>0;
 const uidOK=x=>typeof x==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(x)&&!x.startsWith('student_');
 const now=()=>Math.floor(Date.now()/1000);
 function diagnosticEnabled(request,env){
-  return ['diagnostic','diagnostic-lookup'].includes(env?.PHASE8B_OWNER_AUTHORITY_MODE)&&
+  return ['diagnostic','diagnostic-lookup','diagnostic-proof'].includes(env?.PHASE8B_OWNER_AUTHORITY_MODE)&&
     env.PHASE7_PREVIEW_SCHEMA_PREFLIGHT_ENABLED==='true'&&
     env.PHASE4_STAGING_HOSTNAME===HOST&&isApprovedPhase4StagingHost(request,env);
 }
@@ -44,8 +45,8 @@ async function inspectRuntimeOwner(request,env){
     if(!r||r.singleton_id!==1||!uidOK(r.owner_uid)||r.owner_uid!==identity.uid||
       !positive(r.authority_epoch)||!positive(r.changed_at)||r.changed_at>=c.auth_time||
       (r.authority_epoch===1&&r.owner_uid!==ADMIN_UID))return null;
-    let revocationCheck='not-performed';
-    if(env.PHASE8B_OWNER_AUTHORITY_MODE==='diagnostic-lookup'){
+    let revocationCheck='not-performed',verifiedAt=end;
+    if(['diagnostic-lookup','diagnostic-proof'].includes(env.PHASE8B_OWNER_AUTHORITY_MODE)){
       const account=await readRuntimeOwnerAccount(snapshot,env,identity.uid);
       const checked=now();
       if(!account||account.projectId!==PROJECT_ID||account.uid!==identity.uid||
@@ -57,13 +58,14 @@ async function inspectRuntimeOwner(request,env){
         !row||row.singleton_id!==1||row.owner_uid!==r.owner_uid||
         row.authority_epoch!==r.authority_epoch||row.changed_at!==r.changed_at||
         finished<checked||finished-start>5||!fresh(finished))return null;
-      revocationCheck='verified';
+      revocationCheck='verified';verifiedAt=finished;
     }
-    return Object.freeze({matches:true,authorityEpoch:r.authority_epoch,authorityGranted:false,revocationCheck});
+    return Object.freeze({matches:true,authorityEpoch:r.authority_epoch,authorityGranted:false,revocationCheck,uid:identity.uid,changedAt:r.changed_at,authTime:c.auth_time,tokenExp:c.exp,token:m[1],startedAt:start,verifiedAt});
   }catch{return null;}
 }
 // Only the existing schema preflight endpoint may call this. No schema data,
-// UID, session or permission is returned. Lookup requires a separate opt-in mode.
+// No UID, Google token or permission is returned in the diagnostic JSON.
+// Proof mode issues a signed, short-lived non-authorizing diagnostic artifact.
 export async function handleRuntimeOwnerDiagnostic(request,env){
   if(!diagnosticEnabled(request,env))return ownerMaintenanceResponse();
   const invalid=checkRequest(request);
@@ -71,7 +73,19 @@ export async function handleRuntimeOwnerDiagnostic(request,env){
   if(new URL(request.url).search)return json({error:'INVALID_REQUEST'},400);
   let data;
   try{data=await smallJson(request);}catch{return json({error:'INVALID_REQUEST'},400);}
-  if(Object.keys(data).length!==1||data.action!=='inspect-owner')return ownerMaintenanceResponse();
+  const fields=Object.keys(data).sort().join(',');
+  const proofMode=env.PHASE8B_OWNER_AUTHORITY_MODE==='diagnostic-proof';
+  const inspect=fields==='action'&&data.action==='inspect-owner'&&!proofMode;
+  const issue=proofMode&&fields==='action'&&data.action==='issue-owner-proof';
+  const verify=proofMode&&fields==='action,proof'&&data.action==='verify-owner-proof'&&
+    typeof data.proof==='string'&&data.proof.length>0&&data.proof.length<=2048;
+  if(!inspect&&!issue&&!verify)return ownerMaintenanceResponse();
+  const denied=()=>json({error:'ADMIN_AUTH_REQUIRED'},403);
   const result=await inspectRuntimeOwner(request,env);
-  return result?json({mode:'owner-authority-diagnostic',...result}):json({error:'ADMIN_AUTH_REQUIRED'},403);
+  if(!result)return denied();
+  const safe={mode:'owner-authority-diagnostic',matches:true,authorityEpoch:result.authorityEpoch,authorityGranted:false,revocationCheck:result.revocationCheck};
+  if(inspect)return json(safe);
+  const proofResult=issue?await issueRuntimeDiagnosticProof(request,env,result):
+    await verifyRuntimeDiagnosticProof(request,env,data.proof,result);
+  return proofResult?json({...safe,...proofResult}):denied();
 }

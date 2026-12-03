@@ -16,6 +16,10 @@ import {onRequestPost as roleHandler} from '../functions/api/auth/admin/preview-
 import {onRequestPost as nominationHandler} from '../functions/api/auth/admin/preview-owner-nomination.js';
 import {rehearseRuntimeTransfer85} from './fixtures/phase8b-owner-transfer-receipt-rehearsal.mjs';
 import {inspectTransferHistory86,decideRollback86} from './fixtures/phase8b-owner-rollback-checkpoint.mjs';
+import {createCheckpointStore87,reopenCheckpointStore87,enroll87,reserve87,reconcile87,decide87} from './fixtures/phase8b-owner-checkpoint-recovery.mjs';
+import {mkdtempSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 import {onRequestPost as phase4Results} from '../functions/api/demo-quiz/admin.js';
 import {onRequestPost as phase5Results} from '../functions/api/phase5/attempts/admin.js';
 import {onRequestPost as phase6Results} from '../functions/api/phase6/results/admin.js';
@@ -859,3 +863,70 @@ test('Checkpoint transition/change during inspection, missing table and invalid 
  await f.db.prepare('DROP TABLE preview_owner_transfer_receipts').run();
  assert.equal((await decision86(f,cp)).allowPilot,false);
 }));
+
+async function withStore87(fn){
+ const dir=mkdtempSync(join(tmpdir(),'owner-checkpoint-87-')),path=join(dir,'checkpoint.sqlite');
+ let store=createCheckpointStore87(path);
+ try{await fn({get store(){return store;},path,reopen(){store.close();store=reopenCheckpointStore87(path);return store;}});}
+ finally{store.close();rmSync(dir,{recursive:true,force:true});}
+}
+const intent87=d=>({operationId:d.operationId,nominationId:d.nominationId,candidateUid:next});
+test('Independent durable checkpoint survives process reopen and refuses repeated enrollment or stale revision',async()=>withD1(async f=>withStore87(async s=>{
+ const cp=await enroll87(s.store,f.db);assert.equal(cp.revision,1);assert.equal(cp.epoch,1);
+ assert.deepEqual(s.reopen().read(),cp);
+ await assert.rejects(enroll87(s.store,f.db));
+ assert.throws(()=>createCheckpointStore87(s.path));
+ assert.equal((await decide87(s.store,f.db,'off')).allowLegacy,false);
+ assert.equal((await decide87(s.store,f.db,'draft-write-pilot')).allowPilot,true);
+ const {data}=await ready85(f);
+ const pending=await reserve87(s.store,f.db,1,intent87(data));
+ assert.equal(pending.phase,'transition');assert.equal(pending.revision,2);
+ assert.deepEqual(s.reopen().read(),pending);
+ assert.equal((await decide87(s.store,f.db,'draft-write-pilot')).allowPilot,false);
+ assert.equal(await reconcile87(s.store,f.db,2),null);
+ await assert.rejects(reserve87(s.store,f.db,1,intent87(data)));
+ assert.equal(s.store.read().phase,'transition');
+})));
+test('Independent checkpoint compare-and-append has a single reservation winner across connections',async()=>withD1(async f=>withStore87(async s=>{
+ await enroll87(s.store,f.db);const {data}=await ready85(f);
+ const second=reopenCheckpointStore87(s.path);
+ try{
+  const rs=await Promise.allSettled([reserve87(s.store,f.db,1,intent87(data)),reserve87(second,f.db,1,{...intent87(data),operationId:'b'.repeat(32)})]);
+  assert.equal(rs.filter(r=>r.status==='fulfilled').length,1);
+  assert.equal(s.store.read().revision,2);assert.deepEqual(second.read(),s.store.read());
+ }finally{second.close();}
+})));
+test('Recover committed transfer after lost response and reopen; retained independent store detects full target rollback',async()=>withD1(async f=>withStore87(async s=>{
+ await enroll87(s.store,f.db);const {data}=await ready85(f);
+ await reserve87(s.store,f.db,1,intent87(data));
+ mockBoth85();assert.equal((await transfer85(f,data)).status,200);
+ s.reopen();
+ assert.equal((await decide87(s.store,f.db,'draft-write-pilot')).allowPilot,false);
+ const cp=await reconcile87(s.store,f.db,2);assert.ok(cp);assert.equal(cp.epoch,2);assert.equal(cp.revision,3);assert.equal(cp.uid,next);
+ assert.deepEqual(s.reopen().read(),cp);
+ assert.equal(await reconcile87(s.store,f.db,2),null);
+ assert.equal((await decide87(s.store,f.db,'draft-write-pilot')).allowPilot,true);
+ await f.db.prepare('UPDATE preview_owner_authority SET owner_uid=?,authority_epoch=1,changed_at=?').bind(ADMIN_UID,now-100).run();
+ await f.db.prepare('DELETE FROM preview_owner_transfer_receipts').run();
+ assert.equal((await decide87(s.store,f.db,'draft-write-pilot')).allowPilot,false);
+ assert.equal((await decide87(s.store,f.db,'off')).allowLegacy,false);
+ assert.deepEqual(s.store.read(),cp);
+})));
+test('Recovery refuses wrong operation or nomination and stays locked rather than adopting an unreserved transfer',async()=>withD1(async f=>withStore87(async s=>{
+ await enroll87(s.store,f.db);const {data}=await ready85(f);
+ await reserve87(s.store,f.db,1,{...intent87(data),operationId:'b'.repeat(32)});
+ mockBoth85();assert.equal((await transfer85(f,data)).status,200);
+ assert.equal(await reconcile87(s.store,f.db,2),null);
+ assert.equal(s.store.read().phase,'transition');
+ assert.equal((await decide87(s.store,f.db,'draft-write-pilot')).allowPilot,false);
+})));
+test('Recovery denies rewritten predecessor evidence, missing target history and unavailable checkpoint',async()=>withD1(async f=>withStore87(async s=>{
+ await enroll87(s.store,f.db);const {data}=await ready85(f);
+ await reserve87(s.store,f.db,1,intent87(data));mockBoth85();assert.equal((await transfer85(f,data)).status,200);
+ await f.db.prepare('UPDATE preview_owner_transfer_receipts SET old_changed_at=old_changed_at-1').run();
+ assert.equal(await reconcile87(s.store,f.db,2),null);
+ await f.db.prepare('DROP TABLE preview_owner_transfer_receipts').run();
+ assert.equal(await reconcile87(s.store,f.db,2),null);
+ assert.equal((await decide87({read(){throw Error('unavailable');}},f.db,'draft-write-pilot')).allowPilot,false);
+ assert.equal(s.store.read().phase,'transition');
+})));

@@ -35,7 +35,7 @@ async function readJSON(response){
   if(!record(result)||own(result,'error'))throw Error('LOOKUP_DENIED');
   return result;
 }
-async function lookup(uid,config,{transport,clock}){
+async function lookup(uid,config,{transport,clock,includeEmail=false}){
   if(!uidOK(uid)||config?.projectId!==PROJECT_ID||
     typeof config.serviceAccountEmail!=='string'||
     !/^[a-z][a-z0-9-]{2,62}@duongtrcnhiem-staging\.iam\.gserviceaccount\.com$/.test(config.serviceAccountEmail)||
@@ -74,14 +74,15 @@ async function lookup(uid,config,{transport,clock}){
       if(!positive(cutoff)||cutoff>end)return null;
       // Firebase Admin SDK treats absent disabled as false; missing validSince
       // deliberately denies. checkedAt is the start of the account lookup.
-      return Object.freeze({projectId:PROJECT_ID,uid,disabled:u.disabled===true,validSince:cutoff,checkedAt:beforeLookup});
+      if(includeEmail&&(typeof u.email!=='string'||u.email.length>254||u.emailVerified!==true))return null;
+      return Object.freeze({projectId:PROJECT_ID,uid,disabled:u.disabled===true,validSince:cutoff,checkedAt:beforeLookup,...(includeEmail?{email:u.email,emailVerified:true}:{})});
     };
     const timeout=new Promise(resolve=>{timer=setTimeout(()=>{controller.abort();resolve(null);},DEADLINE_MS);});
     return await Promise.race([work(),timeout]);
   }catch{return null;}finally{clearTimeout(timer);controller.abort();}
 }
 
-export async function readRuntimeOwnerAccount(request,env,uid){
+export async function readRuntimeOwnerAccount(request,env,uid,includeEmail=false){
   try{
     if(!['diagnostic-lookup','diagnostic-proof','draft-write-pilot'].includes(env?.PHASE8B_OWNER_AUTHORITY_MODE)||
       (env.PHASE8B_OWNER_AUTHORITY_MODE==='draft-write-pilot'&&env.PHASE8B_OWNER_DRAFT_WRITE_ENABLED!=='true')||
@@ -95,6 +96,6 @@ export async function readRuntimeOwnerAccount(request,env,uid){
     return await lookup(uid,{projectId:env.PHASE8B_OWNER_LOOKUP_PROJECT_ID,
       serviceAccountEmail:env.PHASE8B_OWNER_LOOKUP_SERVICE_ACCOUNT_EMAIL,
       privateKey:env.PHASE8B_OWNER_LOOKUP_PRIVATE_KEY},
-      {transport:(url,init)=>fetch(url,init),clock:()=>Math.floor(Date.now()/1000)});
+      {transport:(url,init)=>fetch(url,init),clock:()=>Math.floor(Date.now()/1000),includeEmail:includeEmail===true});
   }catch{return null;}
 }

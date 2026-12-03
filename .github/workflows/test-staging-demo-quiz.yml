@@ -262,6 +262,16 @@ jobs:
           cd "$BASE"
           env -i PATH="$PATH" HOME="$PWD/isolated-home" CI=true node --test tests/phase8b-owner-transfer-atomic.emulator.mjs
 
+      - name: Phase 8B actual Owner draft CRUD fence (Miniflare, local only)
+        run: |
+          BASE="$RUNNER_TEMP/owner-d1-pr65"
+          mkdir -p "$BASE/serverless"
+          cp -R functions/. "$BASE/functions/"
+          cp tests/phase8b-owner-draft-crud.emulator.mjs "$BASE/tests/"
+          cp serverless/d1-phase6b-synthetic-admin-drafts-draft.sql "$BASE/serverless/"
+          cd "$BASE"
+          env -i PATH="$PATH" HOME="$PWD/isolated-home" CI=true node --test tests/phase8b-owner-draft-crud.emulator.mjs
+
   firestore-barrier-emulator:
     runs-on: ubuntu-latest
     timeout-minutes: 15

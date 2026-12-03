@@ -91,7 +91,7 @@ async function withD1(fn){
   const wrapped={prepare(q){
    const st=db.prepare(q);
    if(q.startsWith('SELECT d.* FROM (SELECT 1 AS allowed WHERE ')||q.startsWith('SELECT r.*, a.allowed AS owner_read_allowed FROM (SELECT 1 AS allowed WHERE '))return {bind(...args){const bound=st.bind(...args);return {async all(){if(readHook)await readHook();return bound.all();}};}};
-   if(!/^UPDATE preview_google_admin_(invites|roles)/.test(q)&&!/^(INSERT INTO|UPDATE|DELETE FROM) unit_accounts/.test(q)&&!/^(INSERT INTO|UPDATE) demo_students/.test(q)&&!/^(INSERT INTO|UPDATE|DELETE FROM) phase6_admin_drafts/.test(q))return st;
+   if(!/^(INSERT INTO|UPDATE) preview_google_admin_(invites|roles)/.test(q)&&!/^(INSERT INTO|UPDATE|DELETE FROM) unit_accounts/.test(q)&&!/^(INSERT INTO|UPDATE) demo_students/.test(q)&&!/^(INSERT INTO|UPDATE|DELETE FROM) phase6_admin_drafts/.test(q))return st;
    return {bind(...args){const bound=st.bind(...args);return {async run(){writes++;if(hook)await hook();return bound.run();}};}};
   },async batch(stmts){if(batchHook)await batchHook();return db.batch(stmts);}};
   const env={AUTH_DB_PREVIEW:wrapped,AUTH_DB:{prepare(){wrong++;throw Error('WRONG BINDING');}},STAGING_AUTH_ENABLED:'true',FIREBASE_PROJECT_ID:PROJECT_ID,FIREBASE_SERVICE_ACCOUNT_EMAIL:'fake@example.invalid',FIREBASE_PRIVATE_KEY:'FAKE',PHASE4_STAGING_HOSTNAME:HOST,PHASE4_PREVIEW_HOST_OPT_IN:'true',PHASE7_PREVIEW_SCHEMA_PREFLIGHT_ENABLED:'true',...pilotEnv,PHASE6_ADMIN_PUBLISH_ENABLED:'true',PHASE8B_OWNER_PUBLISH_ENABLED:'true'};
@@ -475,4 +475,75 @@ test('Owner observer pilot independently gated; malformed, wrong identity and tr
  mockAccount(ADMIN_UID);
  await f.db.prepare("CREATE TRIGGER fail_observer_revoke BEFORE UPDATE ON preview_google_admin_roles BEGIN SELECT RAISE(ABORT,'local fixture'); END").run();
  assert.equal((await observer80(f,data)).status,503);assert.deepEqual(await state80(f),before);
+}));
+
+const invite81=(f,data,over={},jwt=root)=>invite80(f,data,{PHASE8B_OWNER_INVITE_TENURE_PILOT_ENABLED:'true',...over},jwt);
+async function issue81(f,p,address='demo@example.invalid'){
+ mockAccount(ADMIN_UID);
+ const r=await invite81(f,{action:'create',email:address,proof:p});assert.equal(r.status,200);
+ const body=await r.json();assert.equal(body.state,'pending');assert.equal(body.authorityGranted,false);
+ assert.match(body.inviteId,/^[a-f0-9]{32}$/);assert.match(body.code,/^[A-Za-z0-9_-]{43}$/);
+ assert.deepEqual(body.tenure,{ownerUid:ADMIN_UID,epoch:1,changedAt:now-100});
+ return body;
+}
+const accept81=x=>({action:'accept',inviteId:x.inviteId,code:x.code,tenure:x.tenure});
+test('Tenure invite creation and candidate acceptance only, domain separation blocks legacy rollback grants',async()=>withD1(async f=>{
+ const p=await f.mint(),x=await issue81(f,p);
+ const stored=(await state80(f))[0][0];assert.notEqual(stored.code_hash,x.code);assert.equal(stored.code_hash.length,64);
+ assert.notEqual(stored.email_hash,'demo@example.invalid');
+ const data=accept81(x);
+ const legacy={PHASE8B_OWNER_AUTHORITY_MODE:'off'};
+ // Legacy acceptance cannot consume new domain-separated code/email hashes.
+ assert.equal((await invite81(f,{action:'accept',inviteId:x.inviteId,code:x.code},legacy,obs)).status,409);
+ mockAccount(observer);
+ const accepted=await invite81(f,data,{},obs);assert.equal(accepted.status,200);assert.equal((await accepted.json()).authorityGranted,false);
+ assert.equal((await invite81(f,data,{},obs)).status,409);
+ const approve={action:'approve',inviteId:x.inviteId,candidateUid:observer,email:'demo@example.invalid'};
+ assert.equal((await invite81(f,approve,legacy,root)).status,409);
+ mockAccount(ADMIN_UID);assert.equal((await invite81(f,{...approve,proof:p})).status,403);
+ const [invites,roles]=await state80(f);assert.equal(invites.length,1);assert.equal(invites[0].state,'accepted');assert.equal(invites[0].candidate_uid,observer);assert.deepEqual(roles,[]);
+}));
+test('Tenure invitation rejects wrong recipient, code, epoch, expired and cancelled rows',async()=>withD1(async f=>{
+ const p=await f.mint(),x=await issue81(f,p);
+ const wrongEmail=await token(observer,{email:'different@example.invalid'});
+ mockAccount(observer);assert.equal((await invite81(f,accept81(x),{},wrongEmail)).status,409);
+ const wrongCode=x.code[0]==='A'?'B':'A';
+ assert.equal((await invite81(f,{...accept81(x),code:wrongCode+x.code.slice(1)}, {},obs)).status,409);
+ assert.equal((await invite81(f,{...accept81(x),tenure:{...x.tenure,epoch:2}}, {},obs)).status,409);
+ // Move to a different epoch with the same Owner UID.
+ await f.db.prepare('UPDATE preview_owner_authority SET authority_epoch=2,changed_at=?').bind(now-90).run();
+ assert.equal((await invite81(f,accept81(x),{},obs)).status,409);
+ await f.db.prepare('UPDATE preview_owner_authority SET authority_epoch=1,changed_at=?').bind(now-100).run();
+ await f.db.prepare('UPDATE preview_google_admin_invites SET created_at=unixepoch()-1900,expires_at=unixepoch()-1 WHERE invite_id=?').bind(x.inviteId).run();
+ assert.equal((await invite81(f,accept81(x),{},obs)).status,409);
+ const y=await issue81(f,p);
+ assert.equal((await invite81(f,{action:'cancel',inviteId:y.inviteId,proof:p})).status,200);
+ mockAccount(observer);assert.equal((await invite81(f,accept81(y),{},obs)).status,409);
+ assert.deepEqual((await state80(f))[1],[]);
+}));
+test('Tenure candidate verification denies disabled, revoked, tenant, stale and self identities; flags independent',async()=>withD1(async f=>{
+ const p=await f.mint();mockAccount(ADMIN_UID);
+ assert.equal((await invite81(f,{action:'create',email:'demo@example.invalid',proof:p},{PHASE8B_OWNER_INVITE_TENURE_PILOT_ENABLED:'false'})).status,403);
+ const x=await issue81(f,p);
+ const data=accept81(x);
+ assert.equal((await invite81(f,data,{PHASE8B_OWNER_INVITE_TENURE_PILOT_ENABLED:'false'},obs)).status,403);
+ assert.equal((await invite81(f,data,{},root)).status,403);
+ assert.equal((await invite81(f,data,{},stu)).status,403);
+ mockAccount(observer,{disabled:true});assert.equal((await invite81(f,data,{},obs)).status,403);
+ mockAccount(observer,{validSince:String(now-20)});assert.equal((await invite81(f,data,{},obs)).status,403);
+ mockAccount(observer);
+ for(const changes of [{email_verified:false},{auth_time:now-400},{firebase:{sign_in_provider:'google.com',tenant:'test-tenant'}}]){
+  assert.equal((await invite81(f,data,{},await token(observer,changes))).status,403);
+ }
+ assert.equal((await state80(f))[0][0].state,'pending');assert.deepEqual((await state80(f))[1],[]);
+}));
+test('Tenure creation and acceptance deny Owner rotation at actual write; role rows remain untouched',async()=>withD1(async f=>{
+ const p=await f.mint(),x=await issue81(f,p),before=await state80(f);
+ const rotate=async()=>{await f.db.prepare('UPDATE preview_owner_authority SET owner_uid=?,authority_epoch=2,changed_at=?').bind(next,now-10).run();};
+ f.beforeWrite(rotate);mockAccount(ADMIN_UID);
+ assert.equal((await invite81(f,{action:'create',email:'demo@example.invalid',proof:p})).status,409);
+ assert.deepEqual(await state80(f),before);
+ await f.db.prepare('UPDATE preview_owner_authority SET owner_uid=?,authority_epoch=1,changed_at=?').bind(ADMIN_UID,now-100).run();
+ mockAccount(observer);assert.equal((await invite81(f,accept81(x),{},obs)).status,409);
+ assert.deepEqual(await state80(f),before);
 }));

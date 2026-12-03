@@ -240,6 +240,16 @@ jobs:
           env -i PATH="$PATH" HOME="$PWD/isolated-home" CI=true npm install --no-save --package-lock=false --no-audit --no-fund miniflare@4.20260205.0
           env -i PATH="$PATH" HOME="$PWD/isolated-home" CI=true node --test phase8b-owner-d1-batch.emulator.mjs
 
+      - name: Phase 8B integrated Owner epoch proof and D1 write fence (local only)
+        run: |
+          BASE="$RUNNER_TEMP/owner-d1-pr65"
+          mkdir -p "$BASE/tests/fixtures" "$BASE/functions/_shared"
+          cp tests/phase8b-owner-epoch-fence.emulator.mjs "$BASE/tests/"
+          cp tests/fixtures/phase8b-owner-{epoch-fence,fresh-auth,account-lookup}.mjs tests/fixtures/phase8b-owner-bootstrap-once.sql "$BASE/tests/fixtures/"
+          cp functions/_shared/{auth,phase4-host-guard,staging-db-binding,phase8b-owner-authority-shadow}.mjs "$BASE/functions/_shared/"
+          cd "$BASE"
+          env -i PATH="$PATH" HOME="$PWD/isolated-home" CI=true node --test tests/phase8b-owner-epoch-fence.emulator.mjs
+
   firestore-barrier-emulator:
     runs-on: ubuntu-latest
     timeout-minutes: 15

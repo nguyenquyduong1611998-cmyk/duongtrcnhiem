@@ -1,7 +1,7 @@
 // @ts-expect-error Bun runtime test imports aren't in browser TS declarations.
 import {test,expect} from 'bun:test';
 import {readFileSync} from 'node:fs';
-import {isLegacyFirestorePaused as paused,requireLegacyFirestoreEnabled as requireEnabled,hasPausedPreviewAdminSession as admin} from '../src/utils/phase8bLegacyFirestorePause';
+import {isLegacyFirestorePaused as paused,requireLegacyFirestoreEnabled as requireEnabled,hasPausedPreviewAdminSession as admin,runLegacyFirestoreConnectionProbe as probe} from '../src/utils/phase8bLegacyFirestorePause';
 const host='feature-staging-demo-quiz-pi.duongtrcnhiem-test.pages.dev';
 test('exact staging Preview and exact build opt-in; default OFF',()=>{
   expect(paused(true,host,'true')).toBe(true);
@@ -58,4 +58,49 @@ test('source: legacy views and probes hidden, D1 panels and own DEMO probe remai
   const modal=readFileSync('src/components/CloudStorageModal.tsx','utf8');
   expect(modal).toContain('Đã xác thực Firebase (không đồng bộ Firestore)');
   expect(modal).toContain('disabled={legacyFirestorePaused || cloud.syncing || disableBulkSync}');
+});
+
+test('PR61: paused Preview never invokes the startup read callback; OFF retains it',async()=>{
+  let reads=0,reports=0;
+  const read=async()=>{reads++;return {};};
+  const report=()=>{reports++;};
+  await probe(paused(true,host,'true'),read,report);
+  expect(reads).toBe(0);
+  expect(reports).toBe(0);
+  for(const [staging,hostname,flag] of [
+    [true,host,undefined],[true,host,'false'],[true,host,'TRUE'],
+    [true,'duongtrcnhiem-test.pages.dev','true'],[false,host,'true'],
+  ] as const){
+    await probe(paused(staging,hostname,flag),read,report);
+  }
+  expect(reads).toBe(5);
+  expect(reports).toBe(0);
+});
+test('PR61: preserve old offline reporting only when a connection check is allowed',async()=>{
+  let reads=0,reports=0;
+  const offline=async()=>{reads++;throw Error('the client is offline');};
+  const report=()=>{reports++;};
+  await probe(true,offline,report);
+  expect(reads).toBe(0);
+  expect(reports).toBe(0);
+  await probe(false,offline,report);
+  expect(reads).toBe(1);
+  expect(reports).toBe(1);
+  await probe(false,async()=>{throw Error('permission-denied');},report);
+  expect(reports).toBe(1);
+});
+test('PR61 source: startup and explicit connection checks share the existing pause policy',()=>{
+  const firebase=readFileSync('src/firebase.ts','utf8');
+  const start=firebase.indexOf('export async function testConnection()');
+  const end=firebase.indexOf('export async function signInWithGoogleCloud()',start);
+  expect(start).toBeGreaterThan(-1);
+  expect(end).toBeGreaterThan(start);
+  const body=firebase.slice(start,end);
+  expect(body).toMatch(/await runLegacyFirestoreConnectionProbe\(\s*isLegacyFirestorePausedNow\(IS_FIREBASE_STAGING\),\s*\(\) => getDocFromServer\(doc\(db, 'test', 'connection'\)\)/);
+  expect(body).toMatch(/if \(!isLegacyFirestorePausedNow\(IS_FIREBASE_STAGING\)\) \{\s*void testConnection\(\);\s*\}/);
+  expect((firebase.match(/\bgetDocFromServer\(/g)||[]).length).toBe(1);
+  expect((firebase.match(/\bvoid testConnection\(\)/g)||[]).length).toBe(1);
+  expect(firebase).toContain('export const auth = getAuth(app);');
+  expect(firebase).toContain('await signInWithPopup(auth, googleProvider)');
+  expect(firebase).toContain('return signOut(auth)');
 });

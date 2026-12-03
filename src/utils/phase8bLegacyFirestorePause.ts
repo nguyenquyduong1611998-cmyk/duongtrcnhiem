@@ -21,3 +21,16 @@ export function hasPausedPreviewAdminSession(
   return role==='admin'&&connected&&!!expectedUid&&sameAuthUser&&
     observedUid===expectedUid&&currentUid===expectedUid&&verifiedUid===expectedUid;
 }
+
+// Keep the startup connection check lazy: even constructing/invoking its SDK
+// read callback is unnecessary while the exact Preview pause is active.
+export async function runLegacyFirestoreConnectionProbe(
+  paused:boolean,read:()=>Promise<unknown>,reportOffline:()=>void,
+):Promise<void>{
+  if(paused)return;
+  try{
+    await read();
+  }catch(error){
+    if(error instanceof Error&&error.message.includes('the client is offline'))reportOffline();
+  }
+}

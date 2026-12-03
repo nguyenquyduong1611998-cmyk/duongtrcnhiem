@@ -11,6 +11,7 @@ import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
 import productionConfig from '../firebase-applet-config.json';
 import stagingConfig from '../firebase-staging-config.json';
 import {shouldUseStagingFirebase} from './utils/firebaseStagingHost';
+import {isLegacyFirestorePausedNow,runLegacyFirestoreConnectionProbe} from './utils/phase8bLegacyFirestorePause';
 import {needsPreviewSafariNow,IOS_GOOGLE_AUTH_MESSAGE} from './utils/phase8bIosGoogleAuth';
 
 // Always select staging on the separately hosted Cloudflare Pages test project.
@@ -99,16 +100,18 @@ export function handleFirestoreError(
 }
 
 export async function testConnection(): Promise<void> {
-  try {
-    await getDocFromServer(doc(db, 'test', 'connection'));
-  } catch (error) {
-    if (error instanceof Error && error.message.includes('the client is offline')) {
-      console.error('Please check your Firebase configuration.');
-    }
-  }
+  // Protect direct callers as well as the module startup path.
+  await runLegacyFirestoreConnectionProbe(
+    isLegacyFirestorePausedNow(IS_FIREBASE_STAGING),
+    () => getDocFromServer(doc(db, 'test', 'connection')),
+    () => console.error('Please check your Firebase configuration.'),
+  );
 }
 
-void testConnection();
+// PR61: skip the automatic Firestore network probe on the paused Preview.
+if (!isLegacyFirestorePausedNow(IS_FIREBASE_STAGING)) {
+  void testConnection();
+}
 
 
 export async function signInWithGoogleCloud() {

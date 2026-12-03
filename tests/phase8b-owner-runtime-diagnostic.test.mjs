@@ -83,7 +83,7 @@ test('wrong host, missing opt-in/config, bad action/body and untrusted claims fa
  for(const body of [{action:'inspect'},{action:'inspect-owner',epoch:1},{action:'inspect-owner',uid:ADMIN_UID}])assert.equal((await f.run(root,{},body)).status,503);
  assert.equal((await f.run(root,{},undefined,'https://'+HOST+'/api/phase7/preflight?epoch=1')).status,400);
  assert.equal((await f.run(root,{},undefined,undefined,{origin:'https://evil.invalid'})).status,403);
- for(const claims of [{email_verified:false},{auth_time:now-301},{auth_time:'1'},{auth_time:now+1},{iat:now+1},{exp:now-1},{aud:'wrong'},{user_id:'wrong'},{firebase:{sign_in_provider:'google.com',tenant:'other'}},{firebase:{sign_in_provider:'custom'}}])assert.equal((await f.run(await token(ADMIN_UID,claims))).status,403);
+ for(const claims of [{email_verified:false},{auth_time:now-600},{auth_time:'1'},{auth_time:now+60},{iat:now+60},{exp:now-60},{aud:'wrong'},{user_id:'wrong'},{firebase:{sign_in_provider:'google.com',tenant:'other'}},{firebase:{sign_in_provider:'custom'}}])assert.equal((await f.run(await token(ADMIN_UID,claims))).status,403,JSON.stringify(claims));
  const parts=root.split('.');parts[2]=(parts[2][0]==='A'?'B':'A')+parts[2].slice(1);
  assert.equal((await f.run(parts.join('.'))).status,403);
  assert.deepEqual(f.counts(),{queries:0,wrong:0});

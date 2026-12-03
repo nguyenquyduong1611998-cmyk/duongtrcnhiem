@@ -227,6 +227,15 @@ jobs:
         run: |
           node -e "const fs=require('fs');for(const x of ['dist/phase6f-preview.webmanifest','dist/phase6f-preview-icon.svg','dist/phase6f-preview-sw.js'])if(!fs.existsSync(x))throw Error('PWA_BUILD_ASSET_MISSING');const html=fs.readFileSync('dist/index.html','utf8');if(html.includes('phase6f-preview.webmanifest')||html.includes('phase6f-preview-sw.js'))throw Error('PWA_DEFAULT_OFF_BROKEN');"
 
+      - name: Phase 8B local D1 batch atomicity rehearsal (Miniflare, no remote DB)
+        run: |
+          mkdir -p "$RUNNER_TEMP/owner-d1-pr65"
+          cp tests/phase8b-owner-d1-batch.emulator.mjs tests/fixtures/phase8b-owner-bootstrap-once.sql "$RUNNER_TEMP/owner-d1-pr65/"
+          cd "$RUNNER_TEMP/owner-d1-pr65"
+          mkdir -p isolated-home
+          env -i PATH="$PATH" HOME="$PWD/isolated-home" CI=true npm install --no-save --package-lock=false --no-audit --no-fund miniflare@4.20260205.0
+          env -i PATH="$PATH" HOME="$PWD/isolated-home" CI=true node --test phase8b-owner-d1-batch.emulator.mjs
+
   firestore-barrier-emulator:
     runs-on: ubuntu-latest
     timeout-minutes: 15

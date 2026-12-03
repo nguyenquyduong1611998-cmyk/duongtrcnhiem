@@ -112,3 +112,9 @@ test('exact host, default-off and Preview binding guards deny before account or 
   for(const epoch of [0,-1,'1',NaN])assert.equal(await f.run(jwt,epoch),null);
   assert.deepEqual(f.counts(),{reads:0,lookups:0,wrong:0});
 }));
+
+test('project-only fresh Owner diagnostic rejects signed tenant identity before account lookup',async()=>fixture(async f=>{
+  const jwt=await token(ADMIN_UID,{firebase:{sign_in_provider:'google.com',tenant:'other-tenant'}});
+  assert.equal(await f.run(jwt),null);
+  assert.deepEqual(f.counts(),{reads:0,lookups:0,wrong:0});
+}));

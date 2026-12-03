@@ -124,8 +124,10 @@ export async function onRequestPost({request, env}) {
   if (invalid) return invalid;
   try { requireStaging(env); } catch { return noSecrets(); }
   // Verify signed Google Firebase ID token and exact bootstrap Admin UID.
-  if (!pilot&&!await verifiedGoogleAdmin(request)) {
-    return json({error:'ADMIN_AUTH_REQUIRED'},403);
+  if (!pilot) {
+    if (!await verifiedGoogleAdmin(request)) {
+      return json({error:'ADMIN_AUTH_REQUIRED'},403);
+    }
   }
   let data;
   try { data = await smallJson(request); }

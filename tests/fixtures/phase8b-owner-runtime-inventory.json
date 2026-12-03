@@ -1,5 +1,5 @@
 {
-  "base": "61683e2deb08852b1a164e21dbc4ddb1dfa0420d",
+  "base": "889faeee80548040587729098616e16d6c7e8999",
   "scope": "Tracked files under functions/, src/, serverless/, public/, scripts/ and repository root files; excludes tests/docs and workflow files.",
   "endpoints": [
     {
@@ -8,7 +8,8 @@
       "principal": "fixed-owner",
       "effect": "mixed",
       "actions": "list/create/delete/lock/unlock/reset-password",
-      "gate": "epoch-fenced account and login-attempt mutations"
+      "gate": "epoch-fenced account and login-attempt mutations",
+      "diagnosticMode": "blocked before identity/SQL"
     },
     {
       "path": "functions/api/auth/admin/preview-invite.js",
@@ -16,7 +17,8 @@
       "principal": "fixed-owner-or-candidate",
       "effect": "mixed",
       "actions": "create/status/cancel/approve/accept",
-      "gate": "fence owner mutations; candidate acceptance bound to tenure; observer grants atomic"
+      "gate": "fence owner mutations; candidate acceptance bound to tenure; observer grants atomic",
+      "diagnosticMode": "blocked before identity/SQL"
     },
     {
       "path": "functions/api/auth/admin/preview-observers.js",
@@ -24,7 +26,8 @@
       "principal": "fixed-owner-helper",
       "effect": "mixed",
       "actions": "list/revoke",
-      "gate": "fence revocation; determine observer tenure policy"
+      "gate": "fence revocation; determine observer tenure policy",
+      "diagnosticMode": "blocked before identity/SQL"
     },
     {
       "path": "functions/api/auth/admin/preview-owner-nomination.js",
@@ -32,7 +35,8 @@
       "principal": "fixed-owner-or-candidate",
       "effect": "mixed",
       "actions": "create/status/cancel/accept",
-      "gate": "fence create/cancel and bind acceptance/consumption to tenure"
+      "gate": "fence create/cancel and bind acceptance/consumption to tenure",
+      "diagnosticMode": "blocked before identity/SQL"
     },
     {
       "path": "functions/api/auth/admin/preview-role.js",
@@ -40,7 +44,8 @@
       "principal": "fixed-owner-or-observer",
       "effect": "read",
       "actions": "role discovery",
-      "gate": "replace fixed owner; define observer policy; never infer write permission"
+      "gate": "replace fixed owner; define observer policy; never infer write permission",
+      "diagnosticMode": "blocked before identity/SQL"
     },
     {
       "path": "functions/api/auth/admin/unit-accounts.js",
@@ -48,7 +53,8 @@
       "principal": "fixed-owner",
       "effect": "mixed",
       "actions": "list/create/reset-password/lock/unlock/delete",
-      "gate": "epoch-fenced unit account writes"
+      "gate": "epoch-fenced unit account writes",
+      "diagnosticMode": "blocked before identity/SQL"
     },
     {
       "path": "functions/api/auth/status.js",
@@ -96,7 +102,8 @@
       "principal": "fixed-owner",
       "effect": "read",
       "actions": "list graded attempts",
-      "gate": "replace read gate"
+      "gate": "replace read gate",
+      "diagnosticMode": "blocked before identity/SQL"
     },
     {
       "path": "functions/api/demo-quiz/preflight.js",
@@ -104,7 +111,8 @@
       "principal": "fixed-owner",
       "effect": "read",
       "actions": "schema inspect",
-      "gate": "replace read gate; do not expose schema to observers by default"
+      "gate": "replace read gate; do not expose schema to observers by default",
+      "diagnosticMode": "blocked before identity/SQL"
     },
     {
       "path": "functions/api/demo-quiz/student.js",
@@ -120,7 +128,8 @@
       "principal": "fixed-owner",
       "effect": "read",
       "actions": "list attempts",
-      "gate": "replace read gate"
+      "gate": "replace read gate",
+      "diagnosticMode": "blocked before identity/SQL"
     },
     {
       "path": "functions/api/phase5/attempts/student.js",
@@ -152,7 +161,8 @@
       "principal": "fixed-owner",
       "effect": "mixed",
       "actions": "list/get/create/save/delete",
-      "gate": "fence CRUD including trigger audit and optimistic version"
+      "gate": "fence CRUD including trigger audit and optimistic version",
+      "diagnosticMode": "blocked before identity/SQL"
     },
     {
       "path": "functions/api/phase6/admin/publish.js",
@@ -160,7 +170,8 @@
       "principal": "fixed-owner",
       "effect": "write",
       "actions": "publish",
-      "gate": "fence entire D1 batch; preserve version and atomic publication"
+      "gate": "fence entire D1 batch; preserve version and atomic publication",
+      "diagnosticMode": "blocked before identity/SQL"
     },
     {
       "path": "functions/api/phase6/exam.js",
@@ -176,7 +187,8 @@
       "principal": "fixed-owner",
       "effect": "read",
       "actions": "summary/list",
-      "gate": "replace read gate; observer access explicitly decided"
+      "gate": "replace read gate; observer access explicitly decided",
+      "diagnosticMode": "blocked before identity/SQL"
     },
     {
       "path": "functions/api/phase6/results/student.js",
@@ -192,7 +204,8 @@
       "principal": "fixed-owner",
       "effect": "read",
       "actions": "schema inspect",
-      "gate": "replace read gate; no implicit observer access"
+      "gate": "replace read gate; no implicit observer access",
+      "diagnosticMode": "inspect-owner only, diagnostic no grant; other actions blocked"
     }
   ],
   "blobs": {
@@ -229,32 +242,33 @@
     "functions/_shared/phase8b-owner-authority-draft.mjs": "3ad1db89b407d0dc1bde77db56c9d5a4ba7c4e67",
     "functions/_shared/phase8b-owner-authority-shadow.mjs": "46115900f2865df954df93d0dc2daf590fa35391",
     "functions/_shared/phase8b-owner-nominations.mjs": "2cb977e9c919e1ff93ae17c77a4fa7b35ad50c35",
+    "functions/_shared/phase8b-owner-runtime-diagnostic.mjs": "3dcf2f6aa1bca61c1b9c43eccb13a1ebe10f18bb",
     "functions/_shared/staging-db-binding.mjs": "2fe938628f44d3cb556126d84d701def59e30193",
     "functions/_shared/synthetic-quiz.mjs": "008583e7592f4b490eda8e7c9370c3353365cc7b",
-    "functions/api/auth/admin/demo.js": "009b8199a87cd2ba1aa0a4694584a7c908a03259",
-    "functions/api/auth/admin/preview-invite.js": "8bf571fbe305cf6fed2fe8171df01efdb26a8e10",
-    "functions/api/auth/admin/preview-observers.js": "8f886a5b3a63caa4b1b93e6c8739b9311e76f3e2",
-    "functions/api/auth/admin/preview-owner-nomination.js": "89de279bd9f60219fba7f127de30307d7a5d32f3",
-    "functions/api/auth/admin/preview-role.js": "baa4aa7bf47d715b969116c8f6ee440ac3ce2659",
-    "functions/api/auth/admin/unit-accounts.js": "c187b60b290eddce3c7ad0d0c60f4ad5e1957729",
+    "functions/api/auth/admin/demo.js": "d57a620d1507e99e06fe3c2033d9da66d05bf1e6",
+    "functions/api/auth/admin/preview-invite.js": "d3e1d5a7788d40a19cb9608810c64d8eb3411097",
+    "functions/api/auth/admin/preview-observers.js": "7d8895e12a512fde62158dbe40fda5a969f6c020",
+    "functions/api/auth/admin/preview-owner-nomination.js": "96cc90e4f20b3daf83c487e217e99c9ba36ac37e",
+    "functions/api/auth/admin/preview-role.js": "4f5426a80c5017242f13fc77e1a5b15eda27a9af",
+    "functions/api/auth/admin/unit-accounts.js": "ff794d474032b43fadf25090c5641628530c47b9",
     "functions/api/auth/status.js": "0b72761e44e60ee51c3da04ec0b39fe857b1f25b",
     "functions/api/auth/student/login.js": "4b0cff0dbc346fdbf8d4c42ca0ccfba63cc7d5b2",
     "functions/api/auth/student/session.js": "39b46ee6f8bb5027e3f2b03a8f37d54f962a56b1",
     "functions/api/auth/student/unit-change-password.js": "306764707c427cc2ed61ff3a4497b1ca7be87897",
     "functions/api/auth/student/unit-verify.js": "80dd0f8db7e9d0a1a2dcf683b4f5d8022a3d7350",
-    "functions/api/demo-quiz/admin.js": "7cb065080ca4d58512102d824529c1c7012b01e4",
-    "functions/api/demo-quiz/preflight.js": "6e377b4b54ebfc375d7d064ce0cfa18587122b62",
+    "functions/api/demo-quiz/admin.js": "beb71ada5cec63de12eebcdf8742c6baee440ea3",
+    "functions/api/demo-quiz/preflight.js": "e05a73c77593320d3384c42562368c878eee8f15",
     "functions/api/demo-quiz/student.js": "261615ce9e1517ab5c97c520e4416c2e600bf502",
-    "functions/api/phase5/attempts/admin.js": "b5b747ffc8367d60f147dc7abcee1ecaa36fcba9",
+    "functions/api/phase5/attempts/admin.js": "6024471bef5148979b3599a3fb454307bef32281",
     "functions/api/phase5/attempts/student.js": "a290139d125e759df35b22079d96d842bb1a8c75",
     "functions/api/phase5/topics.js": "5cff28e47cbccb6d5c02f9aa5442cce15ddf59c4",
     "functions/api/phase5/topics/[topicId]/versions/[revision].js": "8488c79324835d36f7f14ef734333db5f91a63b5",
-    "functions/api/phase6/admin/drafts.js": "19cb6669562abf8812e7a2c25de73b37080a12ae",
-    "functions/api/phase6/admin/publish.js": "2f9595760f33b022cd6d28678f911ae9e20f2c7c",
+    "functions/api/phase6/admin/drafts.js": "70ace5390de6c9d6b04eca4fa840ff916ba70769",
+    "functions/api/phase6/admin/publish.js": "ebf505fe26e7fc0fac56ac5f0348619b6da394e4",
     "functions/api/phase6/exam.js": "16936231d9f07ce1782d89a9bd3b522f5fdb978d",
-    "functions/api/phase6/results/admin.js": "93d84f3832b79c7969fc11bfb130cd3f58759092",
+    "functions/api/phase6/results/admin.js": "4f54a2b81ed1c23b9ef8083ea06a286bed7f6b25",
     "functions/api/phase6/results/student.js": "b0d7e541b0fab774bce58f4af7414de67ef89272",
-    "functions/api/phase7/preflight.js": "e0d6520676fab3891b5fdfce1ae0251df981b5cf",
+    "functions/api/phase7/preflight.js": "54e6a5e99de735210b28f75cce70c9b94b3d9784",
     "index.html": "699d4f4355f9daf66be5ebb7ce1171384c21abc8",
     "metadata.json": "c0d4fbbcae1285f87d46341cf44713ec8b698a15",
     "package.json": "008774024cd712d0d1d7e302279e83c5c8da8d61",

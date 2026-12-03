@@ -1,3 +1,4 @@
+import {readOwnerDirectoryRows,ownerReadDenied} from './phase8b-owner-directory-results-read.mjs';
 import {
   PROJECT_ID,json,decodeSegment,
 } from './auth.mjs';
@@ -220,17 +221,19 @@ export async function handleDemoQuizStudent(db,uid,data) {
   return json({attempt,created:inserted.meta?.changes===1});
 }
 
-export async function handleDemoQuizAdmin(db,data) {
+export async function handleDemoQuizAdmin(db,data,fence) {
   if(!db?.prepare||!exact(data,['action'])||data.action!=='list')
     return json({error:'INVALID_REQUEST'},400);
-  const result=await db.prepare(
+  const sql=
     'SELECT a.firebase_uid,a.quiz_id,a.answer_index,a.score,'+
     'a.submitted_at,a.marker,s.username '+
     'FROM synthetic_graded_attempts a '+
     'JOIN demo_students s ON s.firebase_uid=a.firebase_uid '+
     "WHERE s.username GLOB 'test_hv_*' "+
-    'ORDER BY a.submitted_at DESC,a.firebase_uid ASC LIMIT 100'
-  ).all();
+    'ORDER BY a.submitted_at DESC,a.firebase_uid ASC LIMIT 100';
+  const guarded=fence?await readOwnerDirectoryRows(db,sql,[],'submitted_at DESC,firebase_uid ASC',fence):null;
+  if(fence&&!guarded)return ownerReadDenied();
+  const result=fence?{results:guarded}:await db.prepare(sql).all();
   if(!Array.isArray(result?.results))throw new Error('INVALID_D1_QUERY');
   const attempts=result.results.map(row=>{
     if(typeof row.username!=='string'||

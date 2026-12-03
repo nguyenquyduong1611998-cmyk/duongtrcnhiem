@@ -91,7 +91,7 @@ async function withD1(fn){
   const wrapped={prepare(q){
    const st=db.prepare(q);
    if(q.startsWith('SELECT d.* FROM (SELECT 1 AS allowed WHERE ')||q.startsWith('SELECT r.*, a.allowed AS owner_read_allowed FROM (SELECT 1 AS allowed WHERE '))return {bind(...args){const bound=st.bind(...args);return {async all(){if(readHook)await readHook();return bound.all();}};}};
-   if(!/^(INSERT INTO|UPDATE) preview_google_admin_(invites|roles)/.test(q)&&!/^(INSERT INTO|UPDATE|DELETE FROM) unit_accounts/.test(q)&&!/^(INSERT INTO|UPDATE) demo_students/.test(q)&&!/^(INSERT INTO|UPDATE|DELETE FROM) phase6_admin_drafts/.test(q))return st;
+   if(!(/^(INSERT INTO|UPDATE) preview_google_admin_(invites|roles)/.test(q)&&q.includes('preview_owner_authority'))&&!/^(INSERT INTO|UPDATE|DELETE FROM) unit_accounts/.test(q)&&!/^(INSERT INTO|UPDATE) demo_students/.test(q)&&!/^(INSERT INTO|UPDATE|DELETE FROM) phase6_admin_drafts/.test(q))return st;
    return {bind(...args){const bound=st.bind(...args);return {async run(){writes++;if(hook)await hook();return bound.run();}};}};
   },async batch(stmts){if(batchHook)await batchHook();return db.batch(stmts);}};
   const env={AUTH_DB_PREVIEW:wrapped,AUTH_DB:{prepare(){wrong++;throw Error('WRONG BINDING');}},STAGING_AUTH_ENABLED:'true',FIREBASE_PROJECT_ID:PROJECT_ID,FIREBASE_SERVICE_ACCOUNT_EMAIL:'fake@example.invalid',FIREBASE_PRIVATE_KEY:'FAKE',PHASE4_STAGING_HOSTNAME:HOST,PHASE4_PREVIEW_HOST_OPT_IN:'true',PHASE7_PREVIEW_SCHEMA_PREFLIGHT_ENABLED:'true',...pilotEnv,PHASE6_ADMIN_PUBLISH_ENABLED:'true',PHASE8B_OWNER_PUBLISH_ENABLED:'true'};

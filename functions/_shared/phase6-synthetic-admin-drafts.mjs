@@ -152,7 +152,7 @@ export const PHASE6_SYNTHETIC_TEMPLATES=Object.keys(TEMPLATES);
 // PR75: restricted pilot mutations. Fence values come only from fresh
 // server verification. Every mutation tests the authority tuple and clock
 // inside the same statement as the existing audit trigger.
-const OWNER_FENCE=`(SELECT COUNT(*) FROM preview_owner_authority)=1
+export const OWNER_FENCE=`(SELECT COUNT(*) FROM preview_owner_authority)=1
     AND EXISTS(SELECT 1 FROM preview_owner_authority
       WHERE singleton_id=1 AND owner_uid=? AND authority_epoch=? AND changed_at=?)
     AND unixepoch() BETWEEN ? AND ?`;
@@ -170,13 +170,40 @@ const SQL_FENCED_CREATE=`INSERT INTO phase6_admin_drafts
 const SQL_FENCED_DELETE=`DELETE FROM phase6_admin_drafts
   WHERE draft_id=? AND version=? AND marker='PHASE6_SYNTHETIC_DRAFT'
     AND updated_at<=unixepoch() AND created_at<=unixepoch() AND ${OWNER_FENCE}`;
-export async function mutateOwnerFencedSyntheticDraft(db,data,fence){
+export function ownerDraftFenceBindings(fence){
   const positive=n=>Number.isSafeInteger(n)&&n>0;
-  if(!db?.prepare||!fence||typeof fence.uid!=='string'||! /^[A-Za-z0-9_-]{1,128}$/.test(fence.uid)||fence.uid.startsWith('student_')||
+  if(!fence||typeof fence.uid!=='string'||! /^[A-Za-z0-9_-]{1,128}$/.test(fence.uid)||fence.uid.startsWith('student_')||
     ![fence.epoch,fence.changedAt,fence.notBefore,fence.deadline].every(positive)||
     fence.changedAt>=fence.notBefore||fence.deadline<fence.notBefore||
-    fence.deadline-fence.notBefore>5)return json({error:'ADMIN_AUTH_REQUIRED'},403);
-  const args=[fence.uid,fence.epoch,fence.changedAt,fence.notBefore,fence.deadline];
+    fence.deadline-fence.notBefore>5)return null;
+  return [fence.uid,fence.epoch,fence.changedAt,fence.notBefore,fence.deadline];
+}
+// One SELECT with a sentinel row distinguishes an authorized empty result
+// from a failed authority predicate. Never read unguarded then filter in JS.
+export async function readOwnerFencedDraftRows(db,fence,id){
+  const args=ownerDraftFenceBindings(fence);
+  if(!db?.prepare||!args||(id!==undefined&&!validId(id)))return null;
+  const query=id===undefined?SQL_LIST:SQL_GET;
+  const r=await db.prepare('SELECT d.* FROM (SELECT 1 AS allowed WHERE '+OWNER_FENCE+') a LEFT JOIN ('+query+') d ON 1=1 ORDER BY d.updated_at DESC,d.draft_id ASC')
+    .bind(...args,...(id===undefined?[]:[id])).all();
+  const t=timestamp();
+  if(r?.success!==true||!Array.isArray(r.results)||!r.results.length||t<fence.notBefore||t>fence.deadline)return null;
+  if(r.results.length===1&&r.results[0].draft_id===null)return [];
+  if(r.results.length>(id===undefined?MAX_DRAFTS:1)||r.results.some(row=>!validId(row.draft_id)))return null;
+  return r.results;
+}
+export async function readOwnerFencedSyntheticDraft(db,data,fence){
+  const list=exact(data,['action'])&&data.action==='list';
+  const get=exact(data,['action','draftId'])&&data.action==='get'&&validId(data.draftId);
+  if(!list&&!get)return json({error:'INVALID_REQUEST'},400);
+  const rows=await readOwnerFencedDraftRows(db,fence,list?undefined:data.draftId);
+  if(!rows)return json({error:'ADMIN_AUTH_REQUIRED'},403);
+  if(list)return json({mode:'phase6-synthetic-admin-drafts',drafts:rows.map(row=>publicDraft(row))});
+  return rows.length?json({draft:publicDraft(rows[0],true)}):json({error:'NOT_FOUND'},404);
+}
+export async function mutateOwnerFencedSyntheticDraft(db,data,fence){
+  const args=ownerDraftFenceBindings(fence);
+  if(!db?.prepare||!args)return json({error:'ADMIN_AUTH_REQUIRED'},403);
   const conflict=()=>json({error:'OWNER_OR_VERSION_CONFLICT'},409);
   const invalid=()=>json({error:'INVALID_REQUEST'},400);
   if(!validId(data?.draftId))return invalid();

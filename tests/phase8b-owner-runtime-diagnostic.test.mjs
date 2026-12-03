@@ -256,6 +256,7 @@ function draftFixture(){
  let writes=0,hook=null,wrong=0;
  const db={prepare(q){
   if(q.startsWith('SELECT singleton_id'))return f.env.AUTH_DB_PREVIEW.prepare(q);
+  if(q.startsWith('SELECT d.* FROM (SELECT 1 AS allowed WHERE '))return {bind(...args){return {async all(){return {success:true,results:f.sqlite.prepare(q).all(...args)};}};}};
   assert.match(q,/^UPDATE phase6_admin_drafts/);
   return {bind(...args){return {async run(){writes++;if(hook)hook();const r=f.sqlite.prepare(q).run(...args);return {success:true,meta:{changes:Number(r.changes)}};}};}};
  }};
@@ -286,12 +287,20 @@ test('epoch changes between proof verification and actual write deny without aud
  assert.deepEqual(f.get(),before);assert.equal(f.events().length,1);
  }finally{lookupMock=null;f.sqlite.close();}
 });
-test('pilot rejects old diagnostic proof, malformed input, missing flag and non-mutation actions',async()=>{
+test('pilot rejects old diagnostic proof, malformed input, missing flag and unauthorized reads',async()=>{
  const f=draftFixture();try{
  const old=await f.mint(root,proofEnv),p=await f.mint(),before=f.get();
  mockAccount(ADMIN_UID);assert.equal((await f.run(root,saveData(old))).status,403);
  assert.equal((await f.run(root,saveData(p),{PHASE8B_OWNER_DRAFT_WRITE_ENABLED:'false'})).status,503);
- assert.equal((await f.run(root,{action:'get',draftId,proof:p})).status,400);
+ mockAccount(ADMIN_UID);
+ assert.equal((await f.run(root,{action:'get',draftId,proof:old})).status,403);
+ assert.equal((await f.run(root,{action:'get',draftId})).status,400);
+ mockAccount(ADMIN_UID);
+ const read=await f.run(root,{action:'get',draftId,proof:p});
+ assert.equal(read.status,200);
+ assert.equal((await read.json()).draft.draftId,draftId);
+ mockAccount(ADMIN_UID,{disabled:true});
+ assert.equal((await f.run(root,{action:'get',draftId,proof:p})).status,403);
  assert.equal((await f.run(root,{...saveData(p),epoch:1})).status,400);
  mockAccount(ADMIN_UID);assert.equal((await f.run(root,{...saveData(p),templates:['arbitrary']})).status,400);
  mockAccount(ADMIN_UID,{disabled:true});assert.equal((await f.run(root,saveData(p))).status,403);

@@ -232,7 +232,15 @@ test('Owner reads populated directories and committed score rows without returni
  const session='synthetic_session_77';
  await f.db.prepare("INSERT INTO phase6_exam_sessions(session_id,student_uid,topic_id,revision,question_count,time_limit_seconds,started_at,expires_at) VALUES (?,?,?,2,1,1200,unixepoch(),unixepoch()+1200)").bind(session,uid,id(1)).run();
  await f.db.prepare("INSERT INTO phase6_exam_submissions(submission_id,session_id,student_uid,topic_id,revision,answers_json,correct_count,total_count,score_tenths,submitted_at) VALUES (?,?,?,?,2,'{\"q1\":1}',1,1,100,unixepoch())").bind('synthetic_submission_77',session,uid,id(1)).run();
- for(const [h,path,data,key] of directoryRoutes.filter(x=>x[0]!==phase5Results)){
+ await f.db.batch([
+  f.db.prepare("INSERT INTO phase5_content_topics VALUES ('p5_demo_math',unixepoch())"),
+  f.db.prepare("INSERT INTO phase5_content_versions(topic_id,revision,code,title,description,time_limit_seconds,state,created_at) VALUES ('p5_demo_math',1,'P5','DEMO','',600,'draft',unixepoch())"),
+  f.db.prepare("INSERT INTO phase5_content_questions VALUES ('p5_demo_math',1,'q1',1,'2+2?','3','4','5','6')"),
+  f.db.prepare("INSERT INTO phase5_content_answer_keys VALUES ('p5_demo_math',1,'q1',1,'')"),
+  f.db.prepare("UPDATE phase5_content_versions SET state='published',published_at=unixepoch() WHERE topic_id='p5_demo_math'"),
+  f.db.prepare("INSERT INTO phase5_content_attempts(attempt_id,student_uid,topic_id,revision,answers_json,correct_count,total_count,score_tenths,started_at,submitted_at) VALUES ('synthetic_attempt_77',?,'p5_demo_math',1,'{\"q1\":1}',1,1,100,unixepoch(),unixepoch())").bind(uid)
+ ]);
+ for(const [h,path,data,key] of directoryRoutes){
   mockAccount(ADMIN_UID);const r=await f.directory(h,path,{...data,proof:p});
   assert.equal(r.status,200,path);const body=await r.json();assert.equal(body[key].length,1,path);
   const raw=JSON.stringify(body);

@@ -1,5 +1,5 @@
 {
-  "base": "8c4f2e8cf1c1d25c76d0b1af1c758802dbd4d6c9",
+  "base": "1352b3901c7c15594b31abeedc77a33e1de621d1",
   "scope": "Tracked files under functions/, src/, serverless/, public/, scripts/ and repository root files; excludes tests/docs and workflow files.",
   "endpoints": [
     {
@@ -54,7 +54,7 @@
       "effect": "mixed",
       "actions": "list/create/reset-password/lock/unlock/delete",
       "gate": "epoch-fenced unit account writes",
-      "diagnosticMode": "draft-write-pilot + independent directory/results flag; proof-gated read-only fixed projection; SQL singleton/epoch/deadline fence; all mutations denied in pilot"
+      "diagnosticMode": "draft-write-pilot + directory/results flag + independent unit mutation flag; proof-gated list with auth version and fenced versioned synthetic mutations, isolated from DEMO identity"
     },
     {
       "path": "functions/api/auth/status.js",
@@ -253,7 +253,7 @@
     "functions/api/auth/admin/preview-observers.js": "7d8895e12a512fde62158dbe40fda5a969f6c020",
     "functions/api/auth/admin/preview-owner-nomination.js": "96cc90e4f20b3daf83c487e217e99c9ba36ac37e",
     "functions/api/auth/admin/preview-role.js": "4f5426a80c5017242f13fc77e1a5b15eda27a9af",
-    "functions/api/auth/admin/unit-accounts.js": "e0afb099e1ee747acc8d13672f3b6bf1629b0fd7",
+    "functions/api/auth/admin/unit-accounts.js": "8c12de2dcd75ed4f98af701015bd5c0dcd773310",
     "functions/api/auth/status.js": "0b72761e44e60ee51c3da04ec0b39fe857b1f25b",
     "functions/api/auth/student/login.js": "4b0cff0dbc346fdbf8d4c42ca0ccfba63cc7d5b2",
     "functions/api/auth/student/session.js": "39b46ee6f8bb5027e3f2b03a8f37d54f962a56b1",

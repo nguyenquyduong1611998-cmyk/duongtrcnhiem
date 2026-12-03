@@ -89,7 +89,7 @@ async function withD1(fn){
   const wrapped={prepare(q){
    const st=db.prepare(q);
    if(q.startsWith('SELECT d.* FROM (SELECT 1 AS allowed WHERE ')||q.startsWith('SELECT r.*, a.allowed AS owner_read_allowed FROM (SELECT 1 AS allowed WHERE '))return {bind(...args){const bound=st.bind(...args);return {async all(){if(readHook)await readHook();return bound.all();}};}};
-   if(!/^(INSERT INTO|UPDATE) demo_students/.test(q)&&!/^(INSERT INTO|UPDATE|DELETE FROM) phase6_admin_drafts/.test(q))return st;
+   if(!/^(INSERT INTO|UPDATE|DELETE FROM) unit_accounts/.test(q)&&!/^(INSERT INTO|UPDATE) demo_students/.test(q)&&!/^(INSERT INTO|UPDATE|DELETE FROM) phase6_admin_drafts/.test(q))return st;
    return {bind(...args){const bound=st.bind(...args);return {async run(){writes++;if(hook)await hook();return bound.run();}};}};
   },async batch(stmts){if(batchHook)await batchHook();return db.batch(stmts);}};
   const env={AUTH_DB_PREVIEW:wrapped,AUTH_DB:{prepare(){wrong++;throw Error('WRONG BINDING');}},STAGING_AUTH_ENABLED:'true',FIREBASE_PROJECT_ID:PROJECT_ID,FIREBASE_SERVICE_ACCOUNT_EMAIL:'fake@example.invalid',FIREBASE_PRIVATE_KEY:'FAKE',PHASE4_STAGING_HOSTNAME:HOST,PHASE4_PREVIEW_HOST_OPT_IN:'true',PHASE7_PREVIEW_SCHEMA_PREFLIGHT_ENABLED:'true',...pilotEnv,PHASE6_ADMIN_PUBLISH_ENABLED:'true',PHASE8B_OWNER_PUBLISH_ENABLED:'true'};
@@ -346,4 +346,66 @@ test('Owner DEMO reset preserves a running exam and denies wrong proof, identity
  mockAccount(ADMIN_UID,{disabled:true});assert.equal((await demoMutation(f,data)).status,403);
  assert.deepEqual(await demoState(f),before);
  assert.equal((await f.db.prepare('SELECT COUNT(*) n FROM phase6_exam_sessions').first()).n,1);
+}));
+
+const unitMutation=(f,data,over={},jwt=root)=>f.directory(unitDirectory,'/api/auth/admin/unit-accounts',data,{PHASE8B_OWNER_UNIT_MUTATIONS_ENABLED:'true',...over},jwt);
+const unitName='test_unit_'+'a'.repeat(12);
+async function fixtureUnit(f,uid='student_'+'d'.repeat(32)){
+ await f.db.prepare("INSERT INTO unit_accounts(username,firebase_uid,password_salt,password_hash,created_at,updated_at) VALUES (?,?,?,?,unixepoch(),unixepoch())").bind(unitName,uid,'cf-chain-v1.fixture','x'.repeat(43)).run();
+}
+const unitState=async f=>(await f.db.prepare('SELECT * FROM unit_accounts ORDER BY username').all()).results;
+test('Owner unit lifecycle, pilot list versions, stale writes and generated credential only',async()=>withD1(async f=>{
+ const p=await f.mint();mockAccount(ADMIN_UID);
+ assert.equal((await unitMutation(f,{action:'create',proof:p},{PHASE8B_OWNER_UNIT_MUTATIONS_ENABLED:'false'})).status,403);
+ const r=await unitMutation(f,{action:'create',proof:p});assert.equal(r.status,201);
+ const body=await r.json(),username=body.account.username;
+ assert.match(username,/^test_unit_[a-f0-9]{12}$/);assert.equal(body.account.authVersion,1);
+ assert.equal(body.account.active,false);assert.equal(body.account.passwordResetRequired,true);
+ assert.ok(!Object.hasOwn(body,'temporaryPassword'));assert.ok(!Object.hasOwn(body.account,'password'));
+ const change=(action,expectedVersion)=>unitMutation(f,{action,username,expectedVersion,proof:p});
+ const list=await unitMutation(f,{action:'list',proof:p});
+ assert.equal(list.status,200);assert.equal((await list.json()).accounts[0].authVersion,1);
+ assert.equal((await change('lock',1)).status,409);
+ assert.equal((await change('unlock',1)).status,200);
+ assert.equal((await change('lock',1)).status,409);
+ assert.equal((await change('lock',2)).status,200);
+ const before=(await unitState(f))[0];
+ const reset=await change('reset-password',3);assert.equal(reset.status,200);
+ const value=await reset.json();assert.equal(value.authVersion,4);
+ const after=(await unitState(f))[0];
+ assert.equal(after.active,0);assert.equal(after.password_reset_required,1);
+ assert.notEqual(after.password_hash,before.password_hash);assert.notEqual(after.password_hash,value.temporaryPassword);
+ assert.equal((await change('reset-password',3)).status,409);
+ assert.equal((await change('delete',4)).status,200);assert.deepEqual(await unitState(f),[]);
+}));
+test('Owner unit mutations reject changed authority immediately before actual statement',async()=>withD1(async f=>{
+ const p=await f.mint();await fixtureUnit(f);const before=await unitState(f);
+ for(const action of ['create','unlock','reset-password','delete']){
+  await f.db.prepare('UPDATE preview_owner_authority SET owner_uid=?,authority_epoch=1,changed_at=?').bind(ADMIN_UID,now-100).run();
+  f.beforeWrite(async()=>{await f.db.prepare('UPDATE preview_owner_authority SET owner_uid=?,authority_epoch=2,changed_at=?').bind(next,now-10).run();});
+  mockAccount(ADMIN_UID);
+  const data=action==='create'?{action,proof:p}:{action,username:unitName,expectedVersion:1,proof:p};
+  assert.equal((await unitMutation(f,data)).status,409,action);assert.deepEqual(await unitState(f),before);
+ }
+}));
+test('Owner unit account linked to DEMO identity or exam history cannot be mutated',async()=>withD1(async f=>{
+ const p=await f.mint();await fixtureUnit(f,student);await fixtureStudent(f);mockAccount(ADMIN_UID);
+ const before=await unitState(f),demoBefore=await demoState(f);
+ for(const action of ['unlock','reset-password','delete']){
+  assert.equal((await unitMutation(f,{action,username:unitName,expectedVersion:1,proof:p})).status,409,action);
+ }
+ assert.deepEqual(await unitState(f),before);assert.deepEqual(await demoState(f),demoBefore);
+}));
+test('Owner unit rejects malformed, disabled or wrong identity and trigger failure',async()=>withD1(async f=>{
+ const p=await f.mint();await fixtureUnit(f);const before=await unitState(f);
+ const data={action:'unlock',username:unitName,expectedVersion:1,proof:p};
+ mockAccount(ADMIN_UID);
+ assert.equal((await unitMutation(f,{...data,expectedVersion:0})).status,400);
+ assert.equal((await unitMutation(f,{...data,proof:'wrong'})).status,403);
+ assert.equal((await unitMutation(f,data,{},obs)).status,403);
+ assert.equal((await unitMutation(f,data,{PHASE8B_OWNER_UNIT_MUTATIONS_ENABLED:'false',PHASE8B_OWNER_DEMO_MUTATIONS_ENABLED:'true'})).status,403);
+ mockAccount(ADMIN_UID,{disabled:true});assert.equal((await unitMutation(f,data)).status,403);
+ mockAccount(ADMIN_UID);
+ await f.db.prepare("CREATE TRIGGER fail_unit_update BEFORE UPDATE ON unit_accounts BEGIN SELECT RAISE(ABORT,'local fixture'); END").run();
+ assert.equal((await unitMutation(f,data)).status,503);assert.deepEqual(await unitState(f),before);
 }));

@@ -859,3 +859,60 @@ test('Checkpoint transition/change during inspection, missing table and invalid 
  await f.db.prepare('DROP TABLE preview_owner_transfer_receipts').run();
  assert.equal((await decision86(f,cp)).allowPilot,false);
 }));
+
+async function cutoverCheckpoint87(owner,epoch,changedAt,history=[]){
+ const hash=Buffer.from(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(['preview-owner-cutover-checkpoint-v1',PROJECT_ID,HOST,owner,epoch,changedAt,history])))).toString('hex');
+ return {PHASE8B_OWNER_CUTOVER_LOCK:'locked',PHASE8B_OWNER_CUTOVER_CHECKPOINT:[epoch,owner,changedAt,hash].join(':')};
+}
+async function cutoverChain87(f){
+ const op='8'.repeat(32),nom='6'.repeat(32),created=now-90,accepted=now-70,changed=now-60,expires=created+1800,code='a'.repeat(64),address='b'.repeat(64);
+ await f.db.batch([
+  f.db.prepare("INSERT INTO preview_owner_nominations(nomination_id,code_hash,email_hash,nominated_by,created_at,expires_at,state,candidate_uid,accepted_at) VALUES(?,?,?,?,?,?,'accepted',?,?)").bind(nom,code,address,ADMIN_UID,created,expires,next,accepted),
+  f.db.prepare("INSERT INTO preview_owner_transfer_receipts(operation_id,nomination_id,old_uid,new_uid,old_epoch,new_epoch,old_changed_at,transferred_at,allowed) VALUES(?,?,?,?,1,2,?,?,1)").bind(op,nom,ADMIN_UID,next,now-100,changed),
+  f.db.prepare("UPDATE preview_owner_authority SET owner_uid=?,authority_epoch=2,changed_at=?").bind(next,changed)
+ ]);
+ return cutoverCheckpoint87(next,2,changed,[[op,nom,ADMIN_UID,next,1,2,now-100,changed,created,accepted,expires,code,address]]);
+}
+test('Cutover lock allows exact independent bootstrap checkpoint only in pilot; owner writes and candidate acceptance remain fenced',async()=>withD1(async f=>{
+ const lock=await cutoverCheckpoint87(ADMIN_UID,1,now-100),p=await f.mint();
+ mockAccount(ADMIN_UID);assert.equal((await f.run(create(p),lock)).status,201);
+ mockRole83(ADMIN_UID);assert.equal((await role83(f,root,lock)).status,200);
+ const x=await issue84(f,p);
+ mockNominee84();assert.equal((await nomination84(f,accept84(x),lock,nominee84)).status,200);
+ mockAccount(ADMIN_UID);
+ assert.equal((await f.run(save(p),{...lock,PHASE8B_OWNER_CUTOVER_LOCK:undefined})).status,403);
+ assert.equal((await f.run(save(p),{...lock,PHASE8B_OWNER_CUTOVER_CHECKPOINT:undefined})).status,403);
+ assert.equal((await f.run(save(p),{...lock,PHASE8B_OWNER_CUTOVER_CHECKPOINT:lock.PHASE8B_OWNER_CUTOVER_CHECKPOINT.replace(/.$/,x=>x==='a'?'b':'a')})).status,403);
+ assert.equal((await f.run(save(p),{...lock,PHASE8B_OWNER_AUTHORITY_MODE:'off'})).status,503);
+}));
+test('Cutover checkpoint admits transferred owner with complete retained chain, refuses bootstrap and OFF fallback',async()=>withD1(async f=>{
+ const lock=await cutoverChain87(f);
+ mockRole83(next);const r=await role83(f,future,lock);assert.equal(r.status,200);
+ assert.deepEqual(await r.json(),{mode:'preview-owner-role-diagnostic',role:'owner',authorityEpoch:2,authorityGranted:false});
+ mockRole83(ADMIN_UID);assert.equal((await role83(f,root,lock)).status,403);
+ for(const jwt of [root,future]){
+  assert.equal((await role83(f,jwt,{...lock,PHASE8B_OWNER_AUTHORITY_MODE:'off'},{})).status,503);
+  assert.equal((await role83(f,jwt,{...lock,PHASE8B_OWNER_AUTHORITY_MODE:undefined},{})).status,503);
+ }
+}));
+test('Cutover independent checkpoint rejects restored authority, deleted receipts and same-tuple history tampering',async()=>withD1(async f=>{
+ const lock=await cutoverChain87(f);
+ mockRole83(next);assert.equal((await role83(f,future,lock)).status,200);
+ await f.db.prepare("UPDATE preview_owner_nominations SET email_hash=?").bind('c'.repeat(64)).run();
+ mockRole83(next);assert.equal((await role83(f,future,lock)).status,403);
+ await f.db.prepare("UPDATE preview_owner_nominations SET email_hash=?").bind('b'.repeat(64)).run();
+ await f.db.prepare("DELETE FROM preview_owner_transfer_receipts").run();
+ assert.equal((await role83(f,future,lock)).status,403);
+ await f.db.prepare("UPDATE preview_owner_authority SET owner_uid=?,authority_epoch=1,changed_at=?").bind(ADMIN_UID,now-100).run();
+ mockRole83(ADMIN_UID);assert.equal((await role83(f,root,lock)).status,403);
+ assert.equal((await role83(f,root,{...lock,PHASE8B_OWNER_AUTHORITY_MODE:'off'},{})).status,503);
+}));
+test('Cutover lock denies missing table, malformed configuration and mismatched candidate tenure before mutation',async()=>withD1(async f=>{
+ const lock=await cutoverCheckpoint87(ADMIN_UID,1,now-100),p=await f.mint(),x=await issue84(f,p),before=await rows84(f);
+ const bad={...lock,PHASE8B_OWNER_CUTOVER_CHECKPOINT:'02:invalid'};
+ mockNominee84();assert.equal((await nomination84(f,accept84(x),bad,nominee84)).status,403);
+ await f.db.prepare('DROP TABLE preview_owner_transfer_receipts').run();
+ assert.equal((await nomination84(f,accept84(x),lock,nominee84)).status,403);
+ mockAccount(ADMIN_UID);assert.equal((await f.run(create(p),lock)).status,403);
+ assert.deepEqual(await rows84(f),before);assert.deepEqual(await f.rows(),[]);
+}));

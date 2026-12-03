@@ -5,6 +5,7 @@ import {OWNER_FENCE,ownerDraftFenceBindings} from './phase6-synthetic-admin-draf
 import {verifyOwnerDirectoryRead,ownerReadDenied,readOwnerDirectoryRows} from './phase8b-owner-directory-results-read.mjs';
 import {ownerObserverManagementPilot} from './phase8b-owner-observer-management.mjs';
 import {readRuntimeOwnerAccount} from './phase8b-owner-runtime-account.mjs';
+import {ownerCutoverConfigured,readCutoverAuthority} from './phase8b-owner-cutover-lock.mjs';
 export const ownerInviteTenurePilot=env=>ownerObserverManagementPilot(env)&&env.PHASE8B_OWNER_INVITE_TENURE_PILOT_ENABLED==='true';
 const positive=n=>Number.isSafeInteger(n)&&n>0;
 const uidOK=x=>typeof x==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(x)&&!x.startsWith('student_');
@@ -43,8 +44,12 @@ export async function candidateContext(request,env,tenure,requireCurrentEmail=fa
     (requireCurrentEmail&&(account.emailVerified!==true||email(account.email)!==email(identity.email)))||
     !positive(account.validSince)||c.auth_time<=account.validSince||!positive(account.checkedAt)||account.checkedAt<start||account.checkedAt>finished||
     finished<start||finished-start>5||!fresh(finished))return null;
+  if(ownerCutoverConfigured(env)){
+   const verified=await readCutoverAuthority(snapshot,env,env.AUTH_DB_PREVIEW),row=verified?.results?.[0];
+   if(!row||row.owner_uid!==tenure.ownerUid||row.authority_epoch!==tenure.epoch||row.changed_at!==tenure.changedAt)return null;
+  }
   const deadline=Math.min(start+5,c.exp-1,c.auth_time+299);
-  if(finished>deadline)return null;
+  if(now()<finished||now()>deadline)return null;
   const args=ownerDraftFenceBindings({uid:tenure.ownerUid,epoch:tenure.epoch,changedAt:tenure.changedAt,notBefore:finished,deadline});
   return args?{uid:identity.uid,address:email(identity.email),args,authTime:c.auth_time,tokenExp:c.exp,fence:{uid:tenure.ownerUid,epoch:tenure.epoch,changedAt:tenure.changedAt,notBefore:finished,deadline}}:null;
  }catch{return null;}

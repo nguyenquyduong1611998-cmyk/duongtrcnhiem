@@ -223,6 +223,8 @@ jobs:
         run: node --test tests/phase9-question-bank-d1-draft.test.mjs
       - name: Phase 9C local exam preview selection and source isolation (offline)
         run: node --test tests/phase9-exam-preview.test.mjs
+      - name: Phase 9C immutable Admin exam snapshots and signed API (offline)
+        run: node --test tests/phase9-exam-draft.test.mjs
       - name: Phase 8B runtime source inventory and Owner integration gate (offline)
         run: node --test tests/phase8b-owner-runtime-inventory.test.mjs
       - name: Phase 8B runtime Owner diagnostic and all legacy endpoint fences (offline)
@@ -299,6 +301,15 @@ jobs:
           cp serverless/d1-phase9b-question-bank-draft.sql "$BASE/serverless/"
           cd "$BASE"
           env -i PATH="$PATH" HOME="$PWD/isolated-home" CI=true node --test tests/phase9-question-bank-d1.emulator.mjs
+
+      - name: Phase 9C actual immutable Admin exam snapshots (Miniflare local only)
+        run: |
+          BASE="$RUNNER_TEMP/owner-d1-pr65"
+          cp src/utils/phase9ExamPreview.mjs "$BASE/src/utils/"
+          cp tests/phase9-exam-draft.emulator.mjs "$BASE/tests/"
+          cp serverless/d1-phase9c-exam-drafts.sql "$BASE/serverless/"
+          cd "$BASE"
+          env -i PATH="$PATH" HOME="$PWD/isolated-home" CI=true node --test tests/phase9-exam-draft.emulator.mjs
 
   firestore-barrier-emulator:
     runs-on: ubuntu-latest

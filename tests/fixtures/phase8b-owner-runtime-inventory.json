@@ -1,5 +1,5 @@
 {
-  "base": "f217ba0b80d267a9d55a24fe911caeb4c9357306",
+  "base": "d453778391590a2feff658d86037efd07ec98458",
   "scope": "Tracked files under functions/, src/, serverless/, public/, scripts/ and repository root files; excludes tests/docs and workflow files.",
   "endpoints": [
     {
@@ -208,6 +208,15 @@
       "diagnosticMode": "diagnostic and lookup inspect; diagnostic-proof and separately opted-in draft-write-pilot issue/verify distinct proof purposes, no grant from preflight"
     },
     {
+      "path": "functions/api/phase9/admin/exam-drafts.js",
+      "method": "POST",
+      "principal": "fixed-owner",
+      "effect": "mixed",
+      "actions": "list/get/create",
+      "gate": "exact opted-in Preview host, default-OFF exam draft flag, isolated D1 binding, verified fixed Google Admin, bounded JSON, immutable server-derived snapshot, atomic bank version and capacity fence, idempotent exam ID",
+      "diagnosticMode": "blocked in every non-legacy mode or configured cutover; synthetic pilot only"
+    },
+    {
       "path": "functions/api/phase9/admin/question-bank.js",
       "method": "POST",
       "principal": "fixed-owner",
@@ -260,6 +269,7 @@
     "functions/_shared/phase8b-owner-runtime-account.mjs": "3bdef8667848685e450b91e98b298a5e100172dd",
     "functions/_shared/phase8b-owner-runtime-diagnostic.mjs": "2eabf6f26777520fe2c53f42d17f770304211d91",
     "functions/_shared/phase8b-owner-runtime-proof.mjs": "41caae81de955acee58ad91c91a57f161d6297e9",
+    "functions/_shared/phase9-exam-draft.mjs": "b92398612b04be57e59c4afdef9fa284c46a352d",
     "functions/_shared/phase9-question-bank-draft.mjs": "0f999ab44d89c96e95c8f43be2fdd9516c0dca32",
     "functions/_shared/staging-db-binding.mjs": "2fe938628f44d3cb556126d84d701def59e30193",
     "functions/_shared/synthetic-quiz.mjs": "3a99ff3a02d82709f182ddbfea7dea56602e35ad",
@@ -287,6 +297,7 @@
     "functions/api/phase6/results/admin.js": "e3e2198df8dd2416423ed71d04d7cf0a7100423c",
     "functions/api/phase6/results/student.js": "b0d7e541b0fab774bce58f4af7414de67ef89272",
     "functions/api/phase7/preflight.js": "54e6a5e99de735210b28f75cce70c9b94b3d9784",
+    "functions/api/phase9/admin/exam-drafts.js": "32e143318ecfe647a745a49ce1c1bea7f00ec214",
     "functions/api/phase9/admin/question-bank.js": "136726623e625d9fd2a4aae31c4a9a2d964f518e",
     "index.html": "699d4f4355f9daf66be5ebb7ce1171384c21abc8",
     "metadata.json": "c0d4fbbcae1285f87d46341cf44713ec8b698a15",
@@ -330,6 +341,7 @@
     "serverless/d1-phase8b-preview-owner-nominations.sql": "0a68444a210375f54fcb09b1f8fd67a1a86464d2",
     "serverless/d1-phase8b-preview-owner-transfer-receipts-draft.sql": "ff12cf87c52546da9d90ba43cc48e1a49783c066",
     "serverless/d1-phase9b-question-bank-draft.sql": "0709d3838fd3f1ffda774ef4565456f02f4598d1",
+    "serverless/d1-phase9c-exam-drafts.sql": "3d9b466860ff541c30ce74c24f1bdf1e1c92d6de",
     "serverless/d1-staging-schema.sql": "3e7fad26d982551bff254199dd8d23cfff9d647b",
     "src/App.tsx": "80b120ff8a2e0e358ee4881e75adb907a361af73",
     "src/components/AdminPanel.tsx": "2bcdb568728ad4f44a2986be5868e42de19edb68",

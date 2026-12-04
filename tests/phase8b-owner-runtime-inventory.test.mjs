@@ -16,7 +16,7 @@ test('review inventory covers every tracked runtime-scope file and exact Git blo
 });
 test('every API route has explicit method, principal, effect, actions and integration gate',()=>{
   const paths=tracked().filter(p=>p.startsWith('functions/api/'));
-  assert.equal(manifest.endpoints.length,25);
+  assert.equal(manifest.endpoints.length,26);
   assert.deepEqual(manifest.endpoints.map(x=>x.path).sort(),paths);
   for(const x of manifest.endpoints){
     assert.ok(['GET','POST'].includes(x.method),x.path);
@@ -26,8 +26,8 @@ test('every API route has explicit method, principal, effect, actions and integr
     assert.match(body,new RegExp('export async function onRequest'+(x.method==='GET'?'Get':'Post')+'\\b'),x.path);
     if(x.principal==='fixed-owner')assert.match(body,/await verifiedGoogleAdmin\(request\)/,x.path);
   }
-  assert.equal(manifest.endpoints.filter(x=>x.principal==='fixed-owner').length,10);
-  assert.equal(manifest.endpoints.filter(x=>x.principal.startsWith('fixed-owner')).length,14);
+  assert.equal(manifest.endpoints.filter(x=>x.principal==='fixed-owner').length,11);
+  assert.equal(manifest.endpoints.filter(x=>x.principal.startsWith('fixed-owner')).length,15);
 });
 test('current fixed UID and legacy browser/Firestore dependencies remain explicit NO-GO items',()=>{
   const auth=readFileSync('functions/_shared/auth.mjs','utf8');

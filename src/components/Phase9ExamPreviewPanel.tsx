@@ -7,8 +7,8 @@ const btn='rounded-md border border-[#1F4D36] bg-white px-3 py-2 text-sm font-se
 const field='mt-1 block w-full rounded border border-gray-300 bg-white p-2 text-sm';
 const PAGE_SIZE=20;
 // Mounted only for a clean, nonempty, acknowledged D1 version in the Admin bank panel.
-// No network, persistence, publishing or student projection.
-export function Phase9ExamPreviewPanel({questions,version}:{questions:ImportedQuestion[],version:number}){
+// Pure preview; optional parent callback exposes current preview to PR98 Admin panel.
+export function Phase9ExamPreviewPanel({questions,version,onPreviewChange}:{questions:ImportedQuestion[],version:number,onPreviewChange?:(preview:ExamPreview|null)=>void}){
  const [title,setTitle]=React.useState('Đề thi DEMO');
  const [minutes,setMinutes]=React.useState('15');
  const [mode,setMode]=React.useState<'manual'|'random'>('manual');
@@ -19,7 +19,8 @@ export function Phase9ExamPreviewPanel({questions,version}:{questions:ImportedQu
  const [previewPage,setPreviewPage]=React.useState(0);
  const [preview,setPreview]=React.useState<ExamPreview|null>(null);
  const [error,setError]=React.useState('');
- const clearPreview=()=>{setPreview(null);setPreviewPage(0);setError('');};
+ React.useLayoutEffect(()=>()=>onPreviewChange?.(null),[onPreviewChange]);
+ const clearPreview=()=>{onPreviewChange?.(null);setPreview(null);setPreviewPage(0);setError('');};
  const indices=searchQuestionBankDraft(questions,search);
  const pages=Math.max(1,Math.ceil(indices.length/PAGE_SIZE));
  const shown=indices.slice(page*PAGE_SIZE,(page+1)*PAGE_SIZE);
@@ -28,7 +29,7 @@ export function Phase9ExamPreviewPanel({questions,version}:{questions:ImportedQu
   clearPreview();
   const result=buildPhase9ExamPreview(questions,version,{title,minutes:Number(minutes),mode,indices:selected,count:Number(count)});
   if(!result.ok||!result.preview){setError(result.error);return;}
-  setPreview(result.preview);
+  setPreview(result.preview);onPreviewChange?.(result.preview);
  };
  return <section className="space-y-3 rounded-lg border border-[#BDD7C5] bg-white p-3 text-sm" aria-label="Phase 9C - tạo bản xem trước đề thi">
   <h3 className="font-semibold">Tạo đề thi từ ngân hàng — DEMO</h3>

@@ -7,6 +7,7 @@ import {ADMIN_UID,PROJECT_ID} from '../functions/_shared/auth.mjs';
 import {PHASE4_PILOT_PREVIEW_HOST as HOST} from '../functions/_shared/phase4-host-guard.mjs';
 import {onRequestPost as bankRoute} from '../functions/api/phase9/admin/question-bank.js';
 import {onRequestPost as route} from '../functions/api/phase9/admin/exam-drafts.js';
+import {prepareExamCreate,decodeExamCreate,decodeExamList,decodeExamGet,requestPhase9Exam} from '../src/utils/phase9ExamDraftClient.mjs';
 if(!globalThis.crypto)globalThis.crypto=webcrypto;
 const pair=await crypto.subtle.generateKey({name:'RSASSA-PKCS1-v1_5',hash:'SHA-256',modulusLength:2048,publicExponent:new Uint8Array([1,0,1])},true,['sign','verify']);
 const jwk={...await crypto.subtle.exportKey('jwk',pair.publicKey),kid:'phase9-miniflare-test'};
@@ -53,5 +54,30 @@ test('actual local D1 route: atomic immutable snapshot, same-ID replay, concurre
   assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM phase9_exam_drafts').first()).n,100);
   assert.equal((await (await send({action:'list'})).json()).exams.length,100);
   assert.deepEqual(await db.prepare('SELECT * FROM unchanged').first(),{id:1,value:'DEMO'});
+ }finally{await mf.dispose();}
+});
+
+test('PR98 browser transport against actual local D1: save lost response, read from second session, replay after bank change',async()=>{
+ const mf=new Miniflare({modules:true,script:"export default {fetch(){return new Response('offline only',{status:404})}}",host:'127.0.0.1',port:0,cf:false,compatibilityDate:'2026-01-28',d1Persist:false,d1Databases:{TARGET:'00000000-0000-4000-8000-000000000098'}});
+ try{
+  const db=await mf.getD1Database('TARGET');
+  for(const file of ['d1-phase9b-question-bank-draft.sql','d1-phase9c-exam-drafts.sql'])await db.prepare(readFileSync('serverless/'+file,'utf8').replace(/^--.*$/gm,'').trim()).run();
+  const env={AUTH_DB_PREVIEW:db,AUTH_DB:{prepare(){throw Error('wrong binding');}},STAGING_AUTH_ENABLED:'true',FIREBASE_PROJECT_ID:PROJECT_ID,FIREBASE_SERVICE_ACCOUNT_EMAIL:'fake@example.invalid',FIREBASE_PRIVATE_KEY:'FAKE',PHASE4_STAGING_HOSTNAME:HOST,PHASE4_PREVIEW_HOST_OPT_IN:'true',PHASE9_EXAM_DRAFT_ENABLED:'true',PHASE9_QUESTION_BANK_DRAFT_ENABLED:'true'};
+  const bank=(version,questions)=>bankRoute({request:new Request('https://'+HOST+'/api/phase9/admin/question-bank',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+admin},body:JSON.stringify({action:'save',version,questions,synthetic:true})}),env});
+  assert.equal((await bank(0,[q,q2])).status,200);
+  const b=prepareExamCreate({sourceVersion:1,title:'Đề PR98',minutes:30,mode:'random',indices:[1,0],questions:[q2,q]},()=> 'a'.repeat(32));
+  let lose=true,calls=0;
+  const send=async(path,init)=>{calls++;assert.equal(init.credentials,'same-origin');assert.equal(init.redirect,'error');const r=await route({request:new Request('https://'+HOST+path,init),env});if(lose&&JSON.parse(init.body).action==='create'){lose=false;assert.equal(r.status,200);throw Error('lost response');}return r;};
+  const client=(body,jwt=admin)=>requestPhase9Exam({body,getToken:async()=>jwt,isCurrent:()=>true,send});
+  await assert.rejects(client(b),/lost response/);assert.equal(calls,1);
+  const second=await token(ADMIN_UID);
+  const list=decodeExamList(await client({action:'list'},second));assert.equal(list.length,1);assert.equal(list[0].examId,b.examId);assert.equal(list[0].questionCount,2);
+  const detail=decodeExamGet(await client({action:'get',examId:b.examId},second),b.examId);assert.deepEqual(detail.questions,[q2,q]);assert.deepEqual(detail.indices,[1,0]);
+  assert.equal((await bank(1,[q])).status,200);
+  assert.equal(decodeExamCreate(await client(b),b).createdAt,detail.createdAt);
+  assert.deepEqual(decodeExamGet(await client({action:'get',examId:b.examId}),b.examId),detail);
+  await assert.rejects(client({...b,examId:'p9_exam_'+'b'.repeat(32)}),/SOURCE_VERSION_CONFLICT/);
+  for(const who of [student,observer])await assert.rejects(client({action:'get',examId:b.examId},who),/ADMIN_AUTH_REQUIRED/);
+  assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM phase9_exam_drafts').first()).n,1);
  }finally{await mf.dispose();}
 });

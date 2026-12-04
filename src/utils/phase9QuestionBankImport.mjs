@@ -66,7 +66,12 @@ export function parseQuestionBankImport(source,format){
  }else if(format==='json'){
   try{rows=JSON.parse(source);}catch{return failed([issue(0,'JSON không đúng cú pháp.')]);}
  }else return failed([issue(0,'Chỉ hỗ trợ CSV và JSON.')]);
- if(!Array.isArray(rows)||rows.length<1||rows.length>MAX_IMPORT_QUESTIONS)return failed([issue(0,'Cần mảng từ 1 đến 500 câu hỏi.')]);
+ return validateQuestionBankRows(rows,offset);
+}
+/** Validate imported or edited rows with the same field and duplicate rules.
+ * @param {unknown} rows @param {number} offset @param {boolean} allowEmpty @returns {ImportResult} */
+export function validateQuestionBankRows(rows,offset=0,allowEmpty=false){
+ if(!Array.isArray(rows)||rows.length<(allowEmpty?0:1)||rows.length>MAX_IMPORT_QUESTIONS)return failed([issue(0,allowEmpty?'Tối đa 500 câu hỏi.':'Cần mảng từ 1 đến 500 câu hỏi.')]);
  /** @type {ImportedQuestion[]} */
  const questions=[];
  /** @type {ImportIssue[]} */
@@ -95,4 +100,25 @@ export function parseQuestionBankBytes(bytes,format){
  if(!(bytes instanceof ArrayBuffer)||bytes.byteLength>MAX_IMPORT_BYTES)return failed([issue(0,'Tệp vượt giới hạn 512 KiB.')]);
  try{return parseQuestionBankImport(new TextDecoder('utf-8',{fatal:true}).decode(bytes),format);}
  catch{return failed([issue(0,'Tệp phải được mã hóa UTF-8.')]);}
+}
+
+/** Local-only, immutable draft change. Original rows remain untouched on failure.
+ * @param {ImportedQuestion[]} questions
+ * @param {{type:'add',question:ImportedQuestion}|{type:'edit',index:number,question:ImportedQuestion}|{type:'delete',index:number}} action
+ * @returns {ImportResult} */
+export function changeQuestionBankDraft(questions,action){
+ if(!Array.isArray(questions)||questions.length>MAX_IMPORT_QUESTIONS||!action)return failed([issue(0,'Bản nháp không hợp lệ.')]);
+ const next=questions.slice();
+ if(action.type==='add')next.push(action.question);
+ else if(action.type==='edit'||action.type==='delete'){
+  if(!Number.isInteger(action.index)||action.index<0||action.index>=next.length)return failed([issue(0,'Câu hỏi không còn tồn tại.')]);
+  if(action.type==='edit')next[action.index]=action.question;else next.splice(action.index,1);
+ }else return failed([issue(0,'Thao tác không hợp lệ.')]);
+ return validateQuestionBankRows(next,0,true);
+}
+/** Return original row indices, never indices of filtered or paginated rows.
+ * @param {ImportedQuestion[]} questions @param {string} search @returns {number[]} */
+export function searchQuestionBankDraft(questions,search){
+ const query=key(search);
+ return questions.flatMap((q,i)=>!query||[q.text,...q.options,q.explanation].some(s=>key(s).includes(query))?[i]:[]);
 }

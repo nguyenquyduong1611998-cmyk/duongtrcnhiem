@@ -1,5 +1,5 @@
 {
-  "base": "23bd01cffebe48202377fb1fba69b6466717c457",
+  "base": "4f4954aa8042b68c0611538ce20c377ba6e3a116",
   "scope": "Tracked files under functions/, src/, serverless/, public/, scripts/ and repository root files; excludes tests/docs and workflow files.",
   "endpoints": [
     {
@@ -338,7 +338,7 @@
     "src/components/Phase8bObserverManagementPanel.tsx": "151780f714851964852ad77185983dde53603a89",
     "src/components/Phase8bOwnerNominationPanel.tsx": "641b47315bbeca1bc54b2aa075d84fdb016436a3",
     "src/components/Phase8bSafariGoogleHelp.tsx": "d35a680afa0b8bfd861694885f03bd516c756024",
-    "src/components/Phase9QuestionBankImportPanel.tsx": "0a29dd849dff925a728889c058d6d03ace547bf2",
+    "src/components/Phase9QuestionBankImportPanel.tsx": "8898f8ed58258f0696ab269a505670fb1038825c",
     "src/components/QuizFlow.tsx": "d256a9a67347a25d68e64ca2c92912e737e02859",
     "src/components/StagingDemoQuizPanel.tsx": "ec954e32904ae024a40903e43b161def54fbdfbd",
     "src/components/SyntheticD1AccountsPanel.tsx": "31d3433b814c3590659f7795b7d4529e71ce05ed",
@@ -357,9 +357,9 @@
     "src/utils/phase5SyntheticSubmission.ts": "963e7b27bb1a8adf1a84fe3765a465c50fe9465b",
     "src/utils/phase6AdminDrafts.ts": "c990b596fadd4ab9f23715f0fc38b034f5289e2b",
     "src/utils/phase6ExamTime.ts": "2d121cf7ee479bd315669b24bee7ec079fa60f49",
-    "src/utils/phase6fPreviewPwa.ts": "a9e4c3f32db3b73ce1bfaedbb711434254adf5ef",
     "src/utils/phase6Results.ts": "d01d2d157d965b20c2bf17d0f6635763824a911a",
     "src/utils/phase6StudentExam.ts": "59566a51d5138a0903f407063be63edb623e8570",
+    "src/utils/phase6fPreviewPwa.ts": "a9e4c3f32db3b73ce1bfaedbb711434254adf5ef",
     "src/utils/phase7HistoryReadGate.ts": "556f2897e219be507a8a6a8cd3133f28879a0a2b",
     "src/utils/phase7PreviewPreflight.ts": "d6f07e138bc40e1f464022944cbdb6bb1786fbdd",
     "src/utils/phase7SessionRefresh.ts": "e4f40ceba3ea668c0fa757358843d743dcec6a6a",
@@ -369,7 +369,7 @@
     "src/utils/phase8bIosGoogleAuth.ts": "41b44c3d38bc59642e1a834aa8e77f7ed8290da4",
     "src/utils/phase8bLegacyFirestorePause.ts": "a2c8936f994ed1ad965589b155081b29cc81b6c8",
     "src/utils/phase8bPreviewStudentSession.ts": "f173ec43516600647560a74c6676b5079c84b60c",
-    "src/utils/phase9QuestionBankImport.mjs": "384c343033204b062e53cc3ee5551ba21409c279",
+    "src/utils/phase9QuestionBankImport.mjs": "c212cea10aada2fa9c9a221efb37f46ba8537726",
     "src/utils/quizDuration.ts": "a31e0ed1858589fc01738b89ad146988d653fe68",
     "src/utils/serverlessAuth.ts": "a259c3e7450bed45767b6c3ea174afd3514daff9",
     "src/utils/stagingD1Preflight.ts": "7d0276a2c59ede4f3ad07c51c5ee1d30cb592786",

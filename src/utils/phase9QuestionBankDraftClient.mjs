@@ -31,9 +31,10 @@ export async function requestPhase9Draft({getToken,isCurrent,body,signal,send=gl
  const token=await getToken();
  check();
  if(typeof token!=='string'||!token||token.length>8192)throw Error('SESSION_CHANGED');
+ // Cloudflare Access needs its existing same-origin cookie; never follow redirects.
  const response=await send('/api/phase9/admin/question-bank',{
   method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+token},
-  body:JSON.stringify(body),cache:'no-store',credentials:'omit',redirect:'error',signal,
+  body:JSON.stringify(body),cache:'no-store',credentials:'same-origin',redirect:'error',signal,
  });
  check();
  if(!response.ok)throw Error(response.status===409?'VERSION_CONFLICT':response.status===403?'ADMIN_AUTH_REQUIRED':response.status===404?'DISABLED':response.status===413?'BODY_TOO_LARGE':'REQUEST_FAILED');

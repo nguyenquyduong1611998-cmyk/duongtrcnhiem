@@ -1,5 +1,5 @@
 {
-  "base": "153105a337e2e51b83bb26d2a2acd4789ebd4f20",
+  "base": "6cfab4b2c767051830d528eabf5935c95cb5370b",
   "scope": "Tracked files under functions/, src/, serverless/, public/, scripts/ and repository root files; excludes tests/docs and workflow files.",
   "endpoints": [
     {
@@ -331,7 +331,7 @@
     "serverless/d1-phase8b-preview-owner-transfer-receipts-draft.sql": "ff12cf87c52546da9d90ba43cc48e1a49783c066",
     "serverless/d1-phase9b-question-bank-draft.sql": "0709d3838fd3f1ffda774ef4565456f02f4598d1",
     "serverless/d1-staging-schema.sql": "3e7fad26d982551bff254199dd8d23cfff9d647b",
-    "src/App.tsx": "c8d33df7097b888162bc5a14298d9fe00ea1a3b3",
+    "src/App.tsx": "7175d7a6486d271032b491ea5e0d4680ea9b3d47",
     "src/components/AdminPanel.tsx": "2bcdb568728ad4f44a2986be5868e42de19edb68",
     "src/components/CandidateDetailModal.tsx": "ab4f6586971e1bbce071f64e164aac3b84bd0422",
     "src/components/CloudStorageModal.tsx": "d0de40b608c5106da620f45aa22df8187b0d6305",
@@ -350,7 +350,7 @@
     "src/components/Phase8bObserverManagementPanel.tsx": "151780f714851964852ad77185983dde53603a89",
     "src/components/Phase8bOwnerNominationPanel.tsx": "641b47315bbeca1bc54b2aa075d84fdb016436a3",
     "src/components/Phase8bSafariGoogleHelp.tsx": "d35a680afa0b8bfd861694885f03bd516c756024",
-    "src/components/Phase9QuestionBankImportPanel.tsx": "8898f8ed58258f0696ab269a505670fb1038825c",
+    "src/components/Phase9QuestionBankImportPanel.tsx": "6202d3030b51ecd905926ddcdca458abbd5af371",
     "src/components/QuizFlow.tsx": "d256a9a67347a25d68e64ca2c92912e737e02859",
     "src/components/StagingDemoQuizPanel.tsx": "ec954e32904ae024a40903e43b161def54fbdfbd",
     "src/components/SyntheticD1AccountsPanel.tsx": "31d3433b814c3590659f7795b7d4529e71ce05ed",
@@ -381,6 +381,7 @@
     "src/utils/phase8bIosGoogleAuth.ts": "41b44c3d38bc59642e1a834aa8e77f7ed8290da4",
     "src/utils/phase8bLegacyFirestorePause.ts": "a2c8936f994ed1ad965589b155081b29cc81b6c8",
     "src/utils/phase8bPreviewStudentSession.ts": "f173ec43516600647560a74c6676b5079c84b60c",
+    "src/utils/phase9QuestionBankDraftClient.mjs": "1235227555805d9443835b2b7a0ab0dfd639dfc6",
     "src/utils/phase9QuestionBankImport.mjs": "c212cea10aada2fa9c9a221efb37f46ba8537726",
     "src/utils/quizDuration.ts": "a31e0ed1858589fc01738b89ad146988d653fe68",
     "src/utils/serverlessAuth.ts": "a259c3e7450bed45767b6c3ea174afd3514daff9",

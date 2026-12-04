@@ -25,7 +25,13 @@ test('staging uses a separate admin UID without changing production UID', () => 
   assert.match(stagingRules, /request\.auth\.uid == 'aV2S9WYo4tg8XZQSE9snzjeBU203'/);
   assert.match(productionRules, /request\.auth\.uid == '3zPu6ZrPGLfDNsms17mxHrEwfUF2'/);
   assert.doesNotMatch(productionRules, /aV2S9WYo4tg8XZQSE9snzjeBU203/);
-  assert.match(firebase, /export const IS_FIREBASE_STAGING = import\.meta\.env\.VITE_FIREBASE_ENV === 'staging'/);
+  assert.match(firebase, /export const IS_FIREBASE_STAGING = shouldUseStagingFirebase\(/);
+  assert.match(firebase, /import\.meta\.env\.VITE_FIREBASE_ENV/);
+  assert.match(firebase, /window\.location\.hostname/);
+  const resolver = read('src/utils/firebaseStagingHost.ts');
+  assert.match(resolver, /FIREBASE_TEST_PAGES_HOST='duongtrcnhiem-test\.pages\.dev'/);
+  assert.match(resolver, /actualHostname\.endsWith\('\.'\+FIREBASE_TEST_PAGES_HOST\)/);
+  assert.match(resolver, /viteFlag==='staging'/);
 });
 
 test('staging managed accounts require password hashes, not plaintext', () => {
@@ -77,7 +83,7 @@ test('staging smoke test uses isolated Admin-only sync_probes collection', () =>
   assert.match(sync, /await setDoc\(ref,/);
   assert.match(sync, /await getDoc\(ref\)/);
   assert.match(sync, /await deleteDoc\(ref\)/);
-  assert.match(app, /onTestWrite=\{IS_FIREBASE_STAGING \? handleTestStagingWrite : undefined\}/);
+  assert.match(app, /onTestWrite=\{!legacyFirestorePaused && IS_FIREBASE_STAGING \? handleTestStagingWrite : undefined\}/);
 });
 
 test('synthetic topic does not replace or leak ordinary local study data', () => {
@@ -88,8 +94,8 @@ test('synthetic topic does not replace or leak ordinary local study data', () =>
   assert.ok(sync.includes('export async function readStagingTestTopic'));
   assert.ok(sync.includes('export async function deleteStagingTestTopic'));
   assert.ok(sync.includes("collection(db, 'managed_accounts')") || sync.includes("'managed_accounts'"));
-  assert.match(app, /onCreateTestTopic=\{IS_FIREBASE_STAGING/);
-  assert.match(app, /onReadTestTopic=\{IS_FIREBASE_STAGING \? readStagingTestTopic : undefined\}/);
+  assert.match(app, /onCreateTestTopic=\{!legacyFirestorePaused && IS_FIREBASE_STAGING && cloudState.connected && cloudState.isCloudAdmin && currentUser\?\.role === 'admin' \? handleCreateStagingTestTopic : undefined\}/);
+  assert.match(app, /onReadTestTopic=\{!legacyFirestorePaused && IS_FIREBASE_STAGING \? readStagingTestTopic : undefined\}/);
 });
 
 test('staging synthetic topic never persists as a normal local topic or overwrites real topics', () => {
@@ -125,7 +131,7 @@ test('synthetic account test contains no real credentials or sensitive fields', 
 test('staging normal account, topic, result uploads and bulk sync stay blocked', () => {
   assert.ok(app.includes('if (!IS_FIREBASE_STAGING && cloudState.connected && firebaseUser)'));
   assert.ok(app.includes('if (IS_FIREBASE_STAGING) {\n      setCloudState((prev) => ({'));
-  assert.ok(app.includes('onReadTestAccount={IS_FIREBASE_STAGING ? readStagingAccountProbe : undefined}'));
+  assert.ok(app.includes('onReadTestAccount={!legacyFirestorePaused && IS_FIREBASE_STAGING ? readStagingAccountProbe : undefined}'));
   assert.ok(app.includes('disableBulkSync={IS_FIREBASE_STAGING}'));
 });
 
@@ -185,9 +191,11 @@ test('cross-student read and delete probes must be denied by Firestore Rules', (
 
 test('staging Admin UI requires cloud-verified Google Admin UID, not localStorage role', () => {
   const navbar = read('src/components/Navbar.tsx');
-  assert.ok(app.includes('const adminAccessAllowed = !IS_FIREBASE_STAGING || ('));
-  assert.ok(app.includes('firebaseUser?.uid === BOOTSTRAPPED_ADMIN_UID'));
-  assert.ok(app.includes('cloudState.isCloudAdmin'));
+  const gate = between(app, 'const adminAccessAllowed =', '// Serialize all Firestore writes');
+  // Both modes must retain their independent gates; never accept a local role alone.
+  assert.match(gate, /legacyFirestorePaused \? hasPausedPreviewAdminSession\(/);
+  assert.match(gate, /currentUser\?\.role, cloudState.connected, BOOTSTRAPPED_ADMIN_UID,\s*firebaseUser\?\.uid\?\?null,auth.currentUser\?\.uid\?\?null,verifiedAdminUid,\s*!!firebaseUser&&auth.currentUser===firebaseUser,/);
+  assert.match(gate, /\) : !IS_FIREBASE_STAGING \|\| \(\s*currentUser\?\.role === 'admin' &&\s*cloudState.connected &&\s*cloudState.isCloudAdmin &&\s*firebaseUser\?\.uid === BOOTSTRAPPED_ADMIN_UID &&\s*auth.currentUser\?\.uid === BOOTSTRAPPED_ADMIN_UID\s*\)/);
   assert.ok(app.includes('adminAccessAllowed={adminAccessAllowed}'));
   assert.ok(app.includes("activeTab === 'admin' && currentUser.role === 'admin' && adminAccessAllowed"));
   assert.ok(app.includes('if (IS_FIREBASE_STAGING && !adminAccessAllowed)'));

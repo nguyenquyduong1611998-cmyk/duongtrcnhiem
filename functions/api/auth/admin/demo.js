@@ -1,16 +1,50 @@
+import {ownerDirectoryResultsPilot,verifyOwnerDirectoryRead,ownerReadDenied} from '../../../_shared/phase8b-owner-directory-results-read.mjs';
+import {legacyOwnerRoutesAllowed,ownerMaintenanceResponse} from '../../../_shared/phase8b-owner-runtime-diagnostic.mjs';
+import {PHASE4_PILOT_PREVIEW_HOST,isApprovedPhase4StagingHost} from '../../../_shared/phase4-host-guard.mjs';
+import {listPreviewDemoAccounts,deleteUnusedPreviewDemoAccount,changePreviewDemoAccountStatus,resetPreviewDemoAccountPassword,mutateOwnerFencedDemoAccount} from '../../../_shared/phase8b-demo-directory.mjs';
+import {bindStagingDatabaseForRequest} from '../../../_shared/staging-db-binding.mjs';
 import {
   requireStaging,json,checkRequest,smallJson,verifiedGoogleAdmin,
   usernameKey,hashPassword,randomPassword,noSecrets
 } from '../../../_shared/auth.mjs';
 
 export async function onRequestPost({request,env}){
+  const pilot=ownerDirectoryResultsPilot(env);
+  if(!legacyOwnerRoutesAllowed(env)&&!pilot)return ownerMaintenanceResponse();
+  env=bindStagingDatabaseForRequest(env,request);
   const invalid=checkRequest(request);
   if(invalid)return invalid;
   try{requireStaging(env);}catch{return noSecrets();}
-  if(!await verifiedGoogleAdmin(request))return json({error:'ADMIN_AUTH_REQUIRED'},403);
+  if (!pilot&&!await verifiedGoogleAdmin(request))return json({error:'ADMIN_AUTH_REQUIRED'},403);
   let data;
   try{data=await smallJson(request);}catch{return json({error:'INVALID_REQUEST'},400);}
+  if(pilot){
+    try{
+      const actions={list:['action']};
+      if(env.PHASE8B_OWNER_DEMO_MUTATIONS_ENABLED==='true'){
+        Object.assign(actions,{create:['action'],lock:['action','username','expectedVersion'],unlock:['action','username','expectedVersion'],'reset-password':['action','username','expectedVersion'],delete:['action','username','expectedVersion']});
+      }
+      const verified=await verifyOwnerDirectoryRead(request,env,data,actions);
+      if(!verified)return ownerReadDenied();
+      if(verified.payload.action==='list')return await listPreviewDemoAccounts(env.AUTH_DB,verified.fence);
+      return await mutateOwnerFencedDemoAccount(env.AUTH_DB,verified.payload,verified.fence);
+    }catch{return json({error:'D1_DIRECTORY_FAILED'},503);}
+  }
   const action=data.action;
+  const preview=new URL(request.url).hostname===PHASE4_PILOT_PREVIEW_HOST;
+  if(action==='list'||action==='lock'||action==='unlock'||action==='reset-password'||(preview&&action==='delete')){
+    if(!preview||!isApprovedPhase4StagingHost(request,env))return json({error:'PREVIEW_ONLY'},403);
+    if(Object.keys(data).sort().join(',')!==(action==='list'?'action':action==='reset-password'?'action,expectedVersion,username':'action,username'))return json({error:'INVALID_REQUEST'},400);
+    try{
+      if(action==='list')return await listPreviewDemoAccounts(env.AUTH_DB);
+      if(action==='reset-password')return await resetPreviewDemoAccountPassword(env.AUTH_DB,data.username,data.expectedVersion);
+      if(action==='lock'||action==='unlock')return await changePreviewDemoAccountStatus(env.AUTH_DB,data.username,action==='unlock');
+      return await deleteUnusedPreviewDemoAccount(env.AUTH_DB,data.username);
+    }catch(error){
+      console.error('Preview DEMO directory category:',error?.name||'unknown');
+      return json({error:action==='list'?'D1_DIRECTORY_FAILED':action==='delete'?'D1_DELETE_FAILED':action==='reset-password'?'D1_RESET_FAILED':'D1_STATUS_FAILED'},503);
+    }
+  }
   if(action!=='create' && action!=='delete')return json({error:'INVALID_ACTION'},400);
   let phase = 'unknown';
   try{

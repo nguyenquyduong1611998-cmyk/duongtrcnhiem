@@ -1,0 +1,49 @@
+// @ts-expect-error Bun runtime test imports aren't in browser TS declarations.
+import {test,expect} from 'bun:test';
+import {readFileSync} from 'node:fs';
+import {needsPreviewSafari,PREVIEW_SAFARI_URL} from '../src/utils/phase8bIosGoogleAuth';
+const host='feature-staging-demo-quiz-pi.duongtrcnhiem-test.pages.dev';
+const ios={staging:true,hostname:host,userAgent:'Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X)',platform:'iPhone',maxTouchPoints:5,standalone:true,standaloneDisplay:false};
+test('only iOS standalone exact staging Preview uses Safari guidance',()=>{
+  expect(needsPreviewSafari(ios)).toBe(true);
+  expect(needsPreviewSafari({...ios,standalone:false,standaloneDisplay:true})).toBe(true);
+  expect(needsPreviewSafari({...ios,userAgent:'Mozilla/5.0 (Macintosh; Intel Mac OS X)',platform:'MacIntel',maxTouchPoints:5})).toBe(true);
+  expect(needsPreviewSafari({...ios,userAgent:'Mozilla/5.0 (iPad)',platform:'iPad'})).toBe(true);
+  expect(needsPreviewSafari({...ios,standalone:false,standaloneDisplay:false})).toBe(false);
+  expect(needsPreviewSafari({...ios,userAgent:'Mozilla/5.0 (Windows NT 10.0)',platform:'Win32',maxTouchPoints:0})).toBe(false);
+  expect(needsPreviewSafari({...ios,userAgent:'Mozilla/5.0 (Linux; Android 16)',platform:'Linux',maxTouchPoints:5})).toBe(false);
+  expect(needsPreviewSafari({...ios,userAgent:'Mozilla/5.0 (Macintosh)',platform:'MacIntel',maxTouchPoints:0})).toBe(false);
+  expect(needsPreviewSafari({...ios,staging:false})).toBe(false);
+  for(const hostname of ['',host+'.invalid','duongtrcnhiem-test.pages.dev','other.duongtrcnhiem-test.pages.dev'])expect(needsPreviewSafari({...ios,hostname})).toBe(false);
+});
+test('fixed HTTPS Preview URL contains no token, invite or redirect parameter',()=>{
+  const url=new URL(PREVIEW_SAFARI_URL);
+  expect(url.protocol).toBe('https:');expect(url.hostname).toBe(host);
+  expect(url.pathname).toBe('/');expect(url.search).toBe('');expect(url.hash).toBe('');
+  expect(url.username).toBe('');expect(url.password).toBe('');
+});
+test('Google popup bypassed on iOS PWA, Safari flow and learner login retained',()=>{
+  const firebase=readFileSync('src/firebase.ts','utf8');
+  const handler=firebase.slice(firebase.indexOf('export async function signInWithGoogleCloud'));
+  expect(handler.indexOf('if(needsPreviewSafariNow(IS_FIREBASE_STAGING))throw')).toBeGreaterThanOrEqual(0);
+  expect(handler.indexOf('if(needsPreviewSafariNow(IS_FIREBASE_STAGING))throw')).toBeLessThan(handler.indexOf('await signInWithPopup(auth, googleProvider)'));
+  const login=readFileSync('src/components/LoginScreen.tsx','utf8');
+  expect(login).toContain('!!strictPreviewLogin&&needsPreviewSafariNow(true)');
+  expect(login).toContain('|| useSafariForGoogle) return;');
+  expect(login).toContain('<Phase8bSafariGoogleHelp purpose="admin"/>');
+  expect(login).toContain('const err = await onLogin(trimmedUser, password)');
+  const ui=readFileSync('src/components/Phase8bGoogleInvitePanel.tsx','utf8');
+  const candidate=ui.slice(ui.indexOf('function Phase8bCandidateInvitePanel'));
+  expect(candidate.indexOf('||needsPreviewSafariNow(IS_FIREBASE_STAGING))return;')).toBeGreaterThanOrEqual(0);
+  expect(candidate.indexOf('||needsPreviewSafariNow(IS_FIREBASE_STAGING))return;')).toBeLessThan(candidate.indexOf('initializeApp(stagingConfig'));
+  expect(candidate).toContain('if(needsPreviewSafariNow(IS_FIREBASE_STAGING))return <Phase8bSafariGoogleHelp purpose="observer"/>;');
+  expect(candidate).toContain('await signInWithPopup(candidateAuth,provider)');
+  expect(candidate).toContain('inMemoryPersistence,popupRedirectResolver:browserPopupRedirectResolver');
+});
+test('Safari handoff only copies fixed public URL and explains separate sessions',()=>{
+  const help=readFileSync('src/components/Phase8bSafariGoogleHelp.tsx','utf8');
+  expect(help).toContain('navigator.clipboard.writeText(PREVIEW_SAFARI_URL)');
+  expect(help).toContain('readOnly value={PREVIEW_SAFARI_URL}');
+  expect(help).toContain('Phiên Google không tự chuyển về PWA');
+  expect(help).not.toMatch(/getIdToken|signInWithCustomToken|localStorage|sessionStorage|window\.open|location\.assign|postMessage|fetch\(/);
+});

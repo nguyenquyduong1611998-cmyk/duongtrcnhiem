@@ -7,6 +7,7 @@ interface NavbarProps {
   currentUser: UserAccount;
   activeTab: MainTab;
   cloudConnected: boolean;
+  legacyFirestorePaused?: boolean;
   adminAccessAllowed: boolean;
   onSelectTab: (tab: MainTab) => void;
   onOpenCloudStorage: () => void;
@@ -19,6 +20,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   currentUser,
   activeTab,
   cloudConnected,
+  legacyFirestorePaused = false,
   adminAccessAllowed,
   onSelectTab,
   onOpenCloudStorage,
@@ -119,7 +121,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           >
             <Cloud className="w-3.5 h-3.5" />
             <span className="hidden sm:inline">
-              {cloudConnected ? 'Đã lưu đám mây' : 'Lưu đám mây'}
+              {legacyFirestorePaused ? 'Dữ liệu D1' : cloudConnected ? 'Đã lưu đám mây' : 'Lưu đám mây'}
             </span>
           </motion.button>
           <motion.button

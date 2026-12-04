@@ -1,5 +1,5 @@
 {
-  "base": "6cfab4b2c767051830d528eabf5935c95cb5370b",
+  "base": "36313f3df52a8f9a1e9d0f87191c0314a875585d",
   "scope": "Tracked files under functions/, src/, serverless/, public/, scripts/ and repository root files; excludes tests/docs and workflow files.",
   "endpoints": [
     {
@@ -381,7 +381,7 @@
     "src/utils/phase8bIosGoogleAuth.ts": "41b44c3d38bc59642e1a834aa8e77f7ed8290da4",
     "src/utils/phase8bLegacyFirestorePause.ts": "a2c8936f994ed1ad965589b155081b29cc81b6c8",
     "src/utils/phase8bPreviewStudentSession.ts": "f173ec43516600647560a74c6676b5079c84b60c",
-    "src/utils/phase9QuestionBankDraftClient.mjs": "1235227555805d9443835b2b7a0ab0dfd639dfc6",
+    "src/utils/phase9QuestionBankDraftClient.mjs": "908ffb85aa0d0ffbd5f88fdb263bafa35f959d38",
     "src/utils/phase9QuestionBankImport.mjs": "c212cea10aada2fa9c9a221efb37f46ba8537726",
     "src/utils/quizDuration.ts": "a31e0ed1858589fc01738b89ad146988d653fe68",
     "src/utils/serverlessAuth.ts": "a259c3e7450bed45767b6c3ea174afd3514daff9",

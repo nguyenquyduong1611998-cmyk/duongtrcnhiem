@@ -23,11 +23,11 @@ test('server response is validated; never trust malformed version or questions',
 });
 const json=x=>new Response(JSON.stringify(x));
 const opts=(send,overrides={})=>({getToken:async()=> 'synthetic-token',isCurrent:()=>true,body:{action:'load'},send,...overrides});
-test('only same-origin fixed POST, no cookies/cache/redirect or retry',async()=>{
+test('only same-origin fixed POST, Access cookies, no cache/redirect or retry',async()=>{
  let count=0;
  const result=await requestPhase9Draft(opts(async(url,init)=>{
   count++;assert.equal(url,'/api/phase9/admin/question-bank');assert.equal(init.method,'POST');
-  assert.equal(init.cache,'no-store');assert.equal(init.credentials,'omit');assert.equal(init.redirect,'error');
+  assert.equal(init.cache,'no-store');assert.equal(init.credentials,'same-origin');assert.equal(init.redirect,'error');
   assert.equal(init.headers.authorization,'Bearer synthetic-token');assert.deepEqual(JSON.parse(init.body),{action:'load'});
   return json({version:0,questions:[],updatedAt:null});
  }));
@@ -56,4 +56,26 @@ test('UI source: existing admin gate, second explicit flag, manual load before s
  const fail=panel.slice(panel.indexOf('Even a lost save response'),panel.indexOf('}finally{',panel.indexOf('Even a lost save response')));
  assert.match(fail,/setVersion\(null\)/);assert.doesNotMatch(fail,/setResult|clear\(/);
  assert.doesNotMatch(panel,/\b(?:localStorage|sessionStorage|indexedDB|dangerouslySetInnerHTML|eval)\b/);
+});
+
+test('Access gate transport model: both load and save require same-origin cookies; expired session fails closed',async()=>{
+ // Model the Access edge, not an actual browser or Cloudflare service.
+ let authorized=true,calls=0,originCalls=0;
+ const send=async(path,init)=>{
+  calls++;
+  assert.equal(path,'/api/phase9/admin/question-bank');
+  assert.equal(init.method,'POST');assert.equal(init.redirect,'error');
+  assert.equal(init.cache,'no-store');assert.equal(init.headers.authorization,'Bearer synthetic-token');
+  assert.equal(init.credentials,'same-origin');
+  if(!authorized||init.credentials!=='same-origin')throw new TypeError('redirect blocked');
+  originCalls++;
+  const body=JSON.parse(init.body);
+  return json(body.action==='load'?{version:0,questions:[],updatedAt:null}:{version:1});
+ };
+ const load={action:'load'},save=prepareDraftSave(0,[q]);
+ assert.equal(decodeDraftLoad(await requestPhase9Draft(opts(send,{body:load}))).version,0);
+ assert.equal(decodeDraftSave(await requestPhase9Draft(opts(send,{body:save})),0),1);
+ authorized=false;
+ for(const body of [load,save])await assert.rejects(requestPhase9Draft(opts(send,{body})),/redirect blocked/);
+ assert.equal(calls,4);assert.equal(originCalls,2);
 });

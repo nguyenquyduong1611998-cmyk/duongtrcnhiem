@@ -10,6 +10,10 @@ on:
       - 'feature/phase6*'
       - 'feature/phase7*'
       - 'feature/phase8*'
+      - 'feature/phase9*'
+      - 'feature/phase10*'
+      - 'feature/phase11*'
+      - 'feature/phase12*'
   workflow_dispatch:
 
 permissions:
@@ -209,6 +213,8 @@ jobs:
         run: node --test tests/phase8b-owner-nomination-ui.test.mjs
       - name: Phase 8B Owner authority draft singleton, no runtime grant (offline SQLite)
         run: node --test tests/phase8b-owner-authority-draft.test.mjs
+      - name: Phase 9A question bank import validation and Preview UI isolation
+        run: node --test tests/phase9-question-bank-import.test.mjs
       - name: Phase 8B runtime source inventory and Owner integration gate (offline)
         run: node --test tests/phase8b-owner-runtime-inventory.test.mjs
       - name: Phase 8B runtime Owner diagnostic and all legacy endpoint fences (offline)

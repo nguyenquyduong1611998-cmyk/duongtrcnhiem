@@ -9,7 +9,7 @@ import {legacyOwnerRoutesAllowed} from '../functions/_shared/phase8b-owner-runti
 import {onRequestPost as preflight} from '../functions/api/phase7/preflight.js';
 const manifest=JSON.parse(readFileSync(new URL('./fixtures/phase8b-owner-runtime-inventory.json',import.meta.url),'utf8'));
 const routes=manifest.endpoints.filter(x=>x.principal.startsWith('fixed-owner'));
-assert.equal(routes.length,13);
+assert.equal(routes.length,14);
 const handlers=await Promise.all(routes.map(async x=>({path:x.path,handler:(await import('../'+x.path)).onRequestPost})));
 if(!globalThis.crypto)globalThis.crypto=webcrypto;
 const pair=await crypto.subtle.generateKey({name:'RSASSA-PKCS1-v1_5',hash:'SHA-256',modulusLength:2048,publicExponent:new Uint8Array([1,0,1])},true,['sign','verify']);
@@ -73,7 +73,7 @@ test('default OFF and explicit off keep legacy branch; all other values deny leg
  for(const mode of [undefined,'off'])assert.equal(legacyOwnerRoutesAllowed({PHASE8B_OWNER_AUTHORITY_MODE:mode}),true);
  for(const mode of [null,'',false,true,'false','ON','diagnostic','active',' off'])assert.equal(legacyOwnerRoutesAllowed({PHASE8B_OWNER_AUTHORITY_MODE:mode}),false);
 });
-test('actual 13 Owner-related endpoints deny legacy requests before SQL or identity in diagnostic and invalid modes',async()=>{
+test('actual 14 Owner-related endpoints deny legacy requests before SQL or identity in diagnostic and invalid modes',async()=>{
  const f=fixture();try{
  const before=jwksReads;
  for(const mode of ['diagnostic','diagnostic-lookup','diagnostic-proof','draft-write-pilot','active','typo'])for(const h of handlers){
@@ -325,7 +325,7 @@ test('database-side deadline rejects delayed write without mutating data',async(
  }finally{lookupMock=null;f.sqlite.close();}
 });
 
-test('retained cutover lock or checkpoint prevents legacy fallback at all 13 actual endpoints, even OFF',async()=>{
+test('retained cutover lock or checkpoint prevents legacy fallback at all 14 actual endpoints, even OFF',async()=>{
  const f=fixture();try{
   const before=jwksReads;
   for(const mode of [undefined,'off'])for(const lock of [{PHASE8B_OWNER_CUTOVER_LOCK:'locked'},{PHASE8B_OWNER_CUTOVER_CHECKPOINT:'retained'},{PHASE8B_OWNER_CUTOVER_LOCK:'invalid'},{PHASE8B_OWNER_CUTOVER_LOCK:'false'}]){

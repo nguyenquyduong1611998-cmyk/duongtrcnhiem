@@ -217,6 +217,8 @@ jobs:
         run: node --test tests/phase9-question-bank-import.test.mjs
       - name: Phase 9B local question bank editor and immutable draft validation
         run: node --test tests/phase9-question-bank-editor.test.mjs
+      - name: Phase 9B D1 synthetic question bank draft storage and signed Admin API (offline)
+        run: node --test tests/phase9-question-bank-d1-draft.test.mjs
       - name: Phase 8B runtime source inventory and Owner integration gate (offline)
         run: node --test tests/phase8b-owner-runtime-inventory.test.mjs
       - name: Phase 8B runtime Owner diagnostic and all legacy endpoint fences (offline)

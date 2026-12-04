@@ -1,6 +1,8 @@
 import React from 'react';
 import type {User} from 'firebase/auth';
 import {auth} from '../firebase';
+import {Phase9ExamPreviewPanel} from './Phase9ExamPreviewPanel';
+import {canBuildPhase9Exam} from '../utils/phase9ExamPreview.mjs';
 import {prepareDraftSave,decodeDraftLoad,decodeDraftSave,requestPhase9Draft} from '../utils/phase9QuestionBankDraftClient.mjs';
 import {MAX_IMPORT_BYTES,MAX_IMPORT_QUESTIONS,SAMPLE_CSV,SAMPLE_JSON,parseQuestionBankBytes,parseQuestionBankImport,changeQuestionBankDraft,searchQuestionBankDraft} from '../utils/phase9QuestionBankImport.mjs';
 type Result=ReturnType<typeof parseQuestionBankImport>;
@@ -9,7 +11,7 @@ type Editor={index:number|null,question:Question};
 const btn='rounded-md border border-[#1F4D36] bg-white px-3 py-2 text-sm font-semibold text-[#1F4D36] disabled:opacity-40';
 const field='mt-1 block w-full rounded border border-gray-300 bg-white p-2 text-sm';
 const emptyQuestion=():Question=>({text:'',options:['','','',''],correctIndex:-1,explanation:''});
-export function Phase9QuestionBankImportPanel({draftUser}:{draftUser?:User}={}){
+export function Phase9QuestionBankImportPanel({draftUser,examPreviewEnabled=false}:{draftUser?:User,examPreviewEnabled?:boolean}={}){
  const [confirmed,setConfirmed]=React.useState(false);
  const [result,setResult]=React.useState<Result|null>(null);
  const [notice,setNotice]=React.useState('');
@@ -138,6 +140,11 @@ export function Phase9QuestionBankImportPanel({draftUser}:{draftUser?:User}={}){
     </div>
     <p role="status" className="break-words">{remoteBusy?'Đang kết nối D1…':remoteNotice}</p>
     <p className="text-xs">Xóa bản xem trước chỉ xóa trên thiết bị. Muốn lưu bản rỗng, hãy xóa từng câu rồi xác nhận lưu. Khi mất mạng hoặc chuyển màn hình, kết quả lưu có thể chưa xác định; tải bản máy chủ để kiểm tra. Bản chưa lưu có thể mất khi rời màn hình.</p>
+   </div>}
+   {draftUser&&examPreviewEnabled&&auth.currentUser===draftUser&&<div className="space-y-2">
+    {!locked&&!busy&&!editor&&result?.ok&&version!==null&&canBuildPhase9Exam(questions,version,dirty)?
+     <Phase9ExamPreviewPanel key={version} questions={questions} version={version}/>:
+     <p className="rounded-lg border bg-white p-3 text-sm">Tạo đề thi DEMO: cần tải hoặc lưu ngân hàng có ít nhất một câu, không có thay đổi chưa lưu và không đang chỉnh sửa. Bản xem trước đề thi sẽ bị xóa khi nguồn thay đổi.</p>}
    </div>}
    <div className="flex flex-wrap gap-2">
     <button type="button" className={btn} disabled={locked||!!editor} onClick={()=>demo('csv')}>Thử mẫu CSV</button>

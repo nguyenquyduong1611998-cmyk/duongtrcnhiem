@@ -2,6 +2,8 @@ import React from 'react';
 import type {User} from 'firebase/auth';
 import {auth} from '../firebase';
 import {Phase9ExamPreviewPanel} from './Phase9ExamPreviewPanel';
+import {Phase9ExamDraftPanel} from './Phase9ExamDraftPanel';
+import type {ExamPreview} from '../utils/phase9ExamPreview.mjs';
 import {canBuildPhase9Exam} from '../utils/phase9ExamPreview.mjs';
 import {prepareDraftSave,decodeDraftLoad,decodeDraftSave,requestPhase9Draft} from '../utils/phase9QuestionBankDraftClient.mjs';
 import {MAX_IMPORT_BYTES,MAX_IMPORT_QUESTIONS,SAMPLE_CSV,SAMPLE_JSON,parseQuestionBankBytes,parseQuestionBankImport,changeQuestionBankDraft,searchQuestionBankDraft} from '../utils/phase9QuestionBankImport.mjs';
@@ -11,7 +13,8 @@ type Editor={index:number|null,question:Question};
 const btn='rounded-md border border-[#1F4D36] bg-white px-3 py-2 text-sm font-semibold text-[#1F4D36] disabled:opacity-40';
 const field='mt-1 block w-full rounded border border-gray-300 bg-white p-2 text-sm';
 const emptyQuestion=():Question=>({text:'',options:['','','',''],correctIndex:-1,explanation:''});
-export function Phase9QuestionBankImportPanel({draftUser,examPreviewEnabled=false}:{draftUser?:User,examPreviewEnabled?:boolean}={}){
+export function Phase9QuestionBankImportPanel({draftUser,examPreviewEnabled=false,examDraftEnabled=false}:{draftUser?:User,examPreviewEnabled?:boolean,examDraftEnabled?:boolean}={}){
+ const [examPreview,setExamPreview]=React.useState<ExamPreview|null>(null);
  const [confirmed,setConfirmed]=React.useState(false);
  const [result,setResult]=React.useState<Result|null>(null);
  const [notice,setNotice]=React.useState('');
@@ -29,13 +32,14 @@ export function Phase9QuestionBankImportPanel({draftUser,examPreviewEnabled=fals
  const remoteLock=React.useRef<AbortController|null>(null);
  React.useEffect(()=>{
   generation.current++;remoteLock.current?.abort();remoteLock.current=null;
-  setConfirmed(false);setResult(null);setNotice('');setBusy(false);setPage(0);setSearch('');setEditor(null);setEditError('');
+  setExamPreview(null);setConfirmed(false);setResult(null);setNotice('');setBusy(false);setPage(0);setSearch('');setEditor(null);setEditError('');
   setVersion(null);setBaseline(null);setRemoteNotice('');setRemoteBusy(false);
   return ()=>{generation.current++;remoteLock.current?.abort();remoteLock.current=null;};
  },[draftUser]);
  const questions=result?.ok?result.questions:[];
  const dirty=!!result&&(!result.ok||baseline===null||JSON.stringify(questions)!==baseline);
  const locked=remoteBusy||!!remoteLock.current;
+ const cleanExamSource=!locked&&!busy&&!editor&&!!result?.ok&&version!==null&&canBuildPhase9Exam(questions,version,dirty);
  React.useEffect(()=>{
   if(!draftUser||(!dirty&&!remoteBusy&&!editor))return;
   const warn=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue='';};
@@ -143,9 +147,10 @@ export function Phase9QuestionBankImportPanel({draftUser,examPreviewEnabled=fals
    </div>}
    {draftUser&&examPreviewEnabled&&auth.currentUser===draftUser&&<div className="space-y-2">
     {!locked&&!busy&&!editor&&result?.ok&&version!==null&&canBuildPhase9Exam(questions,version,dirty)?
-     <Phase9ExamPreviewPanel key={version} questions={questions} version={version}/>:
+     <Phase9ExamPreviewPanel key={version} questions={questions} version={version} onPreviewChange={examDraftEnabled?setExamPreview:undefined}/>:
      <p className="rounded-lg border bg-white p-3 text-sm">Tạo đề thi DEMO: cần tải hoặc lưu ngân hàng có ít nhất một câu, không có thay đổi chưa lưu và không đang chỉnh sửa. Bản xem trước đề thi sẽ bị xóa khi nguồn thay đổi.</p>}
    </div>}
+   {draftUser&&examPreviewEnabled&&examDraftEnabled&&auth.currentUser===draftUser&&<Phase9ExamDraftPanel user={draftUser} preview={cleanExamSource&&examPreview?.sourceVersion===version?examPreview:null}/>}
    <div className="flex flex-wrap gap-2">
     <button type="button" className={btn} disabled={locked||!!editor} onClick={()=>demo('csv')}>Thử mẫu CSV</button>
     <button type="button" className={btn} disabled={locked||!!editor} onClick={()=>demo('json')}>Thử mẫu JSON</button>

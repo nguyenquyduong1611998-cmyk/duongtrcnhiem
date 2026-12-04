@@ -225,6 +225,8 @@ jobs:
         run: node --test tests/phase9-exam-preview.test.mjs
       - name: Phase 9C immutable Admin exam snapshots and signed API (offline)
         run: node --test tests/phase9-exam-draft.test.mjs
+      - name: Phase 9C browser exam draft client, replay recovery and UI isolation (offline)
+        run: node --test tests/phase9-exam-draft-client.test.mjs
       - name: Phase 8B runtime source inventory and Owner integration gate (offline)
         run: node --test tests/phase8b-owner-runtime-inventory.test.mjs
       - name: Phase 8B runtime Owner diagnostic and all legacy endpoint fences (offline)
@@ -305,7 +307,7 @@ jobs:
       - name: Phase 9C actual immutable Admin exam snapshots (Miniflare local only)
         run: |
           BASE="$RUNNER_TEMP/owner-d1-pr65"
-          cp src/utils/phase9ExamPreview.mjs "$BASE/src/utils/"
+          cp src/utils/phase9ExamPreview.mjs src/utils/phase9ExamDraftClient.mjs "$BASE/src/utils/"
           cp tests/phase9-exam-draft.emulator.mjs "$BASE/tests/"
           cp serverless/d1-phase9c-exam-drafts.sql "$BASE/serverless/"
           cd "$BASE"

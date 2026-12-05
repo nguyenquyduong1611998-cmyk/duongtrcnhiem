@@ -14,6 +14,6 @@ export async function onRequestPost({request,env}){
   const identity=await readVerifiedActiveDemoStudent(bound.AUTH_DB,request);
   if(!identity)return json({error:'UNAUTHORIZED'},401);
   let data;try{data=await smallJson(request);}catch{return json({error:'INVALID_REQUEST'},400);}
-  return await handlePhase10Session(bound.AUTH_DB,identity,data);
+  return await handlePhase10Session(bound.AUTH_DB,identity,data,env.PHASE10_EXAM_SUBMISSION_ENABLED==='true');
  }catch{return failSafe();}
 }

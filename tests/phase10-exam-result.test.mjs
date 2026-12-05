@@ -1,0 +1,33 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {gradeSessionAnswers} from '../functions/_shared/phase10-exam-session.mjs';
+import {decodeSessionView,decodeSessionList,requestPhase10Session} from '../src/utils/phase10ExamSessionClient.mjs';
+test('server grading uses canonical answer index through both permutations; null is incorrect',()=>{
+ const q=[{correctIndex:2},{correctIndex:0},{correctIndex:3}],m=[[2,3,0,1,2],[0,1,2,3,0],[1,2,1,3,0]];
+ assert.deepEqual(gradeSessionAnswers(q,m,[0,1,3]),{answered:3,correct:3,scoreTenths:100});
+ assert.deepEqual(gradeSessionAnswers(q,m,[0,null,0]),{answered:2,correct:1,scoreTenths:33});
+ assert.deepEqual(gradeSessionAnswers(q,m,[null,null,null]),{answered:0,correct:0,scoreTenths:0});
+ for(const a of [[0,1],[0,1,4],[0,1,'3']])assert.throws(()=>gradeSessionAnswers(q,m,a),/GRADE_INVALID/);
+ assert.throws(()=>gradeSessionAnswers(q,[[0,0,1,2,3],[0,0,1,2,3],[2,0,1,2,3]],[0,0,0]),/GRADE_INVALID/);
+});
+const publicationId='p9_exam_'+'a'.repeat(32)+':1',sessionId='p10_session_'+'a'.repeat(32);
+const session={sessionId,publicationId,title:'DEMO',questionCount:3,startedAt:1000,expiresAt:1060,serverNow:1030,revision:2,status:'submitted'};
+const result={sessionId,publicationId,questionCount:3,answeredCount:2,correctCount:1,score:3.3,maxScore:10,reason:'manual',submittedAt:1020};
+const view={session,questions:[],answers:[],result};
+test('terminal response strict receipt and no questions/answers; prior client response still supported',()=>{
+ assert.deepEqual(decodeSessionView(view,publicationId),view);assert.deepEqual(decodeSessionList({sessions:[session]}),[session]);
+ for(const r of [{...result,score:3.4},{...result,answeredCount:0},{...result,correctCount:4},{...result,submittedAt:1060},{...result,sessionId:'bad'},{...result,correctIndex:0},{...result,answers:[0,1,2]},null])assert.throws(()=>decodeSessionView({...view,result:r},publicationId),/BAD_RESPONSE/);
+ assert.throws(()=>decodeSessionView({...view,questions:[{text:'a',options:['1','2','3','4']}]},publicationId),/BAD_RESPONSE/);
+ assert.throws(()=>decodeSessionView({...view,session:{...session,status:'active'}},publicationId),/BAD_RESPONSE/);
+ assert.deepEqual(decodeSessionView({...view,session:{...session,serverNow:1070},result:{...result,reason:'expired',submittedAt:1060}},publicationId).result.reason,'expired');
+});
+test('submission transport and independent UI gate; expiry read only',async()=>{
+ let calls=0;
+ const body={action:'submit',publicationId,sessionId,revision:2,answers:[0,null,1]};
+ const opt={getToken:async()=> 'token',isCurrent:()=>true,body,send:async(path,init)=>{calls++;assert.equal(path,'/api/phase10/session');assert.deepEqual(JSON.parse(init.body),body);assert.equal(init.credentials,'same-origin');return new Response(JSON.stringify(view),{headers:{'content-type':'application/json'}});}};
+ assert.deepEqual(decodeSessionView(await requestPhase10Session(opt),publicationId),view);assert.equal(calls,1);
+ await assert.rejects(requestPhase10Session({...opt,send:async()=>new Response('{"error":"SESSION_SUBMITTED"}',{status:409,headers:{'content-type':'application/json'}})}),/SESSION_SUBMITTED/);
+ const app=readFileSync('src/App.tsx','utf8'),panel=readFileSync('src/components/Phase10StudentSessionPanel.tsx','utf8');
+ assert.match(app,/VITE_PHASE10_EXAM_SUBMISSION_UI/);assert.match(panel,/expiryAttempt\.current/);assert.match(panel,/run\(\{action:'read',publicationId:id\}/);assert.match(panel,/action:'submit' as const/);assert.match(panel,/window\.confirm/);assert.doesNotMatch(panel,/\b(?:correctIndex|explanation|localStorage|sessionStorage|indexedDB)\b/);
+});

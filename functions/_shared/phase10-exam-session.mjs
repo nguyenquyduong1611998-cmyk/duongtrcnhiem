@@ -33,13 +33,50 @@ export function buildSessionMapping(n,random=randomBelow){
 export function validSessionMapping(a,n){
  return Array.isArray(a)&&a.length===n&&a.every(x=>Array.isArray(x)&&x.length===5&&permutation(x.slice(1),4))&&permutation(a.map(x=>x[0]),n);
 }
+// PR102: grade displayed answer positions against the immutable private mapping.
+export function gradeSessionAnswers(questions,map,answers){
+ const n=questions.length;
+ if(n<1||n>500||!validSessionMapping(map,n)||!answersOK(answers,n)||!questions.every(q=>Number.isInteger(q.correctIndex)&&q.correctIndex>=0&&q.correctIndex<=3))throw Error('GRADE_INVALID');
+ let answered=0,correct=0;
+ for(let i=0;i<n;i++){const a=answers[i];if(a===null)continue;answered++;if(map[i][a+1]===questions[map[i][0]].correctIndex)correct++;}
+ return {answered,correct,scoreTenths:Math.round(correct*100/n)};
+}
 const readPub=(db,id)=>db.prepare('SELECT * FROM phase9_exam_publications WHERE publication_id=?').bind(id).first();
 const readSession=(db,uid,ver,id)=>db.prepare('SELECT s.*,p.title,p.minutes,unixepoch() AS now FROM phase10_exam_sessions s JOIN phase9_exam_publications p ON p.publication_id=s.publication_id WHERE s.student_uid=? AND s.publication_id=? AND '+fence).bind(uid,id,uid,ver).first();
 function meta(row){
  if(!row||!sidOK(row.session_id)||!pubOK(row.publication_id)||typeof row.title!=='string'||row.title.length<1||row.title.length>120||!Number.isInteger(row.question_count)||row.question_count<1||row.question_count>500||!Number.isInteger(row.minutes)||row.minutes<1||row.minutes>240||!int(row.started_at)||row.expires_at!==row.started_at+row.minutes*60||!int(row.now)||row.now<row.started_at||!revOK(row.progress_revision))throw Error('SESSION_CORRUPT');
  return {sessionId:row.session_id,publicationId:row.publication_id,title:row.title,questionCount:row.question_count,startedAt:row.started_at,expiresAt:row.expires_at,serverNow:row.now,revision:row.progress_revision,status:row.now>=row.expires_at?'expired':'active'};
 }
-async function response(db,row,uid,ver){
+// New table is optional when PR102 is OFF; once installed, terminal lock also applies to old clients.
+const hasResults=async db=>!!await db.prepare("SELECT 1 AS ok FROM sqlite_master WHERE type='table' AND name='phase10_exam_results'").first();
+const resultRow=(db,row,uid,ver)=>db.prepare('SELECT r.* FROM phase10_exam_results r JOIN phase10_exam_sessions s ON s.session_id=r.session_id WHERE s.session_id=? AND s.student_uid=? AND '+fence).bind(row.session_id,uid,uid,ver).first();
+function receipt(r,row){
+ if(!r||r.session_id!==row.session_id||r.progress_revision!==row.progress_revision||r.question_count!==row.question_count||!Number.isInteger(r.answered_count)||!Number.isInteger(r.correct_count)||r.correct_count<0||r.correct_count>r.answered_count||r.answered_count>r.question_count||r.score_tenths!==Math.round(r.correct_count*100/r.question_count)||!int(r.submitted_at)||!(r.reason==='manual'&&r.submitted_at>=row.started_at&&r.submitted_at<row.expires_at||r.reason==='expired'&&r.submitted_at===row.expires_at))throw Error('RESULT_CORRUPT');
+ const a=JSON.parse(r.answers_json);if(!answersOK(a,row.question_count)||a.filter(x=>x!==null).length!==r.answered_count||r.reason==='expired'&&r.answers_json!==row.answers_json)throw Error('RESULT_CORRUPT');
+ return {sessionId:r.session_id,publicationId:row.publication_id,questionCount:r.question_count,answeredCount:r.answered_count,correctCount:r.correct_count,score:r.score_tenths/10,maxScore:10,reason:r.reason,submittedAt:r.submitted_at};
+}
+const terminal=(r,row,enabled)=>enabled?json({session:{...meta(row),serverNow:Math.max(row.now,r.submitted_at),status:'submitted'},questions:[],answers:[],result:receipt(r,row)}):conflict('SESSION_SUBMITTED');
+async function finish(db,row,uid,ver,manual){
+ // manual includes the explicit final displayed choices; expiry uses only last committed progress.
+ const pub=await readPub(db,row.publication_id),exam=decodePhase9SavedExam(pub);
+ if(!exam||exam.questions.length!==row.question_count||exam.minutes!==row.minutes)return failSafe();
+ const map=JSON.parse(row.mapping_json),saved=JSON.parse(row.answers_json);
+ if(!validSessionMapping(map,row.question_count)||!answersOK(saved,row.question_count)||JSON.stringify(map)!==row.mapping_json||JSON.stringify(saved)!==row.answers_json)return failSafe();
+ const a=manual?manual.answers:saved;
+ const g=gradeSessionAnswers(exam.questions,map,a),serialized=JSON.stringify(a);
+ const time=manual?'unixepoch()':'expires_at';
+ const condition=manual?'unixepoch()>=started_at AND unixepoch()<expires_at':'unixepoch()>=expires_at';
+ const r=await db.prepare('INSERT INTO phase10_exam_results(session_id,progress_revision,answers_json,question_count,answered_count,correct_count,score_tenths,reason,submitted_at) SELECT session_id,progress_revision,?,question_count,?,?,?,?,'+time+' FROM phase10_exam_sessions WHERE session_id=? AND student_uid=? AND publication_id=? AND progress_revision=? AND answers_json=? AND mapping_json=? AND '+condition+' AND '+fence+' AND NOT EXISTS(SELECT 1 FROM phase10_exam_results r WHERE r.session_id=phase10_exam_sessions.session_id) ON CONFLICT(session_id) DO NOTHING').bind(serialized,g.answered,g.correct,g.scoreTenths,manual?'manual':'expired',row.session_id,uid,row.publication_id,row.progress_revision,row.answers_json,row.mapping_json,uid,ver).run();
+ if(r?.success!==true||![0,1].includes(r.meta?.changes))return failSafe();
+ const current=await readSession(db,uid,ver,row.publication_id);if(!current)return denied();
+ const prior=await resultRow(db,current,uid,ver);
+ if(prior){if(manual&&prior.reason==='manual'&&(prior.progress_revision!==manual.revision||prior.answers_json!==serialized))return conflict('SESSION_SUBMITTED');return terminal(prior,current,true);}
+ if(manual&&meta(current).status==='expired')return finish(db,current,uid,ver,null);
+ return conflict('PROGRESS_CONFLICT');
+}
+async function response(db,row,uid,ver,enabled=false,installed=false){
+ if(installed){const prior=await resultRow(db,row,uid,ver);if(prior)return terminal(prior,row,enabled);}
+ if(enabled&&meta(row).status==='expired')return finish(db,row,uid,ver,null);
  const m=meta(row);
  if(m.status==='expired')return json({session:m,questions:[],answers:[]});
  const pub=await readPub(db,row.publication_id);
@@ -52,24 +89,31 @@ async function response(db,row,uid,ver){
  if(!current)return denied();
  if(current.progress_revision!==row.progress_revision)return conflict('PROGRESS_CONFLICT');
  const latest=meta(current);
- if(latest.status==='expired')return json({session:latest,questions:[],answers:[]});
- return json({session:latest,questions:map.map(([i,...opts])=>({text:exam.questions[i].text,options:opts.map(o=>exam.questions[i].options[o])})),answers});
+ if(installed){const prior=await resultRow(db,current,uid,ver);if(prior)return terminal(prior,current,enabled);}
+ if(latest.status==='expired')return enabled?finish(db,current,uid,ver,null):json({session:latest,questions:[],answers:[]});
+ return json({session:latest,questions:map.map(([i,...opts])=>({text:exam.questions[i].text,options:opts.map(o=>exam.questions[i].options[o])})),answers,...(enabled?{result:null}:{})});
 }
-export async function handlePhase10Session(db,identity,data){
+export async function handlePhase10Session(db,identity,data,enabled=false){
  const uid=identity?.firebase_uid,ver=identity?.credential_version;
  if(!uidOK(uid)||!Number.isInteger(ver)||ver<0||ver>2147483647)return denied();
+ const installed=await hasResults(db);if(enabled&&!installed)return failSafe();
  if(exact(data,'action')&&data.action==='list'){
   const r=await db.prepare('SELECT s.session_id,s.publication_id,s.question_count,s.started_at,s.expires_at,s.progress_revision,p.title,p.minutes,unixepoch() AS now FROM phase10_exam_sessions s JOIN phase9_exam_publications p ON p.publication_id=s.publication_id WHERE s.student_uid=? AND '+fence+' ORDER BY s.started_at DESC,s.session_id LIMIT 101').bind(uid,uid,ver).all();
   if(r?.success!==true||!Array.isArray(r.results)||r.results.length>100)return failSafe();
   if(!await authorized(db,uid,ver))return denied();
-  return json({sessions:r.results.map(meta)});
+  if(!installed)return json({sessions:r.results.map(meta)});
+  const completed=await db.prepare('SELECT r.session_id FROM phase10_exam_results r JOIN phase10_exam_sessions s ON s.session_id=r.session_id WHERE s.student_uid=? AND '+fence+' LIMIT 101').bind(uid,uid,ver).all();
+  if(completed?.success!==true||!Array.isArray(completed.results)||completed.results.length>100||!await authorized(db,uid,ver))return failSafe();
+  const ids=new Set(completed.results.map(x=>x.session_id));
+  return json({sessions:r.results.filter(x=>enabled||!ids.has(x.session_id)).map(x=>({...meta(x),...(ids.has(x.session_id)?{status:'submitted'}:{})}))});
  }
  if(!pubOK(data?.publicationId))return invalid();
  const id=data.publicationId;
  const start=data.action==='start'&&exact(data,'action,publicationId');
  const read=data.action==='read'&&exact(data,'action,publicationId');
+ const submit=enabled&&data.action==='submit'&&exact(data,'action,answers,publicationId,revision,sessionId')&&sidOK(data.sessionId)&&revOK(data.revision)&&Array.isArray(data.answers)&&data.answers.length>=1&&data.answers.length<=500&&answersOK(data.answers,data.answers.length);
  const save=data.action==='save'&&exact(data,'action,answers,publicationId,revision,sessionId')&&sidOK(data.sessionId)&&revOK(data.revision)&&Array.isArray(data.answers)&&data.answers.length>=1&&data.answers.length<=500&&answersOK(data.answers,data.answers.length);
- if(!start&&!read&&!save)return invalid();
+ if(!start&&!read&&!save&&!submit)return invalid();
  let row=await readSession(db,uid,ver,id);
  if(!row&&start){
   if(!await authorized(db,uid,ver))return denied();
@@ -91,19 +135,22 @@ export async function handlePhase10Session(db,identity,data){
   }
  }
  if(!row)return await authorized(db,uid,ver)?missing():denied();
- if(!save)return response(db,row,uid,ver);
+ if(!save&&!submit)return response(db,row,uid,ver,enabled,installed);
  const m=meta(row);
  if(m.sessionId!==data.sessionId)return missing();
  if(!answersOK(data.answers,m.questionCount))return invalid();
- if(m.status==='expired')return conflict('DEADLINE_EXPIRED');
+ if(installed){const prior=await resultRow(db,row,uid,ver);if(prior){if(submit&&(prior.reason==='expired'||prior.reason==='manual'&&prior.progress_revision===data.revision&&prior.answers_json===JSON.stringify(data.answers)))return terminal(prior,row,true);return conflict('SESSION_SUBMITTED');}}
+ if(m.status==='expired')return submit?finish(db,row,uid,ver,null):conflict('DEADLINE_EXPIRED');
  if(m.revision!==data.revision)return conflict('PROGRESS_CONFLICT');
+ if(submit)return finish(db,row,uid,ver,data);
  if(m.revision===2147483647)return conflict('PROGRESS_LIMIT');
- const r=await db.prepare('UPDATE phase10_exam_sessions SET answers_json=?,progress_revision=progress_revision+1 WHERE session_id=? AND student_uid=? AND publication_id=? AND progress_revision=? AND unixepoch()>=started_at AND unixepoch()<expires_at AND '+fence).bind(JSON.stringify(data.answers),data.sessionId,uid,id,data.revision,uid,ver).run();
+ const r=await db.prepare('UPDATE phase10_exam_sessions SET answers_json=?,progress_revision=progress_revision+1 WHERE session_id=? AND student_uid=? AND publication_id=? AND progress_revision=? AND unixepoch()>=started_at AND unixepoch()<expires_at AND '+fence+(installed?' AND NOT EXISTS(SELECT 1 FROM phase10_exam_results r WHERE r.session_id=phase10_exam_sessions.session_id)':'')).bind(JSON.stringify(data.answers),data.sessionId,uid,id,data.revision,uid,ver).run();
  if(r?.success!==true||![0,1].includes(r.meta?.changes))return failSafe();
  const latest=await readSession(db,uid,ver,id);
  if(!latest)return denied();
+ if(installed&&await resultRow(db,latest,uid,ver))return conflict('SESSION_SUBMITTED');
  if(r.meta.changes!==1)return conflict(meta(latest).status==='expired'?'DEADLINE_EXPIRED':'PROGRESS_CONFLICT');
  // Never report a concurrent subsequent save as the caller's own.
  if(latest.progress_revision!==data.revision+1||latest.answers_json!==JSON.stringify(data.answers))return conflict('PROGRESS_CONFLICT');
- return response(db,latest,uid,ver);
+ return response(db,latest,uid,ver,enabled,installed);
 }

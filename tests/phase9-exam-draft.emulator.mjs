@@ -6,6 +6,8 @@ import {webcrypto} from 'node:crypto';
 import {ADMIN_UID,PROJECT_ID} from '../functions/_shared/auth.mjs';
 import {PHASE4_PILOT_PREVIEW_HOST as HOST} from '../functions/_shared/phase4-host-guard.mjs';
 import {onRequestPost as bankRoute} from '../functions/api/phase9/admin/question-bank.js';
+import {onRequestPost as sessionRoute} from '../functions/api/phase10/session.js';
+import {decodeSessionList,decodeSessionView,requestPhase10Session} from '../src/utils/phase10ExamSessionClient.mjs';
 import {onRequestPost as catalogRoute} from '../functions/api/phase9/catalog.js';
 import {decodeAdminPublications,decodeStudentCatalog,decodePublicationReceipt,requestPhase9Publication} from '../src/utils/phase9ExamPublicationClient.mjs';
 import {onRequestPost as route} from '../functions/api/phase9/admin/exam-drafts.js';
@@ -187,5 +189,89 @@ test('PR100 actual D1: immutable publication, concurrent replay and withdrawal, 
   const cap=await Promise.all([send({...publish,examId:id(2)}),send({...publish,examId:id(3)})]);assert.deepEqual(cap.map(r=>r.status).sort(),[200,409]);assert.deepEqual(await cap.find(r=>r.status===409).json(),{error:'PUBLICATION_LIMIT_REACHED'});
   assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM phase9_exam_publications').first()).n,100);
   assert.equal(decodeStudentCatalog(await (await catalog()).json()).length,99);
+ }finally{await mf.dispose();}
+});
+
+test('PR101 actual D1: signed student one-time shuffled session, immutable time, progress CAS, expiry and withdrawal',async()=>{
+ const mf=new Miniflare({modules:true,script:"export default {fetch(){return new Response('offline only',{status:404})}}",host:'127.0.0.1',port:0,cf:false,compatibilityDate:'2026-01-28',d1Persist:false,d1Databases:{TARGET:'00000000-0000-4000-8000-000000000101'}});
+ try{
+  const db=await mf.getD1Database('TARGET');
+  for(const f of ['d1-phase9b-question-bank-draft.sql','d1-phase9c-exam-drafts.sql'])await db.prepare(readFileSync('serverless/'+f,'utf8').replace(/^--.*$/gm,'').trim()).run();
+  const migration=f=>readFileSync('serverless/'+f,'utf8').replace(/^--.*$/gm,'').trim().split(/\n(?=CREATE (?:TABLE|TRIGGER) )/).map(s=>db.prepare(s.trim()));
+  for(const f of ['d1-phase9c-exam-management.sql','d1-phase9c-exam-publication.sql'])await db.batch(migration(f));
+  await db.prepare('CREATE TABLE demo_students(firebase_uid TEXT PRIMARY KEY, username TEXT, credential_version INTEGER, active INTEGER)').run();
+  const uid='student_'+'a'.repeat(32),uid2='student_'+'b'.repeat(32),uid3='student_'+'c'.repeat(32);
+  const student2=await token(uid2,'custom'),student3=await token(uid3,'custom');
+  for(const u of [uid,uid2,uid3])await db.prepare("INSERT INTO demo_students VALUES(?,'test_hv_demo',0,1)").bind(u).run();
+  const env={AUTH_DB_PREVIEW:db,AUTH_DB:{prepare(){throw Error('wrong binding');}},STAGING_AUTH_ENABLED:'true',FIREBASE_PROJECT_ID:PROJECT_ID,FIREBASE_SERVICE_ACCOUNT_EMAIL:'fake@example.invalid',FIREBASE_PRIVATE_KEY:'FAKE',PHASE4_STAGING_HOSTNAME:HOST,PHASE4_PREVIEW_HOST_OPT_IN:'true',PHASE9_EXAM_DRAFT_ENABLED:'true',PHASE9_QUESTION_BANK_DRAFT_ENABLED:'true',PHASE9_EXAM_MANAGE_ENABLED:'true',PHASE9_EXAM_PUBLICATION_ENABLED:'true',PHASE9_STUDENT_CATALOG_ENABLED:'true',PHASE10_EXAM_SESSION_ENABLED:'true'};
+  const send=(handler,path,body,jwt,extra={},host=HOST,headers={})=>handler({request:new Request('https://'+host+path,{method:'POST',headers:{'content-type':'application/json',...(jwt?{authorization:'Bearer '+jwt}:{}),...headers},body:JSON.stringify(body)}),env:{...env,...extra}});
+  const adm=body=>send(route,'/api/phase9/admin/exam-drafts',body,admin);
+  const session=(body,jwt=student,extra={},host=HOST,headers={})=>send(sessionRoute,'/api/phase10/session',body,jwt,extra,host,headers);
+  const catalog=()=>send(catalogRoute,'/api/phase9/catalog',{action:'list'},student);
+  assert.equal((await send(bankRoute,'/api/phase9/admin/question-bank',{action:'save',version:0,questions:[q,q2],synthetic:true},admin)).status,200);
+  for(const i of [1,2]){assert.equal((await adm(create(i))).status,200);assert.equal((await adm({action:'publish',examId:id(i),revision:1,synthetic:true})).status,200);}
+  const oldPub=(await db.prepare('SELECT * FROM phase9_exam_publications ORDER BY publication_id').all()).results;
+  const oldDraft=(await db.prepare('SELECT * FROM phase9_exam_drafts ORDER BY exam_id').all()).results;
+  const oldBank=await db.prepare('SELECT * FROM phase9_question_bank_draft').first();
+  const publicationId=id(1)+':1',otherId=id(2)+':1',start={action:'start',publicationId},read={action:'read',publicationId},list={action:'list'};
+  assert.equal((await session(list,student,{PHASE10_EXAM_SESSION_ENABLED:'false'})).status,404);
+  assert.equal((await session(start)).status,503);
+  await db.batch(migration('d1-phase10a-exam-sessions.sql'));
+  assert.deepEqual((await db.prepare('SELECT * FROM phase9_exam_publications ORDER BY publication_id').all()).results,oldPub);
+  assert.deepEqual(await (await session(list)).json(),{sessions:[]});
+  for(const who of [admin,observer,null,'bad'])assert.equal((await session(start,who)).status,401);
+  for(const flags of [{PHASE10_EXAM_SESSION_ENABLED:'false'},{PHASE9_EXAM_PUBLICATION_ENABLED:'false'},{PHASE9_STUDENT_CATALOG_ENABLED:'false'},{PHASE4_PREVIEW_HOST_OPT_IN:'false'}])assert.equal((await session(start,student,flags)).status,404);
+  assert.equal((await session(start,student,{},'hash.duongtrcnhiem-test.pages.dev')).status,404);
+  assert.equal((await session(start,student,{},HOST,{origin:'https://evil.invalid'})).status,403);
+  for(const body of [{...start,uid},{...start,expiresAt:9999999999},{...start,mapping:[]},{...start,publicationId:'bad'},{action:'submit',publicationId,answers:[0,0]}])assert.equal((await session(body)).status,400);
+  assert.equal((await session(read)).status,404);
+  assert.equal((await session({...start,publicationId:id(99)+':1'})).status,404);
+  const results=await Promise.all([session(start),session(start)]);
+  assert.deepEqual(results.map(r=>r.status),[200,200]);
+  const first=decodeSessionView(await results[0].json(),publicationId),second=decodeSessionView(await results[1].json(),publicationId);
+  assert.equal(first.session.sessionId,second.session.sessionId);assert.equal(first.session.startedAt,second.session.startedAt);assert.equal(first.session.expiresAt,second.session.expiresAt);assert.equal(first.session.expiresAt-first.session.startedAt,1500);assert.equal(first.session.revision,1);assert.deepEqual(first.questions,second.questions);assert.deepEqual(first.answers,[null,null]);
+  assert.match(results[0].headers.get('cache-control'),/no-store/);
+  const row=await db.prepare('SELECT * FROM phase10_exam_sessions').first();
+  const map=JSON.parse(row.mapping_json),source=JSON.parse(oldPub[0].questions_json);
+  assert.deepEqual(map.map(x=>x[0]).sort(),[0,1]);
+  for(let i=0;i<map.length;i++){const [j,...opts]=map[i];assert.deepEqual([...opts].sort(),[0,1,2,3]);assert.deepEqual(first.questions[i],{text:source[j].text,options:opts.map(k=>source[j].options[k])});}
+  assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM phase10_exam_sessions').first()).n,1);
+  assert.deepEqual(await (await session(list,student2)).json(),{sessions:[]});assert.equal((await session(read,student2)).status,404);
+  const own=decodeSessionList(await (await session(list)).json());assert.equal(own[0].sessionId,row.session_id);
+  const save={action:'save',publicationId,sessionId:row.session_id,revision:1,answers:[0,null]};
+  for(const body of [{...save,answers:[4,null]},{...save,answers:[0]},{...save,score:10},{...save,revision:0}])assert.equal((await session(body)).status,400);
+  assert.equal((await session(save,student2)).status,404);
+  const race=await Promise.all([session(save),session({...save,answers:[1,2]})]);assert.deepEqual(race.map(r=>r.status).sort(),[200,409]);
+  const winning=decodeSessionView(await race.find(r=>r.status===200).json(),publicationId);assert.equal(winning.session.revision,2);
+  const loaded=decodeSessionView(await (await session(read)).json(),publicationId);assert.deepEqual(loaded.answers,winning.answers);assert.deepEqual(loaded.questions,first.questions);assert.equal(loaded.session.expiresAt,first.session.expiresAt);
+  assert.equal((await session(save)).status,409);
+  const current=await db.prepare('SELECT * FROM phase10_exam_sessions').first();assert.equal(current.mapping_json,row.mapping_json);assert.equal(current.started_at,row.started_at);assert.equal(current.expires_at,row.expires_at);
+  await assert.rejects(db.prepare('UPDATE phase10_exam_sessions SET expires_at=expires_at+60,progress_revision=progress_revision+1').run());
+  await assert.rejects(db.prepare('UPDATE phase10_exam_sessions SET mapping_json=?,progress_revision=progress_revision+1').bind(JSON.stringify([...map].reverse())).run());
+  await assert.rejects(db.prepare('DELETE FROM phase10_exam_sessions').run());
+  await db.prepare('UPDATE demo_students SET active=0 WHERE firebase_uid=?').bind(uid).run();assert.equal((await session(read)).status,401);assert.equal((await session({...save,revision:2})).status,401);
+  await db.prepare('UPDATE demo_students SET active=1,credential_version=1 WHERE firebase_uid=?').bind(uid).run();assert.equal((await session(read)).status,401);
+  await db.prepare('UPDATE demo_students SET credential_version=0 WHERE firebase_uid=?').bind(uid).run();
+  const viaClient=await requestPhase10Session({getToken:async()=>student,isCurrent:()=>true,body:read,send:async(path,init)=>{assert.equal(path,'/api/phase10/session');assert.equal(init.credentials,'same-origin');assert.equal(init.redirect,'error');return sessionRoute({request:new Request('https://'+HOST+path,init),env});}});
+  assert.deepEqual(decodeSessionView(viaClient,publicationId).questions,first.questions);
+  assert.equal((await adm({action:'withdraw',publicationId,synthetic:true})).status,200);
+  assert.equal((await session(start,student2)).status,404);
+  assert.equal((await session(read)).status,200);assert.equal((await session(start)).status,200);
+  assert.equal((await session({...save,revision:2,answers:[3,1]})).status,200);
+  assert.equal((await (await catalog()).json()).publications.some(p=>p.publicationId===publicationId),false);
+  // Past fixture: never change an actual session deadline. Expired read contains no question or answer data.
+  const expiredId='p10_session_'+'c'.repeat(32);
+  await db.prepare('INSERT INTO phase10_exam_sessions(session_id,student_uid,publication_id,question_count,started_at,expires_at,mapping_json,answers_json) VALUES(?,?,?,2,unixepoch()-1600,unixepoch()-100,?,?)').bind(expiredId,uid3,otherId,row.mapping_json,'[null,null]').run();
+  const expired=decodeSessionView(await (await session({action:'read',publicationId:otherId},student3)).json(),otherId);
+  assert.equal(expired.session.status,'expired');assert.deepEqual(expired.questions,[]);assert.deepEqual(expired.answers,[]);
+  assert.equal((await session({action:'save',publicationId:otherId,sessionId:expiredId,revision:1,answers:[1,1]},student3)).status,409);
+  assert.equal(decodeSessionView(await (await session({action:'start',publicationId:otherId},student3)).json(),otherId).session.sessionId,expiredId);
+  await assert.rejects(db.prepare("UPDATE phase10_exam_sessions SET progress_revision=2,answers_json='[1,1]' WHERE session_id=?").bind(expiredId).run());
+  // Limit is enforced by the INSERT; fill only the isolated local database.
+  await db.prepare("WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<1997) INSERT INTO phase10_exam_sessions(session_id,student_uid,publication_id,question_count,started_at,expires_at,mapping_json,answers_json) SELECT 'p10_session_'||printf('%032x',i),'student_'||printf('%032x',i),?,2,unixepoch(),unixepoch()+1500,?,'[null,null]' FROM n").bind(otherId,row.mapping_json).run();
+  const capRace=await Promise.all([session({action:'start',publicationId:otherId},student),session({action:'start',publicationId:otherId},student2)]);assert.deepEqual(capRace.map(r=>r.status).sort(),[200,409]);assert.deepEqual(await capRace.find(r=>r.status===409).json(),{error:'SESSION_LIMIT_REACHED'});
+  assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM phase10_exam_sessions').first()).n,2000);
+  assert.deepEqual((await db.prepare('SELECT * FROM phase9_exam_drafts ORDER BY exam_id').all()).results,oldDraft);
+  assert.deepEqual(await db.prepare('SELECT * FROM phase9_question_bank_draft').first(),oldBank);
  }finally{await mf.dispose();}
 });

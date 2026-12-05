@@ -1,5 +1,5 @@
 {
-  "base": "1ae9502a55be667b32568eed539e7a529f92f48c",
+  "base": "6d5614e646ff91a7a4a5ad227c00e146ca2e46a3",
   "scope": "Tracked files under functions/, src/, serverless/, public/, scripts/ and repository root files; excludes tests/docs and workflow files.",
   "endpoints": [
     {
@@ -220,8 +220,8 @@
       "method": "POST",
       "principal": "fixed-owner",
       "effect": "mixed",
-      "actions": "list/get/create/manage-get/edit/copy/delete/publication-list/publish/withdraw",
-      "gate": "exact opted-in Preview host, default-OFF independent draft/management/publication flags, isolated D1 binding, verified fixed Google Admin, bounded JSON, revision CAS, immutable publication snapshot and one-way withdrawal",
+      "actions": "list/get/create/manage-get/edit/copy/delete/publication-list/publish/withdraw/results-list (read-only DEMO session and result metadata)",
+      "gate": "exact opted-in Preview host, default-OFF independent draft/management/publication flags, isolated D1 binding, verified fixed Google Admin, bounded JSON, revision CAS, immutable publication snapshot and one-way withdrawal; separate default-OFF Admin results flag and session/submission prerequisites; bounded read-only snapshot, no private answers or automatic finalization",
       "diagnosticMode": "blocked in every non-legacy mode or configured cutover; synthetic pilot only"
     },
     {
@@ -257,6 +257,7 @@
     "functions/_shared/auth.mjs": "ce290d22029ca06f5a5f1abfee41d5cb1a6b5cbb",
     "functions/_shared/demo-quiz-token.mjs": "3ac02d2b633c8e417e357e595e054c0e4c78e8a7",
     "functions/_shared/login-failure-counter.mjs": "4ecf1e49de49b6cd6bde07c519e15c6d9b89f900",
+    "functions/_shared/phase10-admin-results.mjs": "366ad385d2a7bf0040596211ca6cfcc49b505ea2",
     "functions/_shared/phase10-exam-session.mjs": "65e31251f05264459ba40b3909b41d4c56e0fa2c",
     "functions/_shared/phase4-host-guard.mjs": "72d31e6c77fae2a4bab1beb6eff6eefb36ed533b",
     "functions/_shared/phase4-staging-preflight.mjs": "99d7842eda16727ca6f045de510873bac971aa73",
@@ -316,7 +317,7 @@
     "functions/api/phase6/results/admin.js": "e3e2198df8dd2416423ed71d04d7cf0a7100423c",
     "functions/api/phase6/results/student.js": "b0d7e541b0fab774bce58f4af7414de67ef89272",
     "functions/api/phase7/preflight.js": "54e6a5e99de735210b28f75cce70c9b94b3d9784",
-    "functions/api/phase9/admin/exam-drafts.js": "703e3691402bf833c5c5b413de79b568b2dddd48",
+    "functions/api/phase9/admin/exam-drafts.js": "cf8d9dc26e824ab6b4aa8d5e840728444f5101b7",
     "functions/api/phase9/admin/question-bank.js": "136726623e625d9fd2a4aae31c4a9a2d964f518e",
     "functions/api/phase9/catalog.js": "41ddcae5bebed81232a9ae1610dab223f86ec3aa",
     "index.html": "699d4f4355f9daf66be5ebb7ce1171384c21abc8",
@@ -367,7 +368,7 @@
     "serverless/d1-phase9c-exam-management.sql": "65c77d404d4341843857751287bb0d4d498aabb2",
     "serverless/d1-phase9c-exam-publication.sql": "9655b791688d61922cd9b1b769e292a6dc297db6",
     "serverless/d1-staging-schema.sql": "3e7fad26d982551bff254199dd8d23cfff9d647b",
-    "src/App.tsx": "c8949ce599126cf8673c9883663bbc7ac3a7e119",
+    "src/App.tsx": "93cfcc906df42a958997a423972fc3f43ea2e173",
     "src/components/AdminPanel.tsx": "2bcdb568728ad4f44a2986be5868e42de19edb68",
     "src/components/CandidateDetailModal.tsx": "ab4f6586971e1bbce071f64e164aac3b84bd0422",
     "src/components/CloudStorageModal.tsx": "d0de40b608c5106da620f45aa22df8187b0d6305",
@@ -376,6 +377,7 @@
     "src/components/HonorBoardView.tsx": "d18f0476c216619d41081063293cb0148910ec41",
     "src/components/LoginScreen.tsx": "b82f5a6be81dd19419a537ec9274b82c25103161",
     "src/components/Navbar.tsx": "0efc519f38987703ae63fcce5d09be61e1f9105d",
+    "src/components/Phase10AdminResultsPanel.tsx": "b9e4b7c589d229d80dcd1ff6aad13ed31da105b7",
     "src/components/Phase10StudentSessionPanel.tsx": "c0d473c78a2fcebe35f204dd9c2249ab1939a7c7",
     "src/components/Phase5AdminResultsPanel.tsx": "a59ac4a921a47b34a6e2cb2ffda8b1c1176f12d1",
     "src/components/Phase5DemoTopicPanel.tsx": "df76d96672619ac7282e76aa68d85b2dc5e24c17",
@@ -404,6 +406,7 @@
     "src/utils/firebaseStagingHost.ts": "8362fa8977ee48449c303b4fae5e4e2180154874",
     "src/utils/firebaseSync.ts": "a72643482de781c41f717f167ff65e0f42a6e421",
     "src/utils/grading.ts": "668246ad6b519fc6f605b6545cabbc11087c3945",
+    "src/utils/phase10AdminResultsClient.mjs": "37265cbedf40a5a9449067120f7dd473d2676da8",
     "src/utils/phase10ExamSessionClient.mjs": "179ef8affc1f7b42ebd34e187b47e5a00c68335e",
     "src/utils/phase5AdminResults.ts": "12a600b0539d38a6c90474ded06bd590a53a6456",
     "src/utils/phase5DemoTopics.ts": "010da4d987e07a0a8b86c3438a77d855df556f65",

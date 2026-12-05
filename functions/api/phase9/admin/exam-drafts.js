@@ -4,6 +4,7 @@ import {PHASE4_PILOT_PREVIEW_HOST as HOST,isApprovedPhase4StagingHost} from '../
 import {bindStagingDatabaseForRequest} from '../../../_shared/staging-db-binding.mjs';
 import {legacyOwnerRoutesAllowed,ownerMaintenanceResponse} from '../../../_shared/phase8b-owner-runtime-diagnostic.mjs';
 import {readBoundedDraftRequest,MAX_DRAFT_REQUEST_BYTES} from '../../../_shared/phase9-question-bank-draft.mjs';
+import {handlePhase10AdminResults} from '../../../_shared/phase10-admin-results.mjs';
 import {handlePhase9Publication} from '../../../_shared/phase9-exam-publication.mjs';
 import {handlePhase9ExamDraft} from '../../../_shared/phase9-exam-draft.mjs';
 
@@ -28,6 +29,10 @@ export async function onRequestPost({request,env}){
   let data;
   try{data=await readBoundedDraftRequest(request);}
   catch(e){return e?.message==='BODY_TOO_LARGE'?json({error:'BODY_TOO_LARGE'},413):json({error:'INVALID_REQUEST'},400);}
+  if(data?.action==='results-list'){
+   if(env.PHASE10_ADMIN_RESULTS_ENABLED!=='true'||env.PHASE10_EXAM_SESSION_ENABLED!=='true'||env.PHASE10_EXAM_SUBMISSION_ENABLED!=='true')return json({error:'NOT_FOUND'},404);
+   return await handlePhase10AdminResults(bound.AUTH_DB,data);
+  }
   if(['publication-list','publish','withdraw'].includes(data?.action)){
    if(env.PHASE9_EXAM_PUBLICATION_ENABLED!=='true')return json({error:'NOT_FOUND'},404);
    return await handlePhase9Publication(bound.AUTH_DB,data);

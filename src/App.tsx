@@ -1,3 +1,5 @@
+import {Phase10AdminResultsPanel} from './components/Phase10AdminResultsPanel';
+import {isPhase10AdminResultsUiEnabled} from './utils/phase10AdminResultsClient.mjs';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged, User } from 'firebase/auth';
 import { Cloud, X } from 'lucide-react';
@@ -1501,6 +1503,7 @@ const handleCompleteAttempt = (newAttempt: QuizAttempt) => {
                         ) && (
                           <Phase7PreviewPreflightPanel user={firebaseUser}/>
                         )}
+                      {activeTab === 'admin' && currentUser.role === 'admin' && legacyFirestorePaused && adminAccessAllowed && firebaseUser && firebaseUser.uid===BOOTSTRAPPED_ADMIN_UID && isPhase10AdminResultsUiEnabled(window.location.hostname,import.meta.env.VITE_PHASE10_ADMIN_RESULTS_UI,IS_FIREBASE_STAGING) && <Phase10AdminResultsPanel key={firebaseUser.uid} user={firebaseUser}/>}
                       {activeTab === 'admin' && currentUser.role === 'admin' &&
                         legacyFirestorePaused && adminAccessAllowed && firebaseUser &&
                         firebaseUser.uid===BOOTSTRAPPED_ADMIN_UID &&

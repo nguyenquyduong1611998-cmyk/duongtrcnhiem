@@ -16,7 +16,7 @@ test('review inventory covers every tracked runtime-scope file and exact Git blo
 });
 test('every API route has explicit method, principal, effect, actions and integration gate',()=>{
   const paths=tracked().filter(p=>p.startsWith('functions/api/'));
-  assert.equal(manifest.endpoints.length,26);
+  assert.equal(manifest.endpoints.length,27);
   assert.deepEqual(manifest.endpoints.map(x=>x.path).sort(),paths);
   for(const x of manifest.endpoints){
     assert.ok(['GET','POST'].includes(x.method),x.path);

@@ -1,5 +1,5 @@
 {
-  "base": "1b005098c4febf3d881229af5da1e8df6500d272",
+  "base": "737da3d8d7db43a028f72846b0b25d34dcd5118a",
   "scope": "Tracked files under functions/, src/, serverless/, public/, scripts/ and repository root files; excludes tests/docs and workflow files.",
   "endpoints": [
     {
@@ -212,8 +212,8 @@
       "method": "POST",
       "principal": "fixed-owner",
       "effect": "mixed",
-      "actions": "list/get/create",
-      "gate": "exact opted-in Preview host, default-OFF exam draft flag, isolated D1 binding, verified fixed Google Admin, bounded JSON, immutable server-derived snapshot, atomic bank version and capacity fence, idempotent exam ID",
+      "actions": "list/get/create/manage-get/edit/copy/delete/publication-list/publish/withdraw",
+      "gate": "exact opted-in Preview host, default-OFF independent draft/management/publication flags, isolated D1 binding, verified fixed Google Admin, bounded JSON, revision CAS, immutable publication snapshot and one-way withdrawal",
       "diagnosticMode": "blocked in every non-legacy mode or configured cutover; synthetic pilot only"
     },
     {
@@ -224,6 +224,14 @@
       "actions": "load/save",
       "gate": "exact opted-in Preview host, explicit default-OFF Phase9 flag, isolated D1 binding, fixed verified Google Admin, bounded JSON, full validation and atomic version CAS",
       "diagnosticMode": "blocked in every non-legacy mode or configured cutover; synthetic pilot only"
+    },
+    {
+      "path": "functions/api/phase9/catalog.js",
+      "method": "POST",
+      "principal": "student-token",
+      "effect": "read",
+      "actions": "list published metadata only",
+      "gate": "exact opted-in Preview host, two default-OFF server flags, isolated D1 binding, signed active DEMO student credential version, explicit metadata projection, no withdrawn rows or question/answer content"
     }
   ],
   "blobs": {
@@ -269,7 +277,8 @@
     "functions/_shared/phase8b-owner-runtime-account.mjs": "3bdef8667848685e450b91e98b298a5e100172dd",
     "functions/_shared/phase8b-owner-runtime-diagnostic.mjs": "2eabf6f26777520fe2c53f42d17f770304211d91",
     "functions/_shared/phase8b-owner-runtime-proof.mjs": "41caae81de955acee58ad91c91a57f161d6297e9",
-    "functions/_shared/phase9-exam-draft.mjs": "0a98eae2d18b24e1c2d9a6301a8490b48cc3b407",
+    "functions/_shared/phase9-exam-draft.mjs": "ef9c97f8e19b6268f28656ac6c4d44390e9ed91a",
+    "functions/_shared/phase9-exam-publication.mjs": "56b0b7812f191160475ac0a4dd9a5dbf741d7cae",
     "functions/_shared/phase9-question-bank-draft.mjs": "0f999ab44d89c96e95c8f43be2fdd9516c0dca32",
     "functions/_shared/staging-db-binding.mjs": "2fe938628f44d3cb556126d84d701def59e30193",
     "functions/_shared/synthetic-quiz.mjs": "3a99ff3a02d82709f182ddbfea7dea56602e35ad",
@@ -297,8 +306,9 @@
     "functions/api/phase6/results/admin.js": "e3e2198df8dd2416423ed71d04d7cf0a7100423c",
     "functions/api/phase6/results/student.js": "b0d7e541b0fab774bce58f4af7414de67ef89272",
     "functions/api/phase7/preflight.js": "54e6a5e99de735210b28f75cce70c9b94b3d9784",
-    "functions/api/phase9/admin/exam-drafts.js": "a1311ce31ba08abaaf501a5dd033ed4ab650f5bd",
+    "functions/api/phase9/admin/exam-drafts.js": "703e3691402bf833c5c5b413de79b568b2dddd48",
     "functions/api/phase9/admin/question-bank.js": "136726623e625d9fd2a4aae31c4a9a2d964f518e",
+    "functions/api/phase9/catalog.js": "41ddcae5bebed81232a9ae1610dab223f86ec3aa",
     "index.html": "699d4f4355f9daf66be5ebb7ce1171384c21abc8",
     "metadata.json": "c0d4fbbcae1285f87d46341cf44713ec8b698a15",
     "package.json": "008774024cd712d0d1d7e302279e83c5c8da8d61",
@@ -343,8 +353,9 @@
     "serverless/d1-phase9b-question-bank-draft.sql": "0709d3838fd3f1ffda774ef4565456f02f4598d1",
     "serverless/d1-phase9c-exam-drafts.sql": "3d9b466860ff541c30ce74c24f1bdf1e1c92d6de",
     "serverless/d1-phase9c-exam-management.sql": "65c77d404d4341843857751287bb0d4d498aabb2",
+    "serverless/d1-phase9c-exam-publication.sql": "9655b791688d61922cd9b1b769e292a6dc297db6",
     "serverless/d1-staging-schema.sql": "3e7fad26d982551bff254199dd8d23cfff9d647b",
-    "src/App.tsx": "8bc454e6e1171dc6f0885876800540f32ae856e9",
+    "src/App.tsx": "b27e1c64185146d32986b9fc42702634a8fb6036",
     "src/components/AdminPanel.tsx": "2bcdb568728ad4f44a2986be5868e42de19edb68",
     "src/components/CandidateDetailModal.tsx": "ab4f6586971e1bbce071f64e164aac3b84bd0422",
     "src/components/CloudStorageModal.tsx": "d0de40b608c5106da620f45aa22df8187b0d6305",
@@ -363,9 +374,10 @@
     "src/components/Phase8bObserverManagementPanel.tsx": "151780f714851964852ad77185983dde53603a89",
     "src/components/Phase8bOwnerNominationPanel.tsx": "641b47315bbeca1bc54b2aa075d84fdb016436a3",
     "src/components/Phase8bSafariGoogleHelp.tsx": "d35a680afa0b8bfd861694885f03bd516c756024",
-    "src/components/Phase9ExamDraftPanel.tsx": "41c85877b2951ad1b1754b9fcd71c921b664f4b9",
+    "src/components/Phase9ExamDraftPanel.tsx": "d0ba01577940732cad7b4890086cd05a6589f65d",
     "src/components/Phase9ExamPreviewPanel.tsx": "2aaba3e99303c21e1923d1e2c692845019329b26",
-    "src/components/Phase9QuestionBankImportPanel.tsx": "f0e90b443b5138eca253bb5e63a09f8397347290",
+    "src/components/Phase9ExamPublicationPanel.tsx": "04cc194ca4d4699f4939e12b1703383606fad389",
+    "src/components/Phase9QuestionBankImportPanel.tsx": "66f2caa23b35459e900709424f2bb540d190e046",
     "src/components/QuizFlow.tsx": "d256a9a67347a25d68e64ca2c92912e737e02859",
     "src/components/StagingDemoQuizPanel.tsx": "ec954e32904ae024a40903e43b161def54fbdfbd",
     "src/components/SyntheticD1AccountsPanel.tsx": "31d3433b814c3590659f7795b7d4529e71ce05ed",
@@ -398,6 +410,7 @@
     "src/utils/phase8bPreviewStudentSession.ts": "f173ec43516600647560a74c6676b5079c84b60c",
     "src/utils/phase9ExamDraftClient.mjs": "4e6a89187ec78717d400d7cd67423dc64cd250d8",
     "src/utils/phase9ExamPreview.mjs": "ecb9cfb6ef06360c3dc4adaa714df7e6150cb094",
+    "src/utils/phase9ExamPublicationClient.mjs": "7cd3f9ad801f765cdc853de6ed4827fa4d5cd7b0",
     "src/utils/phase9QuestionBankDraftClient.mjs": "908ffb85aa0d0ffbd5f88fdb263bafa35f959d38",
     "src/utils/phase9QuestionBankImport.mjs": "c212cea10aada2fa9c9a221efb37f46ba8537726",
     "src/utils/quizDuration.ts": "a31e0ed1858589fc01738b89ad146988d653fe68",

@@ -7,6 +7,8 @@ import {Phase8bOwnerNominationPanel,isOwnerNominationUiEnabled} from './componen
 import {Phase8bOwnerInvitePanel,isGoogleInviteUiEnabled} from './components/Phase8bGoogleInvitePanel';
 import { AdminPanel } from './components/AdminPanel';
 import { Phase6AdminDraftsPanel } from './components/Phase6AdminDraftsPanel';
+import {Phase9StudentCatalogPanel} from './components/Phase9ExamPublicationPanel';
+import {isPhase9PublicationUiEnabled} from './utils/phase9ExamPublicationClient.mjs';
 import { Phase9QuestionBankImportPanel } from './components/Phase9QuestionBankImportPanel';
 import { isPhase9ImportPreviewEnabled } from './utils/phase9QuestionBankImport.mjs';
 import { isPhase9DraftUiEnabled } from './utils/phase9QuestionBankDraftClient.mjs';
@@ -1428,6 +1430,7 @@ const handleCompleteAttempt = (newAttempt: QuizAttempt) => {
                          ) && (
                            <Phase6StudentExamPanel key={firebaseUser.uid} user={firebaseUser}/>
                          )}
+                      {activeTab === 'topics' && currentUser.role === 'student' && legacyFirestorePaused && firebaseUser && currentUser.id===firebaseUser.uid && isPhase9PublicationUiEnabled(window.location.hostname,import.meta.env.VITE_PHASE9_STUDENT_CATALOG_UI,IS_FIREBASE_STAGING) && <Phase9StudentCatalogPanel key={firebaseUser.uid} user={firebaseUser}/>}
                       {!legacyFirestorePaused && activeTab === 'history' && (
                         <HistoryView
                           currentUser={currentUser}
@@ -1504,7 +1507,7 @@ const handleCompleteAttempt = (newAttempt: QuizAttempt) => {
                           import.meta.env.VITE_PHASE9_QUESTION_BANK_IMPORT_UI,
                           IS_FIREBASE_STAGING,
                         ) && (
-                          <Phase9QuestionBankImportPanel key={firebaseUser.uid} draftUser={isPhase9DraftUiEnabled(window.location.hostname,import.meta.env.VITE_PHASE9_QUESTION_BANK_DRAFT_UI,IS_FIREBASE_STAGING)?firebaseUser:undefined} examPreviewEnabled={isPhase9ExamPreviewEnabled(window.location.hostname,import.meta.env.VITE_PHASE9_EXAM_PREVIEW_UI,IS_FIREBASE_STAGING)} examDraftEnabled={isPhase9ExamDraftUiEnabled(window.location.hostname,import.meta.env.VITE_PHASE9_EXAM_DRAFT_UI,IS_FIREBASE_STAGING)} examManageEnabled={isPhase9ExamManageUiEnabled(window.location.hostname,import.meta.env.VITE_PHASE9_EXAM_MANAGE_UI,IS_FIREBASE_STAGING)}/>
+                          <Phase9QuestionBankImportPanel key={firebaseUser.uid} draftUser={isPhase9DraftUiEnabled(window.location.hostname,import.meta.env.VITE_PHASE9_QUESTION_BANK_DRAFT_UI,IS_FIREBASE_STAGING)?firebaseUser:undefined} examPreviewEnabled={isPhase9ExamPreviewEnabled(window.location.hostname,import.meta.env.VITE_PHASE9_EXAM_PREVIEW_UI,IS_FIREBASE_STAGING)} examDraftEnabled={isPhase9ExamDraftUiEnabled(window.location.hostname,import.meta.env.VITE_PHASE9_EXAM_DRAFT_UI,IS_FIREBASE_STAGING)} examManageEnabled={isPhase9ExamManageUiEnabled(window.location.hostname,import.meta.env.VITE_PHASE9_EXAM_MANAGE_UI,IS_FIREBASE_STAGING)} examPublicationEnabled={isPhase9PublicationUiEnabled(window.location.hostname,import.meta.env.VITE_PHASE9_EXAM_PUBLICATION_UI,IS_FIREBASE_STAGING)}/>
                         )}
                       {activeTab === 'admin' && currentUser.role === 'admin' &&
                         adminAccessAllowed && firebaseUser &&

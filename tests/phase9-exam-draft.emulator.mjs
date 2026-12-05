@@ -6,6 +6,7 @@ import {webcrypto} from 'node:crypto';
 import {ADMIN_UID,PROJECT_ID} from '../functions/_shared/auth.mjs';
 import {PHASE4_PILOT_PREVIEW_HOST as HOST} from '../functions/_shared/phase4-host-guard.mjs';
 import {onRequestPost as bankRoute} from '../functions/api/phase9/admin/question-bank.js';
+import {decodeAdminResults,requestPhase10AdminResults,filterAdminResults,summarizeAdminResults} from '../src/utils/phase10AdminResultsClient.mjs';
 import {onRequestPost as sessionRoute} from '../functions/api/phase10/session.js';
 import {decodeSessionList,decodeSessionView,requestPhase10Session} from '../src/utils/phase10ExamSessionClient.mjs';
 import {onRequestPost as catalogRoute} from '../functions/api/phase9/catalog.js';
@@ -361,5 +362,44 @@ test('PR102 actual D1: shuffled grading, immutable receipts, concurrent submissi
   assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM phase10_exam_results').first()).n,3);
   const rows=(await db.prepare('SELECT * FROM phase10_exam_results').all()).results;
   assert.equal(rows.find(r=>r.session_id===expiredId).answers_json,JSON.stringify(past));
+  // PR103: read-only snapshot of completed, in-progress and overdue sessions.
+  for(const [i,u] of [uid,uid2,uid3].entries())await db.prepare('UPDATE demo_students SET username=? WHERE firebase_uid=?').bind('test_hv_'+String(i+1).padStart(12,'0'),u).run();
+  const reportBody={action:'results-list'},reportFlags={PHASE10_ADMIN_RESULTS_ENABLED:'true'};
+  const report=(body=reportBody,jwt=admin,extra={},host=HOST,headers={})=>send(route,'/api/phase9/admin/exam-drafts',body,jwt,{...reportFlags,...extra},host,headers);
+  assert.equal((await report(reportBody,admin,{PHASE10_ADMIN_RESULTS_ENABLED:'false'})).status,404);
+  assert.equal((await report(reportBody,admin,{PHASE10_EXAM_SUBMISSION_ENABLED:'false'})).status,404);
+  assert.equal((await report(reportBody,admin,{PHASE8B_OWNER_AUTHORITY_MODE:'active'})).status,503);
+  for(const who of [student,observer,null,'bad'])assert.equal((await report(reportBody,who)).status,403);
+  assert.equal((await report(reportBody,admin,{},'hash.duongtrcnhiem-test.pages.dev')).status,404);
+  assert.equal((await report(reportBody,admin,{},HOST,{origin:'https://evil.invalid'})).status,403);
+  for(const body of [{...reportBody,studentUid:uid},{...reportBody,sql:'DELETE'},{...reportBody,limit:2001}])assert.equal((await report(body)).status,400);
+  // Add test-only active and overdue unfinalized sessions for one account on distinct publications.
+  for(const i of [3,4]){
+   assert.equal((await adm(create(i))).status,200);
+   assert.equal((await adm({action:'publish',examId:id(i),revision:1,synthetic:true})).status,200);
+  }
+  const fresh=decodeSessionView(await (await session({action:'start',publicationId:id(3)+':1'})).json(),id(3)+':1');
+  await db.prepare('INSERT INTO phase10_exam_sessions(session_id,student_uid,publication_id,question_count,started_at,expires_at,mapping_json,answers_json) VALUES(?,?,?,2,unixepoch()-1600,unixepoch()-100,?,?)').bind('p10_session_'+'d'.repeat(32),uid,id(4)+':1',before.mapping_json,JSON.stringify(past)).run();
+  await db.prepare('UPDATE demo_students SET active=0 WHERE firebase_uid=?').bind(uid2).run();
+  // Account removal must not silently discard its historical result.
+  await db.prepare('DELETE FROM demo_students WHERE firebase_uid=?').bind(uid3).run();
+  const snapshot=async()=>JSON.stringify(await Promise.all(['demo_students','phase9_exam_drafts','phase9_exam_publications','phase10_exam_sessions','phase10_exam_results'].map(n=>db.prepare('SELECT * FROM '+n+' ORDER BY 1').all().then(r=>r.results))));
+  const preReport=await snapshot();
+  const rr=await report();assert.equal(rr.status,200);assert.match(rr.headers.get('cache-control'),/no-store/);
+  const reportData=decodeAdminResults(await rr.json());assert.equal(reportData.rows.length,5);
+  assert.equal(reportData.rows.find(r=>r.sessionId===fresh.session.sessionId).status,'active');
+  const pending=reportData.rows.find(r=>r.publicationId===id(4)+':1');assert.equal(pending.status,'expired-pending');assert.equal(pending.result,null);
+  assert.equal(reportData.rows.find(r=>r.sessionId===expiredId).username,null);
+  assert.equal(reportData.rows.find(r=>r.sessionId===expiredId).result.score,5);
+  assert.equal(reportData.rows.find(r=>r.sessionId===s2.session.sessionId).studentActive,false);
+  assert.equal(reportData.rows.find(r=>r.sessionId===before.session_id).result.score,10);
+  assert.equal(reportData.rows.find(r=>r.sessionId===before.session_id).withdrawn,true);
+  const stats=summarizeAdminResults(reportData.rows);assert.equal(stats.total,5);assert.equal(stats.submitted,3);assert.equal(stats.active,1);assert.equal(stats.pending,1);
+  const filtered=filterAdminResults(reportData.rows,{publicationId,query:'test_hv_000000000001',status:'submitted'});assert.equal(filtered.length,1);assert.equal(summarizeAdminResults(filtered).average,10);
+  const raw=JSON.stringify(reportData);for(const secret of ['mapping_json','answers_json','correctIndex','credential_version','firebase_uid','explanation'])assert.equal(raw.includes(secret),false);
+  const fromClient=await requestPhase10AdminResults({getToken:async()=>admin,isCurrent:()=>true,send:async(path,init)=>{assert.equal(path,'/api/phase9/admin/exam-drafts');assert.equal(init.credentials,'same-origin');return route({request:new Request('https://'+HOST+path,init),env:{...env,...reportFlags}});}});
+  assert.deepEqual(fromClient.rows,reportData.rows);
+  assert.equal(await snapshot(),preReport,'Admin snapshot must be read-only, including overdue sessions');
+
  }finally{await mf.dispose();}
 });

@@ -26,6 +26,7 @@ import type {StagingD1PreflightReport} from '../utils/stagingD1Preflight';
 import type {SyntheticQuizReceipt} from '../utils/syntheticQuizSubmissionRecovery';
 
 interface CloudStorageModalProps {
+  polished?: boolean;
   cloud: CloudStorageState;
   legacyFirestorePaused?: boolean;
   localCounts: {
@@ -76,6 +77,7 @@ interface CloudStorageModalProps {
 const EASE_SMOOTH = [0.16, 1, 0.3, 1] as const;
 
 export const CloudStorageModal: React.FC<CloudStorageModalProps> = ({
+  polished=false,
   cloud,
   legacyFirestorePaused = false,
   localCounts,
@@ -314,7 +316,7 @@ export const CloudStorageModal: React.FC<CloudStorageModalProps> = ({
         exit={{ opacity: 0, scale: 0.96, y: 10 }}
         transition={{ duration: 0.22, ease: EASE_SMOOTH }}
         onClick={(e) => e.stopPropagation()}
-        className="bg-white border border-[#DDE3DC] rounded-xl w-full max-w-lg max-h-[90vh] shadow-xl overflow-y-auto"
+        className={"bg-white border border-[#DDE3DC] rounded-xl w-full max-w-lg max-h-[90vh] shadow-xl overflow-y-auto"+(polished?" td3-admin-modal":"")}
       >
         {/* Header */}
         <div className="px-6 py-4 border-b border-[#DDE3DC] bg-[#FAFBF9] flex items-center justify-between gap-4">
@@ -327,7 +329,7 @@ export const CloudStorageModal: React.FC<CloudStorageModalProps> = ({
                 id="cloud-storage-modal-title"
                 className="text-base font-bold text-[#152019]"
               >
-                Lưu trữ dữ liệu đám mây
+                {polished?"Tài khoản & dữ liệu D1":"Lưu trữ dữ liệu đám mây"}
               </h3>
               <p className="text-xs text-[#64756A]">
                 {legacyFirestorePaused ? 'Dữ liệu DEMO qua máy chủ D1; Firestore cũ tạm dừng' : 'Đồng bộ dữ liệu học tập & kết quả thi qua Firebase Firestore'}

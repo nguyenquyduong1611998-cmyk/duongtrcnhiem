@@ -1,6 +1,7 @@
 // PR100: independent immutable DEMO publications; student catalog only.
 import {json,failSafe} from './auth.mjs';
 import {decodePhase9SavedExam} from './phase9-exam-draft.mjs';
+import {canonicalPolicy,validPolicy,publicationPolicy,policyInstalled} from './phase10-exam-policy.mjs';
 const exact=(x,k)=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).sort().join(',')===k;
 const idOK=x=>typeof x==='string'&&/^p9_exam_[0-9a-f]{32}$/.test(x);
 const revisionOK=x=>Number.isInteger(x)&&x>=1&&x<=2147483647;
@@ -13,21 +14,23 @@ const timestamp=x=>Number.isSafeInteger(x)&&x>0&&x<=253402300799;
 const projection='publication_id,title,minutes,published_at,withdrawn_at,json_array_length(questions_json) AS question_count';
 function summary(r){
  if(!r||!pubOK(r.publication_id)||typeof r.title!=='string'||r.title.length<1||r.title.length>120||r.title!==r.title.trim().normalize('NFC')||!Number.isInteger(r.minutes)||r.minutes<1||r.minutes>240||!timestamp(r.published_at)||!(r.withdrawn_at===null||timestamp(r.withdrawn_at)&&r.withdrawn_at>=r.published_at)||!Number.isInteger(r.question_count)||r.question_count<1||r.question_count>500)return null;
- return {publicationId:r.publication_id,title:r.title,minutes:r.minutes,publishedAt:r.published_at,questionCount:r.question_count,withdrawnAt:r.withdrawn_at};
+ const policy=publicationPolicy(r,r.question_count);
+ return {publicationId:r.publication_id,title:r.title,minutes:r.minutes,publishedAt:r.published_at,questionCount:policy.count,withdrawnAt:r.withdrawn_at,...(r.session_policy_json!=null?{policy:{...policy,sourceCount:r.question_count}}:{})};
 }
-const read=(db,id)=>db.prepare('SELECT '+projection+' FROM phase9_exam_publications WHERE publication_id=?').bind(id).first();
+const project=async db=>projection+(await policyInstalled(db)?',session_policy_json':'');
+const read=async(db,id)=>db.prepare('SELECT '+await project(db)+' FROM phase9_exam_publications WHERE publication_id=?').bind(id).first();
 async function list(db,student){
- const r=await db.prepare('SELECT '+projection+' FROM phase9_exam_publications '+(student?'WHERE withdrawn_at IS NULL ':'')+'ORDER BY published_at DESC,publication_id ASC LIMIT 101').all();
+ const r=await db.prepare('SELECT '+await project(db)+' FROM phase9_exam_publications '+(student?'WHERE withdrawn_at IS NULL ':'')+'ORDER BY published_at DESC,publication_id ASC LIMIT 101').all();
  if(r?.success!==true||!Array.isArray(r.results)||r.results.length>cap)return failSafe();
  const out=r.results.map(summary);
  if(out.some(x=>!x))return failSafe();
- if(student)return json({publications:out.map(({withdrawnAt,...x})=>x)});
+ if(student)return json({publications:out.map(({withdrawnAt,policy,...x})=>x)});
  return json({publications:out});
 }
 export async function handlePhase9StudentCatalog(db,data){
  return exact(data,'action')&&data.action==='list'?list(db,true):invalid();
 }
-export async function handlePhase9Publication(db,data){
+export async function handlePhase9Publication(db,data,configuredEnabled=false){
  if(exact(data,'action')&&data.action==='publication-list')return list(db,false);
  if(exact(data,'action,publicationId,synthetic')&&data.action==='withdraw'&&data.synthetic===true&&pubOK(data.publicationId)){
   const r=await db.prepare('UPDATE phase9_exam_publications SET withdrawn_at=MAX(unixepoch(),published_at) WHERE publication_id=? AND withdrawn_at IS NULL').bind(data.publicationId).run();
@@ -37,20 +40,26 @@ export async function handlePhase9Publication(db,data){
   const out=summary(row);
   return out&&out.withdrawnAt!==null?json({publication:out}):failSafe();
  }
- if(!exact(data,'action,examId,revision,synthetic')||data.action!=='publish'||data.synthetic!==true||!idOK(data.examId)||!revisionOK(data.revision))return invalid();
+ const configured=data?.action==='publish-configured';
+ if(configured&&!configuredEnabled)return missing();
+ if(!(configured?exact(data,'action,examId,policy,revision,synthetic')&&validPolicy(data.policy,500):exact(data,'action,examId,revision,synthetic')&&data.action==='publish')||data.synthetic!==true||!idOK(data.examId)||!revisionOK(data.revision))return invalid();
+ if(configured&&!await policyInstalled(db))return failSafe();
+ const replay=r=>{const expected=configured?validPolicy(data.policy,r.question_count)&&canonicalPolicy(data.policy,r.question_count):null;if(configured&&!expected|| (r.session_policy_json??null)!==expected)return conflict('PUBLICATION_POLICY_CONFLICT');const out=summary(r);return out?json({publication:out}):failSafe();};
  // Deterministic identity: one immutable publication per draft revision, even after withdrawal.
  const publicationId=data.examId+':'+data.revision;
  const prior=await read(db,publicationId);
- if(prior!==null){const out=summary(prior);return out?json({publication:out}):failSafe();}
+ if(prior!==null)return replay(prior);
  const row=await db.prepare('SELECT * FROM phase9_exam_drafts WHERE exam_id=?').bind(data.examId).first();
  if(row===null)return missing();
  if(row.revision!==data.revision)return conflict('EXAM_REVISION_CONFLICT');
- if(!decodePhase9SavedExam(row))return failSafe();
+ const exam=decodePhase9SavedExam(row);if(!exam)return failSafe();
+ if(configured&&!validPolicy(data.policy,exam.questions.length))return invalid();
+ const encoded=configured?canonicalPolicy(data.policy,exam.questions.length):null;
  // Atomic CAS includes exact snapshot bytes; no client-controlled content or time.
- const r=await db.prepare('INSERT INTO phase9_exam_publications(publication_id,exam_id,draft_revision,source_version,title,minutes,selection_mode,indices_json,questions_json,created_at,published_at) SELECT ?,exam_id,revision,source_version,title,minutes,selection_mode,indices_json,questions_json,created_at,unixepoch() FROM phase9_exam_drafts WHERE exam_id=? AND revision=? AND source_version=? AND title=? AND minutes=? AND selection_mode=? AND indices_json=? AND questions_json=? AND created_at=? AND (SELECT COUNT(*) FROM phase9_exam_publications)<100 ON CONFLICT(publication_id) DO NOTHING').bind(publicationId,data.examId,data.revision,row.source_version,row.title,row.minutes,row.selection_mode,row.indices_json,row.questions_json,row.created_at).run();
+ const r=await db.prepare('INSERT INTO phase9_exam_publications(publication_id,exam_id,draft_revision,source_version,title,minutes,selection_mode,indices_json,questions_json,created_at,published_at'+(configured?',session_policy_json':'')+') SELECT ?,exam_id,revision,source_version,title,minutes,selection_mode,indices_json,questions_json,created_at,unixepoch()'+(configured?',?':'')+' FROM phase9_exam_drafts WHERE exam_id=? AND revision=? AND source_version=? AND title=? AND minutes=? AND selection_mode=? AND indices_json=? AND questions_json=? AND created_at=? AND (SELECT COUNT(*) FROM phase9_exam_publications)<100 ON CONFLICT(publication_id) DO NOTHING').bind(publicationId,...(configured?[encoded]:[]),data.examId,data.revision,row.source_version,row.title,row.minutes,row.selection_mode,row.indices_json,row.questions_json,row.created_at).run();
  if(r?.success!==true||![0,1].includes(r.meta?.changes))return failSafe();
  const saved=await read(db,publicationId);
- if(saved!==null){const out=summary(saved);return out?json({publication:out}):failSafe();}
+ if(saved!==null)return replay(saved);
  if(r.meta.changes===1)return failSafe();
  const latest=await db.prepare('SELECT revision FROM phase9_exam_drafts WHERE exam_id=?').bind(data.examId).first();
  if(!latest||latest.revision!==data.revision)return conflict('EXAM_REVISION_CONFLICT');

@@ -1,6 +1,7 @@
 // PR101: server-owned session, immutable permutation, deadline and progress CAS.
 import {json,failSafe} from './auth.mjs';
 import {decodePhase9SavedExam} from './phase9-exam-draft.mjs';
+import {validPolicy,publicationPolicy} from './phase10-exam-policy.mjs';
 const exact=(x,k)=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).sort().join(',')===k;
 const uidOK=x=>typeof x==='string'&&/^student_[0-9a-f]{32}$/.test(x);
 const sidOK=x=>typeof x==='string'&&/^p10_session_[0-9a-f]{32}$/.test(x);
@@ -27,16 +28,20 @@ export function shuffledIndices(n,random=randomBelow){
  for(let i=n-1;i>0;i--){const j=random(i+1);if(!Number.isInteger(j)||j<0||j>i)throw Error('BAD_RANDOM');[a[i],a[j]]=[a[j],a[i]];}
  return a;
 }
-export function buildSessionMapping(n,random=randomBelow){
- return shuffledIndices(n,random).map(i=>[i,...shuffledIndices(4,random)]);
+export function buildSessionMapping(n,random=randomBelow,policy={count:n,shuffleQuestions:true,shuffleOptions:true}){
+ if(!validPolicy(policy,n))throw Error('BAD_POLICY');
+ // Select uniformly without replacement even when presentation order is fixed.
+ const indices=policy.count===n&&!policy.shuffleQuestions?Array.from({length:n},(_,i)=>i):shuffledIndices(n,random).slice(0,policy.count);
+ if(!policy.shuffleQuestions)indices.sort((a,b)=>a-b);
+ return indices.map(i=>[i,...(policy.shuffleOptions?shuffledIndices(4,random):[0,1,2,3])]);
 }
-export function validSessionMapping(a,n){
- return Array.isArray(a)&&a.length===n&&a.every(x=>Array.isArray(x)&&x.length===5&&permutation(x.slice(1),4))&&permutation(a.map(x=>x[0]),n);
+export function validSessionMapping(a,n,policy={count:n,shuffleQuestions:true,shuffleOptions:true}){
+ return validPolicy(policy,n)&&Array.isArray(a)&&a.length===policy.count&&a.every((x,i)=>Array.isArray(x)&&x.length===5&&Number.isInteger(x[0])&&x[0]>=0&&x[0]<n&&permutation(x.slice(1),4)&&(policy.shuffleQuestions||i===0||x[0]>a[i-1][0])&&(policy.shuffleOptions||x.slice(1).every((v,j)=>v===j)))&&new Set(a.map(x=>x[0])).size===a.length;
 }
 // PR102: grade displayed answer positions against the immutable private mapping.
-export function gradeSessionAnswers(questions,map,answers){
- const n=questions.length;
- if(n<1||n>500||!validSessionMapping(map,n)||!answersOK(answers,n)||!questions.every(q=>Number.isInteger(q.correctIndex)&&q.correctIndex>=0&&q.correctIndex<=3))throw Error('GRADE_INVALID');
+export function gradeSessionAnswers(questions,map,answers,policy={count:questions.length,shuffleQuestions:true,shuffleOptions:true}){
+ const n=policy.count;
+ if(!validSessionMapping(map,questions.length,policy)||!answersOK(answers,n)||!questions.every(q=>Number.isInteger(q.correctIndex)&&q.correctIndex>=0&&q.correctIndex<=3))throw Error('GRADE_INVALID');
  let answered=0,correct=0;
  for(let i=0;i<n;i++){const a=answers[i];if(a===null)continue;answered++;if(map[i][a+1]===questions[map[i][0]].correctIndex)correct++;}
  return {answered,correct,scoreTenths:Math.round(correct*100/n)};
@@ -59,11 +64,12 @@ const terminal=(r,row,enabled)=>enabled?json({session:{...meta(row),serverNow:Ma
 async function finish(db,row,uid,ver,manual){
  // manual includes the explicit final displayed choices; expiry uses only last committed progress.
  const pub=await readPub(db,row.publication_id),exam=decodePhase9SavedExam(pub);
- if(!exam||exam.questions.length!==row.question_count||exam.minutes!==row.minutes)return failSafe();
+ if(!exam||exam.minutes!==row.minutes)return failSafe();
+ const policy=publicationPolicy(pub,exam.questions.length);if(policy.count!==row.question_count)return failSafe();
  const map=JSON.parse(row.mapping_json),saved=JSON.parse(row.answers_json);
- if(!validSessionMapping(map,row.question_count)||!answersOK(saved,row.question_count)||JSON.stringify(map)!==row.mapping_json||JSON.stringify(saved)!==row.answers_json)return failSafe();
+ if(!validSessionMapping(map,exam.questions.length,policy)||!answersOK(saved,row.question_count)||JSON.stringify(map)!==row.mapping_json||JSON.stringify(saved)!==row.answers_json)return failSafe();
  const a=manual?manual.answers:saved;
- const g=gradeSessionAnswers(exam.questions,map,a),serialized=JSON.stringify(a);
+ const g=gradeSessionAnswers(exam.questions,map,a,policy),serialized=JSON.stringify(a);
  const time=manual?'unixepoch()':'expires_at';
  const condition=manual?'unixepoch()>=started_at AND unixepoch()<expires_at':'unixepoch()>=expires_at';
  const r=await db.prepare('INSERT INTO phase10_exam_results(session_id,progress_revision,answers_json,question_count,answered_count,correct_count,score_tenths,reason,submitted_at) SELECT session_id,progress_revision,?,question_count,?,?,?,?,'+time+' FROM phase10_exam_sessions WHERE session_id=? AND student_uid=? AND publication_id=? AND progress_revision=? AND answers_json=? AND mapping_json=? AND '+condition+' AND '+fence+' AND NOT EXISTS(SELECT 1 FROM phase10_exam_results r WHERE r.session_id=phase10_exam_sessions.session_id) ON CONFLICT(session_id) DO NOTHING').bind(serialized,g.answered,g.correct,g.scoreTenths,manual?'manual':'expired',row.session_id,uid,row.publication_id,row.progress_revision,row.answers_json,row.mapping_json,uid,ver).run();
@@ -81,9 +87,10 @@ async function response(db,row,uid,ver,enabled=false,installed=false){
  if(m.status==='expired')return json({session:m,questions:[],answers:[]});
  const pub=await readPub(db,row.publication_id);
  const exam=decodePhase9SavedExam(pub);
- if(!exam||exam.questions.length!==row.question_count||exam.minutes!==row.minutes)throw Error('SESSION_SOURCE_CORRUPT');
+ if(!exam||exam.minutes!==row.minutes)throw Error('SESSION_SOURCE_CORRUPT');
+ const policy=publicationPolicy(pub,exam.questions.length);if(policy.count!==row.question_count)throw Error('SESSION_SOURCE_CORRUPT');
  const map=JSON.parse(row.mapping_json),answers=JSON.parse(row.answers_json);
- if(!validSessionMapping(map,row.question_count)||!answersOK(answers,row.question_count)||JSON.stringify(map)!==row.mapping_json||JSON.stringify(answers)!==row.answers_json)throw Error('SESSION_MAPPING_CORRUPT');
+ if(!validSessionMapping(map,exam.questions.length,policy)||!answersOK(answers,row.question_count)||JSON.stringify(map)!==row.mapping_json||JSON.stringify(answers)!==row.answers_json)throw Error('SESSION_MAPPING_CORRUPT');
  // Recheck the clock, credential and exact progress revision before returning content.
  const current=await readSession(db,uid,ver,row.publication_id);
  if(!current)return denied();
@@ -121,7 +128,8 @@ export async function handlePhase10Session(db,identity,data,enabled=false){
   if(!pub||pub.withdrawn_at!==null)return missing();
   const exam=decodePhase9SavedExam(pub);
   if(!exam)return failSafe();
-  const n=exam.questions.length, mapping=JSON.stringify(buildSessionMapping(n)), answers=JSON.stringify(Array(n).fill(null));
+  const policy=publicationPolicy(pub,exam.questions.length);
+  const n=policy.count, mapping=JSON.stringify(buildSessionMapping(exam.questions.length,randomBelow,policy)), answers=JSON.stringify(Array(n).fill(null));
   const sid='p10_session_'+crypto.randomUUID().replaceAll('-','');
   const r=await db.prepare('INSERT INTO phase10_exam_sessions(session_id,student_uid,publication_id,question_count,started_at,expires_at,mapping_json,answers_json) SELECT ?,?,publication_id,?,unixepoch(),unixepoch()+minutes*60,?,? FROM phase9_exam_publications WHERE publication_id=? AND withdrawn_at IS NULL AND '+fence+' AND (SELECT COUNT(*) FROM phase10_exam_sessions)<2000 ON CONFLICT(student_uid,publication_id) DO NOTHING').bind(sid,uid,n,mapping,answers,id,uid,ver).run();
   if(r?.success!==true||![0,1].includes(r.meta?.changes))return failSafe();

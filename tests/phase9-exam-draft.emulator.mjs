@@ -403,3 +403,94 @@ test('PR102 actual D1: shuffled grading, immutable receipts, concurrent submissi
 
  }finally{await mf.dispose();}
 });
+
+test('PR104 actual D1: immutable policy, subset, independent shuffles, grading, expiry and legacy preservation',async()=>{
+ const mf=new Miniflare({modules:true,script:"export default {fetch(){return new Response('offline only',{status:404})}}",host:'127.0.0.1',port:0,cf:false,compatibilityDate:'2026-01-28',d1Persist:false,d1Databases:{TARGET:'00000000-0000-4000-8000-000000000104'}});
+ try{
+  const db=await mf.getD1Database('TARGET');
+  for(const f of ['d1-phase9b-question-bank-draft.sql','d1-phase9c-exam-drafts.sql'])await db.prepare(readFileSync('serverless/'+f,'utf8').replace(/^--.*$/gm,'').trim()).run();
+  const migration=f=>readFileSync('serverless/'+f,'utf8').replace(/^--.*$/gm,'').trim().split(/\n(?=CREATE (?:TABLE|TRIGGER) )/).map(s=>db.prepare(s.trim()));
+  for(const f of ['d1-phase9c-exam-management.sql','d1-phase9c-exam-publication.sql','d1-phase10a-exam-sessions.sql'])await db.batch(migration(f));
+  await db.prepare('CREATE TABLE demo_students(firebase_uid TEXT PRIMARY KEY, username TEXT, credential_version INTEGER, active INTEGER)').run();
+  const uid='student_'+'a'.repeat(32),uid2='student_'+'b'.repeat(32),uid3='student_'+'c'.repeat(32);
+  const student2=await token(uid2,'custom'),student3=await token(uid3,'custom');
+  for(const [i,u] of [uid,uid2,uid3].entries())await db.prepare('INSERT INTO demo_students VALUES(?,?,0,1)').bind(u,'test_hv_'+String(i+1).padStart(12,'0')).run();
+  const env={AUTH_DB_PREVIEW:db,AUTH_DB:{prepare(){throw Error('wrong binding');}},STAGING_AUTH_ENABLED:'true',FIREBASE_PROJECT_ID:PROJECT_ID,FIREBASE_SERVICE_ACCOUNT_EMAIL:'fake@example.invalid',FIREBASE_PRIVATE_KEY:'FAKE',PHASE4_STAGING_HOSTNAME:HOST,PHASE4_PREVIEW_HOST_OPT_IN:'true',PHASE9_EXAM_DRAFT_ENABLED:'true',PHASE9_QUESTION_BANK_DRAFT_ENABLED:'true',PHASE9_EXAM_MANAGE_ENABLED:'true',PHASE9_EXAM_PUBLICATION_ENABLED:'true',PHASE9_STUDENT_CATALOG_ENABLED:'true',PHASE10_EXAM_SESSION_ENABLED:'true',PHASE10_EXAM_SUBMISSION_ENABLED:'true'};
+  const send=(handler,path,body,jwt,extra={},host=HOST,headers={})=>handler({request:new Request('https://'+host+path,{method:'POST',headers:{'content-type':'application/json',...(jwt?{authorization:'Bearer '+jwt}:{}),...headers},body:JSON.stringify(body)}),env:{...env,...extra}});
+  const adm=body=>send(route,'/api/phase9/admin/exam-drafts',body,admin);
+  const session=(body,jwt=student,extra={},host=HOST,headers={})=>send(sessionRoute,'/api/phase10/session',body,jwt,extra,host,headers);
+
+  const flags={PHASE10_EXAM_POLICY_ENABLED:'true'},pubBody=(i,policy)=>({action:'publish-configured',examId:id(i),revision:1,policy,synthetic:true});
+  const cfg=(body,extra=flags,jwt=admin)=>send(route,'/api/phase9/admin/exam-drafts',body,jwt,extra);
+  const catalog=()=>send(catalogRoute,'/api/phase9/catalog',{action:'list'},student);
+  const view=async(body,jwt=student)=>{const r=await session(body,jwt);assert.equal(r.status,200);return decodeSessionView(await r.json(),body.publicationId);};
+  await db.batch(migration('d1-phase10b-exam-results.sql'));
+  assert.equal((await send(bankRoute,'/api/phase9/admin/question-bank',{action:'save',version:0,questions:[q,q2,{...q,text:'1 + 3?'}],synthetic:true},admin)).status,200);
+  const create3=i=>create(i,{indices:[2,0,1]});
+  assert.equal((await adm(create3(1))).status,200);
+  assert.equal((await adm({action:'publish',examId:id(1),revision:1,synthetic:true})).status,200);
+  const oldPub=id(1)+':1',oldStart=await view({action:'start',publicationId:oldPub});
+  const original=await db.prepare('SELECT * FROM phase10_exam_sessions WHERE session_id=?').bind(oldStart.session.sessionId).first();
+  const oldSource=await db.prepare('SELECT * FROM phase9_exam_publications WHERE publication_id=?').bind(oldPub).first();
+  const oldCorrect=JSON.parse(original.mapping_json).map(([i,...opts])=>opts.indexOf(JSON.parse(oldSource.questions_json)[i].correctIndex));
+  const oldResult=await view({action:'submit',publicationId:oldPub,sessionId:original.session_id,revision:1,answers:oldCorrect});
+  const capture=async()=>JSON.stringify((await db.prepare('SELECT * FROM phase10_exam_results ORDER BY 1').all()).results);
+  const oldResults=await capture();
+  const policy={count:2,shuffleQuestions:false,shuffleOptions:false};
+  assert.equal((await cfg(pubBody(2,policy),{})).status,404);
+  assert.equal((await cfg(pubBody(2,policy))).status,503);
+  const stmts=readFileSync('serverless/d1-phase10d-exam-policy.sql','utf8').replace(/^--.*$/gm,'').trim().split(/\n(?=CREATE TRIGGER )/).map(s=>db.prepare(s.trim()));
+  await db.batch(stmts);
+  const {session_policy_json,...samePub}=await db.prepare('SELECT * FROM phase9_exam_publications WHERE publication_id=?').bind(oldPub).first();
+  assert.equal(session_policy_json,null);assert.deepEqual(samePub,oldSource);
+  assert.deepEqual(await db.prepare('SELECT * FROM phase10_exam_sessions WHERE session_id=?').bind(original.session_id).first(),original);
+  assert.equal(await capture(),oldResults);
+  assert.deepEqual((await view({action:'read',publicationId:oldPub})).result,oldResult.result);
+  for(const who of [observer,student,null])assert.equal((await cfg(pubBody(2,policy),flags,who)).status,403);
+  assert.equal((await cfg(pubBody(2,policy),{...flags,PHASE8B_OWNER_AUTHORITY_MODE:'active'})).status,503);
+  for(const p of [{...policy,count:0},{...policy,count:4},{...policy,shuffleQuestions:'false'},{...policy,extra:1}]){
+   if(p.count===4)continue;assert.equal((await cfg(pubBody(2,p))).status,400);
+  }
+  assert.equal((await adm(create3(2))).status,200);
+  assert.equal((await cfg(pubBody(2,{...policy,count:4}))).status,400);
+  const pp=await cfg(pubBody(2,policy));assert.equal(pp.status,200);
+  const publicationId=id(2)+':1',receipt=decodePublicationReceipt(await pp.json(),publicationId);
+  assert.deepEqual(receipt.policy,{...policy,sourceCount:3});assert.equal(receipt.questionCount,2);
+  assert.equal((await cfg(pubBody(2,policy))).status,200);
+  assert.equal((await cfg(pubBody(2,{...policy,shuffleOptions:true}))).status,409);
+  assert.equal((await adm({action:'publish',examId:id(2),revision:1,synthetic:true})).status,409);
+  const cat=decodeStudentCatalog(await (await catalog()).json());assert.equal(cat.find(x=>x.publicationId===publicationId).questionCount,2);assert.equal(Object.hasOwn(cat.find(x=>x.publicationId===publicationId),'policy'),false);
+  const race=await Promise.all([view({action:'start',publicationId}),view({action:'start',publicationId})]);assert.deepEqual(race[0].questions,race[1].questions);assert.equal(race[0].session.sessionId,race[1].session.sessionId);assert.equal(race[0].session.expiresAt,race[1].session.expiresAt);
+  const row=await db.prepare('SELECT * FROM phase10_exam_sessions WHERE session_id=?').bind(race[0].session.sessionId).first(),map=JSON.parse(row.mapping_json),source=JSON.parse((await db.prepare('SELECT questions_json FROM phase9_exam_publications WHERE publication_id=?').bind(publicationId).first()).questions_json);
+  assert.equal(map.length,2);assert.ok(map[0][0]<map[1][0]);assert.ok(map.every(x=>JSON.stringify(x.slice(1))==='[0,1,2,3]'));
+  assert.deepEqual(race[0].questions,map.map(([i])=>({text:source[i].text,options:source[i].options})));
+  assert.deepEqual((await view({action:'read',publicationId})).questions,race[0].questions);
+  await assert.rejects(db.prepare('UPDATE phase9_exam_publications SET session_policy_json=NULL,withdrawn_at=unixepoch() WHERE publication_id=?').bind(publicationId).run());
+  const insert=(sid,mapping,count=2,overdue=false)=>db.prepare('INSERT INTO phase10_exam_sessions(session_id,student_uid,publication_id,question_count,started_at,expires_at,mapping_json,answers_json) VALUES(?,?,?,?,unixepoch()-?,unixepoch()-?+1500,?,?)').bind(sid,uid3,publicationId,count,overdue?1600:0,overdue?1600:0,JSON.stringify(mapping),JSON.stringify(Array(count).fill(null))).run();
+  const expiredId='p10_session_'+'d'.repeat(32);
+  for(const m of [[[0,0,1,2,3],[0,0,1,2,3]],[[1,0,1,2,3],[0,0,1,2,3]],[[0,1,0,2,3],[1,0,1,2,3]],[[0,0,1,2,3],[3,0,1,2,3]]])await assert.rejects(insert(expiredId,m));
+  await assert.rejects(insert(expiredId,[[0,0,1,2,3],[1,0,1,2,3],[2,0,1,2,3]],3));
+  await insert(expiredId,map,2,true);
+  const exp=await view({action:'read',publicationId},student3);assert.equal(exp.result.reason,'expired');assert.equal(exp.result.score,0);assert.equal(exp.result.questionCount,2);
+  const answers=map.map(([i,...opts])=>opts.indexOf(source[i].correctIndex));
+  const result=await view({action:'submit',publicationId,sessionId:row.session_id,revision:1,answers});assert.equal(result.result.score,10);assert.equal(result.result.questionCount,2);
+  // Policy applies even with the creation flag OFF. Test independent permutations and full-count fixed order.
+  for(const [i,p] of [[3,{count:2,shuffleQuestions:true,shuffleOptions:false}],[4,{count:2,shuffleQuestions:false,shuffleOptions:true}],[5,{count:3,shuffleQuestions:true,shuffleOptions:true}],[6,{count:3,shuffleQuestions:false,shuffleOptions:false}]]){
+   assert.equal((await adm(create3(i))).status,200);assert.equal((await cfg(pubBody(i,p))).status,200);
+   const pid=id(i)+':1',v=await view({action:'start',publicationId:pid},student2),s=await db.prepare('SELECT * FROM phase10_exam_sessions WHERE session_id=?').bind(v.session.sessionId).first(),m=JSON.parse(s.mapping_json);
+   assert.equal(m.length,p.count);assert.equal(new Set(m.map(x=>x[0])).size,p.count);
+   if(!p.shuffleQuestions)assert.deepEqual(m.map(x=>x[0]),m.map(x=>x[0]).sort((a,b)=>a-b));
+   if(!p.shuffleOptions)assert.ok(m.every(x=>JSON.stringify(x.slice(1))==='[0,1,2,3]'));
+   const a=m.map(([j,...opts])=>opts.indexOf(source[j].correctIndex));
+   assert.equal((await view({action:'submit',publicationId:pid,sessionId:s.session_id,revision:1,answers:a},student2)).result.score,10);
+  }
+  assert.equal((await adm({action:'withdraw',publicationId,synthetic:true})).status,200);
+  assert.equal((await session({action:'start',publicationId},student2)).status,404);
+  assert.deepEqual((await view({action:'read',publicationId})).result,result.result);
+  const report=decodeAdminResults(await (await send(route,'/api/phase9/admin/exam-drafts',{action:'results-list'},admin,{PHASE10_ADMIN_RESULTS_ENABLED:'true'})).json());
+  assert.equal(report.rows.find(r=>r.sessionId===row.session_id).questionCount,2);
+  assert.equal(report.rows.find(r=>r.sessionId===row.session_id).result.score,10);
+  assert.equal(report.rows.find(r=>r.sessionId===original.session_id).result.score,10);
+  assert.equal(report.rows.find(r=>r.sessionId===expiredId).result.reason,'expired');
+ }finally{await mf.dispose();}
+});

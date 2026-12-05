@@ -5,13 +5,22 @@ const idOK=x=>typeof x==='string'&&/^p9_exam_[0-9a-f]{32}:[1-9][0-9]{0,9}$/.test
 const stamp=x=>Number.isSafeInteger(x)&&x>0&&x<=253402300799;
 const bad=()=>{throw Error('BAD_RESPONSE');};
 /** @typedef {{publicationId:string,title:string,minutes:number,publishedAt:number,questionCount:number}} CatalogEntry */
-/** @typedef {CatalogEntry & {withdrawnAt:number|null}} Publication */
+/** @typedef {{count:number,shuffleQuestions:boolean,shuffleOptions:boolean}} ExamPolicy */
+/** @typedef {CatalogEntry & {withdrawnAt:number|null,policy?:ExamPolicy & {sourceCount:number}}} Publication */
+export const isPhase10ExamPolicyUiEnabled=isPhase9ImportPreviewEnabled;
+/** @returns {ExamPolicy} */
+export function prepareExamPolicy(count,shuffleQuestions,shuffleOptions,sourceCount){
+ if(!Number.isInteger(sourceCount)||sourceCount<1||sourceCount>500||typeof count!=='string'||!/^\d{1,3}$/.test(count)||Number(count)<1||Number(count)>sourceCount||typeof shuffleQuestions!=='boolean'||typeof shuffleOptions!=='boolean')throw Error('INVALID_POLICY');
+ return {count:Number(count),shuffleQuestions,shuffleOptions};
+}
 /** @param {any} x @param {boolean} admin @returns {CatalogEntry|Publication} */
 function entry(x,admin){
- if(!exact(x,admin?'minutes,publicationId,publishedAt,questionCount,title,withdrawnAt':'minutes,publicationId,publishedAt,questionCount,title')||!idOK(x.publicationId)||typeof x.title!=='string'||x.title.length<1||x.title.length>120||x.title!==x.title.trim().normalize('NFC')||!Number.isInteger(x.minutes)||x.minutes<1||x.minutes>240||!stamp(x.publishedAt)||!Number.isInteger(x.questionCount)||x.questionCount<1||x.questionCount>500)return bad();
+ const hasPolicy=admin&&Object.hasOwn(x??{},'policy');
+ if(!exact(x,admin?(hasPolicy?'minutes,policy,publicationId,publishedAt,questionCount,title,withdrawnAt':'minutes,publicationId,publishedAt,questionCount,title,withdrawnAt'):'minutes,publicationId,publishedAt,questionCount,title')||!idOK(x.publicationId)||typeof x.title!=='string'||x.title.length<1||x.title.length>120||x.title!==x.title.trim().normalize('NFC')||!Number.isInteger(x.minutes)||x.minutes<1||x.minutes>240||!stamp(x.publishedAt)||!Number.isInteger(x.questionCount)||x.questionCount<1||x.questionCount>500)return bad();
  const out={publicationId:x.publicationId,title:x.title,minutes:x.minutes,publishedAt:x.publishedAt,questionCount:x.questionCount};
  if(!admin)return out;
  if(!(x.withdrawnAt===null||stamp(x.withdrawnAt)&&x.withdrawnAt>=x.publishedAt))return bad();
+ if(hasPolicy){const p=x.policy;if(!exact(p,'count,shuffleOptions,shuffleQuestions,sourceCount')||p.count!==out.questionCount||!Number.isInteger(p.sourceCount)||p.sourceCount<p.count||p.sourceCount>500||typeof p.shuffleQuestions!=='boolean'||typeof p.shuffleOptions!=='boolean')return bad();return {...out,withdrawnAt:x.withdrawnAt,policy:{count:p.count,sourceCount:p.sourceCount,shuffleQuestions:p.shuffleQuestions,shuffleOptions:p.shuffleOptions}};}
  return {...out,withdrawnAt:x.withdrawnAt};
 }
 function list(x,admin){
@@ -38,6 +47,6 @@ export async function requestPhase9Publication({admin,getToken,isCurrent,body,si
  if(r.redirected||!(r.headers.get('content-type')||'').toLowerCase().startsWith('application/json'))return bad();
  const raw=await r.text();check();if(new TextEncoder().encode(raw).byteLength>131072)return bad();
  let data;try{data=JSON.parse(raw);}catch{return bad();}
- if(!r.ok){const code=exact(data,'error')?data.error:null;if(r.status===409&&['EXAM_REVISION_CONFLICT','PUBLICATION_LIMIT_REACHED'].includes(code))throw Error(code);throw Error('REQUEST_FAILED');}
+ if(!r.ok){const code=exact(data,'error')?data.error:null;if(r.status===409&&['EXAM_REVISION_CONFLICT','PUBLICATION_LIMIT_REACHED','PUBLICATION_POLICY_CONFLICT'].includes(code))throw Error(code);throw Error('REQUEST_FAILED');}
  return data;
 }

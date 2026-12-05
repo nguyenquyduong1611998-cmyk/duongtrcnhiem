@@ -6,12 +6,13 @@ const sidOK=x=>typeof x==='string'&&/^p10_session_[0-9a-f]{32}$/.test(x);
 const stamp=x=>Number.isSafeInteger(x)&&x>0&&x<=253402300799;
 const revOK=x=>Number.isInteger(x)&&x>=1&&x<=2147483647;
 const bad=()=>{throw Error('BAD_RESPONSE');};
-/** @typedef {{sessionId:string,publicationId:string,title:string,questionCount:number,startedAt:number,expiresAt:number,serverNow:number,revision:number,status:'active'|'expired'}} SessionMeta */
+/** @typedef {{sessionId:string,publicationId:string,title:string,questionCount:number,startedAt:number,expiresAt:number,serverNow:number,revision:number,status:'active'|'expired'|'submitted'}} SessionMeta */
 /** @typedef {{text:string,options:string[]}} PublicQuestion */
-/** @typedef {{session:SessionMeta,questions:PublicQuestion[],answers:(number|null)[]}} SessionView */
+/** @typedef {{sessionId:string,publicationId:string,questionCount:number,answeredCount:number,correctCount:number,score:number,maxScore:10,reason:'manual'|'expired',submittedAt:number}} SessionResult */
+/** @typedef {{session:SessionMeta,questions:PublicQuestion[],answers:(number|null)[],result?:SessionResult|null}} SessionView */
 /** @param {any} x @returns {SessionMeta} */
 function meta(x){
- if(!exact(x,'expiresAt,publicationId,questionCount,revision,serverNow,sessionId,startedAt,status,title')||!sidOK(x.sessionId)||!pubOK(x.publicationId)||typeof x.title!=='string'||x.title.length<1||x.title.length>120||!Number.isInteger(x.questionCount)||x.questionCount<1||x.questionCount>500||!stamp(x.startedAt)||!stamp(x.expiresAt)||!stamp(x.serverNow)||x.serverNow<x.startedAt||x.expiresAt-x.startedAt<60||x.expiresAt-x.startedAt>14400||(x.expiresAt-x.startedAt)%60!==0||!revOK(x.revision)||x.status!==(x.serverNow>=x.expiresAt?'expired':'active'))return bad();
+ if(!exact(x,'expiresAt,publicationId,questionCount,revision,serverNow,sessionId,startedAt,status,title')||!sidOK(x.sessionId)||!pubOK(x.publicationId)||typeof x.title!=='string'||x.title.length<1||x.title.length>120||!Number.isInteger(x.questionCount)||x.questionCount<1||x.questionCount>500||!stamp(x.startedAt)||!stamp(x.expiresAt)||!stamp(x.serverNow)||x.serverNow<x.startedAt||x.expiresAt-x.startedAt<60||x.expiresAt-x.startedAt>14400||(x.expiresAt-x.startedAt)%60!==0||!revOK(x.revision)||!(x.status==='submitted'||x.status===(x.serverNow>=x.expiresAt?'expired':'active')))return bad();
  return x;
 }
 /** @returns {SessionMeta[]} */
@@ -22,7 +23,7 @@ export function decodeSessionList(x){
 }
 /** @returns {SessionView} */
 export function decodeSessionView(x,id){
- if(!exact(x,'answers,questions,session')||!Array.isArray(x.questions)||!Array.isArray(x.answers))return bad();
+ if(!(exact(x,'answers,questions,session')||exact(x,'answers,questions,result,session'))||!Array.isArray(x.questions)||!Array.isArray(x.answers))return bad();
  const m=meta(x.session);
  if(m.publicationId!==id)return bad();
  const n=m.status==='active'?m.questionCount:0;
@@ -32,7 +33,11 @@ export function decodeSessionView(x,id){
   if(!exact(q,'options,text')||!clean(q.text,2000)||!Array.isArray(q.options)||q.options.length!==4||!q.options.every(o=>clean(o,1000))||new Set(q.options).size!==4)return bad();
   return {text:q.text,options:[...q.options]};
  });
- return {session:m,questions,answers:[...x.answers]};
+ const has=Object.hasOwn(x,'result'),r=x.result;
+ if(m.status==='submitted'){
+  if(!has||!exact(r,'answeredCount,correctCount,maxScore,publicationId,questionCount,reason,score,sessionId,submittedAt')||r.sessionId!==m.sessionId||r.publicationId!==m.publicationId||r.questionCount!==m.questionCount||!Number.isInteger(r.answeredCount)||!Number.isInteger(r.correctCount)||r.correctCount<0||r.correctCount>r.answeredCount||r.answeredCount>r.questionCount||r.score!==Math.round(r.correctCount*100/r.questionCount)/10||r.maxScore!==10||!stamp(r.submittedAt)||r.submittedAt>m.serverNow||!(r.reason==='manual'&&r.submittedAt>=m.startedAt&&r.submittedAt<m.expiresAt||r.reason==='expired'&&r.submittedAt===m.expiresAt))return bad();
+ }else if(has&&r!==null)return bad();
+ return {session:m,questions,answers:[...x.answers],...(has?{result:r}:{})};
 }
 /** Local estimate only: never authorize writes using browser clock. */
 export function remainingSeconds(serverNow,expiresAt,elapsedMs){
@@ -47,6 +52,6 @@ export async function requestPhase10Session({getToken,isCurrent,body,signal,send
  if(r.redirected||!(r.headers.get('content-type')||'').toLowerCase().startsWith('application/json'))return bad();
  const raw=await r.text();check();if(new TextEncoder().encode(raw).byteLength>655360)return bad();
  let data;try{data=JSON.parse(raw);}catch{return bad();}
- if(!r.ok){const code=exact(data,'error')?data.error:null;if(r.status===409&&['PROGRESS_CONFLICT','PROGRESS_LIMIT','DEADLINE_EXPIRED','SESSION_LIMIT_REACHED'].includes(code))throw Error(code);if(r.status===404)throw Error('NOT_FOUND');if(r.status===401)throw Error('UNAUTHORIZED');throw Error('REQUEST_FAILED');}
+ if(!r.ok){const code=exact(data,'error')?data.error:null;if(r.status===409&&['PROGRESS_CONFLICT','PROGRESS_LIMIT','DEADLINE_EXPIRED','SESSION_LIMIT_REACHED','SESSION_SUBMITTED'].includes(code))throw Error(code);if(r.status===404)throw Error('NOT_FOUND');if(r.status===401)throw Error('UNAUTHORIZED');throw Error('REQUEST_FAILED');}
  return data;
 }

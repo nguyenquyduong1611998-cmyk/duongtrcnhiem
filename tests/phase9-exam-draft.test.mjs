@@ -115,7 +115,7 @@ test('PR99 migration preserves old rows and enables CAS management, retired IDs 
   const initial=await f.run(create());assert.equal(initial.status,200);
   const old=f.rows()[0],source=f.source();
   f.sqlite.exec(readFileSync('serverless/d1-phase9c-exam-management.sql','utf8'));
-  assert.deepEqual(f.rows(),[{...old,revision:1}]);assert.deepEqual(f.source(),source);
+  assert.deepEqual(f.rows().map(row=>({...row})),[{...old,revision:1}]);assert.deepEqual(f.source(),source);
   const manage=(body,jwt=admin,over={})=>f.run(body,jwt,{PHASE9_EXAM_MANAGE_ENABLED:'true',...over});
   const g={action:'manage-get',examId:id(1)};
   const edit={action:'edit',examId:id(1),revision:1,title:'Edited DEMO',minutes:40,synthetic:true};

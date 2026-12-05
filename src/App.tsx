@@ -1,3 +1,4 @@
+import {isPhase11ShellUiEnabled} from './utils/phase11ShellUi.mjs';
 import {Phase10AdminResultsPanel} from './components/Phase10AdminResultsPanel';
 import {isPhase10AdminResultsUiEnabled} from './utils/phase10AdminResultsClient.mjs';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -1292,6 +1293,7 @@ const handleCompleteAttempt = (newAttempt: QuizAttempt) => {
     );
   }, [attempts, honorEntries, cloudState.isCloudAdmin, currentUser]);
 
+  const phase11Ui=isPhase11ShellUiEnabled(typeof window!=='undefined'?window.location.hostname:'',import.meta.env.VITE_PHASE11_SHELL_UI,IS_FIREBASE_STAGING);
   const viewKey = activeQuizTopic ? `quiz-${activeQuizTopic.id}` : `tab-${activeTab}`;
 
   return (
@@ -1300,6 +1302,7 @@ const handleCompleteAttempt = (newAttempt: QuizAttempt) => {
         {!currentUser ? (
           <motion.div
             key="login-screen"
+            className={phase11Ui?'td3-phase11 td3-login':undefined}
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
@@ -1321,9 +1324,10 @@ const handleCompleteAttempt = (newAttempt: QuizAttempt) => {
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.22, ease: EASE_SMOOTH }}
-            className="min-h-screen flex flex-col bg-[#F4F6F4] text-[#152019]"
+            className={`min-h-screen flex flex-col bg-[#F4F6F4] text-[#152019]${phase11Ui?' td3-phase11 td3-shell':''}`}
           >
             <Navbar
+              polished={phase11Ui}
               currentUser={currentUser}
               activeTab={activeTab}
               cloudConnected={cloudState.connected}
@@ -1376,15 +1380,16 @@ const handleCompleteAttempt = (newAttempt: QuizAttempt) => {
                 </div>
               )}
 
-            <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 py-8">
+            <main className={`flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 py-8${phase11Ui?' td3-main':''}`}>
               {legacyFirestorePaused && <p role="status" className="mb-4 rounded-lg border border-[#BFD8C7] bg-white p-3 text-sm text-[#1F4D36]">{LEGACY_FIRESTORE_PAUSED_MESSAGE} Các bộ đề, lịch sử và bảng tuyên dương cũ tạm ẩn; không xóa dữ liệu. Mở chức năng D1 để kiểm tra dữ liệu máy chủ.</p>}
               <AnimatePresence mode="wait">
                 <motion.div
                   key={viewKey}
-                  initial={{ opacity: 0, y: 10 }}
+                  className={phase11Ui?'td3-view':undefined}
+                  initial={phase11Ui?false:{ opacity: 0, y: 10 }}
                   animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -8 }}
-                  transition={{ duration: 0.2, ease: EASE_SMOOTH }}
+                  exit={phase11Ui?{opacity:1,y:0,transition:{duration:0}}:{ opacity: 0, y: -8 }}
+                  transition={{ duration: phase11Ui?0:0.2, ease: EASE_SMOOTH }}
                 >
                   {activeQuizTopic && !legacyFirestorePaused ? (
                     <QuizFlow

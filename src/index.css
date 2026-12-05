@@ -44,3 +44,73 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Phase 11B — presentation-only, scoped to exact opt-in UI. */
+.td3-phase11 {
+  --td3-primary: #1F4D36;
+  --td3-deep: #163623;
+  --td3-gold: #D9A938;
+  --td3-surface: #fff;
+  --td3-bg: #F4F6F4;
+  --td3-text: #152019;
+  --td3-muted: #4B5B50;
+  --td3-border: #DDE3DC;
+  --td3-ease: cubic-bezier(.16,1,.3,1);
+  min-width: 0;
+}
+.td3-phase11 :is(button,a,input,select,textarea,summary):focus-visible {
+  outline: 2px solid #357346;
+  outline-offset: 3px;
+}
+.td3-shell { min-height: 100vh; min-height: 100dvh; background: var(--td3-bg); }
+.td3-main { min-width:0; padding-top:clamp(1rem,2.5vw,2rem); padding-bottom:clamp(1.5rem,3vw,3rem); }
+.td3-view { min-width:0; animation:td3-enter 180ms var(--td3-ease) both; }
+@keyframes td3-enter { from { opacity:0; transform:translateY(6px); } to { opacity:1; transform:none; } }
+.td3-nav { background:var(--td3-surface); backdrop-filter:none; border-color:var(--td3-border); }
+.td3-nav-top { height:auto; min-height:64px; gap:12px; padding-top:8px; padding-bottom:8px; }
+.td3-nav button { min-height:44px; min-width:0; touch-action:manipulation; transition:color 160ms ease,background-color 160ms ease,border-color 160ms ease; }
+.td3-nav-actions button { min-width:44px; justify-content:center; }
+.td3-nav-actions > span { max-width:140px; overflow:hidden; text-overflow:ellipsis; }
+.td3-nav :is(.td3-nav-mobile,.td3-nav-desktop) { gap:4px; }
+.td3-nav :is(.td3-nav-mobile,.td3-nav-desktop) button { padding:8px 10px; border-radius:10px; line-height:1.35; }
+.td3-nav :is(.td3-nav-mobile,.td3-nav-desktop) button[aria-current="page"] { background:#E4EFE6; color:var(--td3-primary); }
+.td3-nav .td3-nav-desktop { display:none; }
+.td3-nav .td3-nav-mobile { display:flex; overflow:visible; flex-wrap:wrap; padding:6px max(12px,env(safe-area-inset-right)) 6px max(12px,env(safe-area-inset-left)); }
+.td3-nav .td3-nav-mobile button { flex:1 1 0; white-space:normal; text-align:center; justify-content:center; overflow-wrap:anywhere; font-size:12px; }
+.td3-nav .td3-nav-mobile button > span { min-width:0; }
+.td3-nav :is(.td3-nav-mobile,.td3-nav-desktop) button[aria-current="page"] > span.absolute { display:none; }
+.td3-nav-top > button { flex:0 1 auto; min-width:0; }
+.td3-nav-top > button > span { white-space:normal; line-height:1.15; }
+.td3-nav-top { padding-left:max(12px,env(safe-area-inset-left)); padding-right:max(12px,env(safe-area-inset-right)); }
+.td3-shell > footer { padding-bottom:max(1rem,env(safe-area-inset-bottom)); }
+@media(min-width:1200px) {
+ .td3-nav-top { padding-left:24px; padding-right:24px; gap:20px; min-height:72px; }
+ .td3-nav .td3-nav-desktop { display:flex; min-width:0; }
+ .td3-nav .td3-nav-desktop button { white-space:normal; text-align:center; }
+ .td3-nav .td3-nav-mobile { display:none; }
+}
+@media(max-width:479px) {
+ .td3-nav-top { gap:8px; }
+ .td3-nav-actions { gap:6px; }
+ .td3-nav-actions button { padding-inline:10px; }
+ .td3-nav-top > button { gap:7px; }
+ .td3-nav-top > button > span { font-size:14px; }
+ .td3-nav .td3-nav-mobile button { padding-inline:4px; font-size:11px; }
+}
+.td3-login > .military-grid-bg { min-height:100vh; min-height:100dvh; background-image:radial-gradient(ellipse at 50% 0%,#386047 0%,transparent 65%),linear-gradient(145deg,#10281A,#1F4D36 55%,#163623); background-size:auto; }
+.td3-login header { backdrop-filter:none; }
+.td3-login main { padding-block:clamp(1.5rem,5vh,3rem); }
+.td3-login main > div:first-child { margin-bottom:clamp(1rem,3vh,2rem); }
+.td3-login main > div:nth-child(2) { border-radius:20px; box-shadow:0 16px 48px #0c211c30; padding:clamp(1rem,5vw,2rem); }
+.td3-login main input:not([type="checkbox"]):not([type="radio"]) { min-height:48px; font-size:16px; }
+.td3-login main :is(button,summary) { min-height:44px; touch-action:manipulation; }
+.td3-login footer { padding-bottom:max(1rem,env(safe-area-inset-bottom)); }
+@media(max-width:479px) {
+ .td3-login header > div { padding:12px 16px; gap:8px; }
+ .td3-login header p { text-align:left; font-size:12px; }
+ .td3-login h1 { font-size:clamp(1.7rem,7vw,2.2rem); }
+}
+@media(prefers-reduced-motion:reduce) {
+ .td3-phase11 .td3-view { animation:none!important; }
+ .td3-phase11 .td3-nav button { transition:none!important; }
+}

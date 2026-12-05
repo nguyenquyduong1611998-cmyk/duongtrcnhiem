@@ -237,6 +237,8 @@ jobs:
         run: node --test tests/phase10-admin-results.test.mjs
       - name: Phase 10D immutable publication policy and random subset (offline)
         run: node --test tests/phase10-exam-policy.test.mjs
+      - name: Phase 11B scoped shell, original navigation and motion parity (offline)
+        run: node --test tests/phase11-shell-ui.test.mjs
       - name: Phase 8B runtime source inventory and Owner integration gate (offline)
         run: node --test tests/phase8b-owner-runtime-inventory.test.mjs
       - name: Phase 8B runtime Owner diagnostic and all legacy endpoint fences (offline)

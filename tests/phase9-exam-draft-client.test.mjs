@@ -58,7 +58,7 @@ test('lost response model: same immutable intent explicitly retried; no second I
 test('UI keeps library independent of clean bank; save preview only, pending ID retained, no persistent storage or publish',()=>{
  const app=readFileSync('src/App.tsx','utf8'),bank=readFileSync('src/components/Phase9QuestionBankImportPanel.tsx','utf8'),panel=readFileSync('src/components/Phase9ExamDraftPanel.tsx','utf8'),preview=readFileSync('src/components/Phase9ExamPreviewPanel.tsx','utf8');
  assert.match(app,/examDraftEnabled=\{isPhase9ExamDraftUiEnabled\(window\.location\.hostname,import\.meta\.env\.VITE_PHASE9_EXAM_DRAFT_UI,IS_FIREBASE_STAGING\)\}/);
- assert.match(bank,/draftUser&&examPreviewEnabled&&examDraftEnabled&&auth\.currentUser===draftUser&&<Phase9ExamDraftPanel/);
+ assert.match(bank.replace(/<\/?Phase11AdminGroup\b[^>]*>/g,''),/draftUser&&examPreviewEnabled&&examDraftEnabled&&auth\.currentUser===draftUser&&<Phase9ExamDraftPanel/);
  assert.match(bank,/preview=\{cleanExamSource&&examPreview\?\.sourceVersion===version\?examPreview:null\}/);
  assert.match(bank,/\{confirmed&&<>/);assert.match(preview,/onPreviewChange\?\.\(null\)/);assert.match(preview,/onPreviewChange\?\.\(result\.preview\)/);
  assert.match(panel,/pending\.current=next;setIntent\(next\);void run\(body,next\)/);

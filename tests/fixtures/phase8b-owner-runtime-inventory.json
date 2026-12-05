@@ -370,7 +370,7 @@
     "serverless/d1-phase9c-exam-management.sql": "65c77d404d4341843857751287bb0d4d498aabb2",
     "serverless/d1-phase9c-exam-publication.sql": "9655b791688d61922cd9b1b769e292a6dc297db6",
     "serverless/d1-staging-schema.sql": "3e7fad26d982551bff254199dd8d23cfff9d647b",
-    "src/App.tsx": "a7b9012d2809c86f08f5507bbeddcb342d9d16ae",
+    "src/App.tsx": "1398982160a5060a02990bd306fe6eeb8ca45ed7",
     "src/components/AdminPanel.tsx": "2bcdb568728ad4f44a2986be5868e42de19edb68",
     "src/components/CandidateDetailModal.tsx": "ab4f6586971e1bbce071f64e164aac3b84bd0422",
     "src/components/CloudStorageModal.tsx": "390a31d63a025383d924e264e0566363ac546f2e",

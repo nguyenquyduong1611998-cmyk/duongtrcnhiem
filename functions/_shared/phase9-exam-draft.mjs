@@ -27,7 +27,7 @@ function metadata(r){
   !['manual','random'].includes(r.selection_mode)||!Number.isSafeInteger(r.created_at)||r.created_at<=0)return null;
  return {examId:r.exam_id,sourceVersion:r.source_version,title:r.title,minutes:r.minutes,mode:r.selection_mode,createdAt:r.created_at};
 }
-function decode(r){
+export function decodePhase9SavedExam(r){
  const meta=metadata(r);
  if(!meta||typeof r.indices_json!=='string'||r.indices_json.length>2001)return null;
  const indices=JSON.parse(r.indices_json),questions=canonical(r.questions_json);
@@ -35,7 +35,7 @@ function decode(r){
  return {...meta,indices,questions};
 }
 function receipt(row,data){
- const exam=decode(row);
+ const exam=decodePhase9SavedExam(row);
  if(!exam)return failSafe();
  if(exam.sourceVersion!==data.sourceVersion||exam.title!==data.title||exam.minutes!==data.minutes||exam.mode!==data.mode||JSON.stringify(exam.indices)!==JSON.stringify(data.indices))return conflict('EXAM_ID_CONFLICT');
  return json({examId:exam.examId,sourceVersion:exam.sourceVersion,createdAt:exam.createdAt});
@@ -51,7 +51,7 @@ export async function handlePhase9ExamDraft(db,data,manageEnabled=false){
  if(exact(data,'action,examId')&&data.action==='get'&&validId(data.examId)){
   const row=await read(db,data.examId);
   if(row===null)return notFound();
-  const exam=decode(row);
+  const exam=decodePhase9SavedExam(row);
   return exam?json({exam}):failSafe();
  }
  if(!exact(data,'action,examId,indices,minutes,mode,sourceVersion,synthetic,title')||data.action!=='create'||data.synthetic!==true||
@@ -102,7 +102,7 @@ async function manage(db,data){
  if(action==='copy'&&(!titleOK(data.title)||!validId(data.newExamId)||data.newExamId===data.examId))return invalid();
  const row=await readManaged(db,data.examId);
  if(row===null)return notFound();
- const exam=decode(row);
+ const exam=decodePhase9SavedExam(row);
  if(!exam||!revisionOK(row.revision))return failSafe();
  if(action==='manage-get')return json({exam:{...exam,revision:row.revision}});
  if(row.revision!==data.revision)return stale();

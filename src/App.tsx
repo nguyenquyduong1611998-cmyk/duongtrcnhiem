@@ -1,3 +1,5 @@
+import {Phase11AdminWorkspace,Phase11AdminGroup} from './components/Phase11AdminWorkspace';
+import {isPhase11AdminUiEnabled} from './utils/phase11AdminUi.mjs';
 import {isPhase11ShellUiEnabled} from './utils/phase11ShellUi.mjs';
 import {Phase10AdminResultsPanel} from './components/Phase10AdminResultsPanel';
 import {isPhase10AdminResultsUiEnabled} from './utils/phase10AdminResultsClient.mjs';
@@ -1294,6 +1296,7 @@ const handleCompleteAttempt = (newAttempt: QuizAttempt) => {
   }, [attempts, honorEntries, cloudState.isCloudAdmin, currentUser]);
 
   const phase11Ui=isPhase11ShellUiEnabled(typeof window!=='undefined'?window.location.hostname:'',import.meta.env.VITE_PHASE11_SHELL_UI,IS_FIREBASE_STAGING);
+  const phase11AdminUi=isPhase11AdminUiEnabled(typeof window!=='undefined'?window.location.hostname:'',import.meta.env.VITE_PHASE11_SHELL_UI,import.meta.env.VITE_PHASE11_ADMIN_UI,IS_FIREBASE_STAGING)&&activeTab==='admin'&&currentUser?.role==='admin'&&adminAccessAllowed&&legacyFirestorePaused;
   const viewKey = activeQuizTopic ? `quiz-${activeQuizTopic.id}` : `tab-${activeTab}`;
 
   return (
@@ -1479,17 +1482,18 @@ const handleCompleteAttempt = (newAttempt: QuizAttempt) => {
                           onSyncCloudNow={handleSyncCloudNow}
                         />
                       )}
+                      <Phase11AdminWorkspace enabled={phase11AdminUi} onOpenTools={()=>setShowCloudModal(true)}>
                       {activeTab === 'admin' && currentUser.role === 'admin' && directGoogleAdminEnabled &&
                         adminAccessAllowed && firebaseUser && firebaseUser.uid===BOOTSTRAPPED_ADMIN_UID && isGoogleInviteUiEnabled() && (
-                          <Phase8bOwnerInvitePanel key={firebaseUser.uid} user={firebaseUser}/>
+                          <Phase11AdminGroup enabled={phase11AdminUi} kind="roles" title="Mời Google Observer" description="Lời mời và xác minh quyền" ><Phase8bOwnerInvitePanel key={firebaseUser.uid} user={firebaseUser}/></Phase11AdminGroup>
                         )}
                       {activeTab === 'admin' && currentUser.role === 'admin' && directGoogleAdminEnabled &&
                         adminAccessAllowed && firebaseUser && firebaseUser.uid===BOOTSTRAPPED_ADMIN_UID && isObserverManagementUiEnabled() && (
-                          <Phase8bObserverManagementPanel key={firebaseUser.uid} user={firebaseUser}/>
+                          <Phase11AdminGroup enabled={phase11AdminUi} kind="roles" title="Quản lý Observer" description="Kiểm tra và thu hồi quyền" ><Phase8bObserverManagementPanel key={firebaseUser.uid} user={firebaseUser}/></Phase11AdminGroup>
                         )}
                       {activeTab === 'admin' && currentUser.role === 'admin' && directGoogleAdminEnabled &&
                         adminAccessAllowed && firebaseUser && firebaseUser.uid===BOOTSTRAPPED_ADMIN_UID && isOwnerNominationUiEnabled() && (
-                          <Phase8bOwnerNominationPanel key={firebaseUser.uid} user={firebaseUser}/>
+                          <Phase11AdminGroup enabled={phase11AdminUi} kind="roles" title="Chuyển giao quyền Owner" description="Đề cử và tiếp nhận — Preview" ><Phase8bOwnerNominationPanel key={firebaseUser.uid} user={firebaseUser}/></Phase11AdminGroup>
                         )}
                       {activeTab === 'admin' && currentUser.role === 'admin' &&
                         adminAccessAllowed && firebaseUser &&
@@ -1497,7 +1501,7 @@ const handleCompleteAttempt = (newAttempt: QuizAttempt) => {
                           typeof window !== 'undefined' ? window.location.hostname : '',
                           import.meta.env.VITE_PHASE6_ADMIN_RESULTS_UI,
                         ) && (
-                          <Phase6ResultsPanel key={firebaseUser.uid} role="admin" user={firebaseUser}/>
+                          <Phase11AdminGroup enabled={phase11AdminUi} kind="system" title="Kết quả thi thử cũ" description="Công cụ DEMO Phase 6" ><Phase6ResultsPanel key={firebaseUser.uid} role="admin" user={firebaseUser}/></Phase11AdminGroup>
                         )}
                       {activeTab === 'admin' && currentUser.role === 'admin' &&
                         adminAccessAllowed && firebaseUser &&
@@ -1506,9 +1510,9 @@ const handleCompleteAttempt = (newAttempt: QuizAttempt) => {
                           typeof window !== 'undefined' ? window.location.hostname : '',
                           import.meta.env.VITE_PHASE7_PREVIEW_PREFLIGHT_UI,
                         ) && (
-                          <Phase7PreviewPreflightPanel user={firebaseUser}/>
+                          <Phase11AdminGroup enabled={phase11AdminUi} kind="system" title="Kiểm tra hệ thống" description="D1 Preview và cấu trúc dữ liệu" ><Phase7PreviewPreflightPanel user={firebaseUser}/></Phase11AdminGroup>
                         )}
-                      {activeTab === 'admin' && currentUser.role === 'admin' && legacyFirestorePaused && adminAccessAllowed && firebaseUser && firebaseUser.uid===BOOTSTRAPPED_ADMIN_UID && isPhase10AdminResultsUiEnabled(window.location.hostname,import.meta.env.VITE_PHASE10_ADMIN_RESULTS_UI,IS_FIREBASE_STAGING) && <Phase10AdminResultsPanel key={firebaseUser.uid} user={firebaseUser}/>}
+                      {activeTab === 'admin' && currentUser.role === 'admin' && legacyFirestorePaused && adminAccessAllowed && firebaseUser && firebaseUser.uid===BOOTSTRAPPED_ADMIN_UID && isPhase10AdminResultsUiEnabled(window.location.hostname,import.meta.env.VITE_PHASE10_ADMIN_RESULTS_UI,IS_FIREBASE_STAGING) && <Phase11AdminGroup enabled={phase11AdminUi} kind="results" title="Kết quả thi" description="Thống kê, bộ lọc và xuất CSV" ><Phase10AdminResultsPanel polished={phase11AdminUi} key={firebaseUser.uid} user={firebaseUser}/></Phase11AdminGroup>}
                       {activeTab === 'admin' && currentUser.role === 'admin' &&
                         legacyFirestorePaused && adminAccessAllowed && firebaseUser &&
                         firebaseUser.uid===BOOTSTRAPPED_ADMIN_UID &&
@@ -1517,7 +1521,7 @@ const handleCompleteAttempt = (newAttempt: QuizAttempt) => {
                           import.meta.env.VITE_PHASE9_QUESTION_BANK_IMPORT_UI,
                           IS_FIREBASE_STAGING,
                         ) && (
-                          <Phase9QuestionBankImportPanel key={firebaseUser.uid} draftUser={isPhase9DraftUiEnabled(window.location.hostname,import.meta.env.VITE_PHASE9_QUESTION_BANK_DRAFT_UI,IS_FIREBASE_STAGING)?firebaseUser:undefined} examPreviewEnabled={isPhase9ExamPreviewEnabled(window.location.hostname,import.meta.env.VITE_PHASE9_EXAM_PREVIEW_UI,IS_FIREBASE_STAGING)} examDraftEnabled={isPhase9ExamDraftUiEnabled(window.location.hostname,import.meta.env.VITE_PHASE9_EXAM_DRAFT_UI,IS_FIREBASE_STAGING)} examManageEnabled={isPhase9ExamManageUiEnabled(window.location.hostname,import.meta.env.VITE_PHASE9_EXAM_MANAGE_UI,IS_FIREBASE_STAGING)} examPublicationEnabled={isPhase9PublicationUiEnabled(window.location.hostname,import.meta.env.VITE_PHASE9_EXAM_PUBLICATION_UI,IS_FIREBASE_STAGING)} examPolicyEnabled={isPhase9PublicationUiEnabled(window.location.hostname,import.meta.env.VITE_PHASE10_EXAM_POLICY_UI,IS_FIREBASE_STAGING)}/>
+                          <Phase11AdminGroup enabled={phase11AdminUi} kind="bank" title="Ngân hàng câu hỏi & đề thi" description="Nhập, chỉnh sửa, tạo đề, lưu và công bố"><Phase9QuestionBankImportPanel key={firebaseUser.uid} polished={phase11AdminUi} draftUser={isPhase9DraftUiEnabled(window.location.hostname,import.meta.env.VITE_PHASE9_QUESTION_BANK_DRAFT_UI,IS_FIREBASE_STAGING)?firebaseUser:undefined} examPreviewEnabled={isPhase9ExamPreviewEnabled(window.location.hostname,import.meta.env.VITE_PHASE9_EXAM_PREVIEW_UI,IS_FIREBASE_STAGING)} examDraftEnabled={isPhase9ExamDraftUiEnabled(window.location.hostname,import.meta.env.VITE_PHASE9_EXAM_DRAFT_UI,IS_FIREBASE_STAGING)} examManageEnabled={isPhase9ExamManageUiEnabled(window.location.hostname,import.meta.env.VITE_PHASE9_EXAM_MANAGE_UI,IS_FIREBASE_STAGING)} examPublicationEnabled={isPhase9PublicationUiEnabled(window.location.hostname,import.meta.env.VITE_PHASE9_EXAM_PUBLICATION_UI,IS_FIREBASE_STAGING)} examPolicyEnabled={isPhase9PublicationUiEnabled(window.location.hostname,import.meta.env.VITE_PHASE10_EXAM_POLICY_UI,IS_FIREBASE_STAGING)}/></Phase11AdminGroup>
                         )}
                       {activeTab === 'admin' && currentUser.role === 'admin' &&
                         adminAccessAllowed && firebaseUser &&
@@ -1525,11 +1529,12 @@ const handleCompleteAttempt = (newAttempt: QuizAttempt) => {
                           typeof window !== 'undefined' ? window.location.hostname : '',
                           import.meta.env.VITE_PHASE6_ADMIN_DRAFTS_UI,
                         ) && (
-                          <Phase6AdminDraftsPanel
+                          <Phase11AdminGroup enabled={phase11AdminUi} kind="system" title="Quản lý đề thử cũ" description="Công cụ DEMO Phase 6" ><Phase6AdminDraftsPanel
                             user={firebaseUser}
                             canPublish={import.meta.env.VITE_PHASE6_ADMIN_PUBLISH_UI === 'true'}
-                          />
+                          /></Phase11AdminGroup>
                         )}
+</Phase11AdminWorkspace>
                     </>
                   )}
                 </motion.div>
@@ -1546,6 +1551,7 @@ const handleCompleteAttempt = (newAttempt: QuizAttempt) => {
             <AnimatePresence>
               {showCloudModal && (
                 <CloudStorageModal
+                  polished={phase11AdminUi}
                   cloud={cloudState}
                   legacyFirestorePaused={legacyFirestorePaused}
                   localCounts={{

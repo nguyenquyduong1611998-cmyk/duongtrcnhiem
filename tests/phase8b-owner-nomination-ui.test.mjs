@@ -13,8 +13,9 @@ test('default off and exact Preview host; bootstrap Owner guard on mount and act
  assert.match(owner,/if\(pending.current\|\|!allowed\(\)\)return/);
  assert.match(owner,/if\(!allowed\(\)\)return null/);
  const app=read('src/App.tsx');
+ const unwrappedApp=app.replace(/<\/?Phase11AdminGroup\b[^>]*>/g,'');
  assert.match(app,/ownerNominationEnabled=\{directGoogleAdminEnabled&&isOwnerNominationUiEnabled\(\)\}/);
- assert.match(app,/adminAccessAllowed && firebaseUser && firebaseUser.uid===BOOTSTRAPPED_ADMIN_UID && isOwnerNominationUiEnabled\(\) && \(\s*<Phase8bOwnerNominationPanel/);
+ assert.match(unwrappedApp,/adminAccessAllowed && firebaseUser && firebaseUser.uid===BOOTSTRAPPED_ADMIN_UID && isOwnerNominationUiEnabled\(\) && \(\s*<Phase8bOwnerNominationPanel/);
 });
 test('consent only; request has exact fixed route and checks current user and no authority in response',()=>{
  assert.match(ui,/fetch\('\/api\/auth\/admin\/preview-owner-nomination'/);

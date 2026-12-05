@@ -81,3 +81,35 @@ test('PR98 browser transport against actual local D1: save lost response, read f
   assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM phase9_exam_drafts').first()).n,1);
  }finally{await mf.dispose();}
 });
+
+test('PR99 actual local D1 migration, signed mutation CAS, copy snapshot and permanent retirement',async()=>{
+ const mf=new Miniflare({modules:true,script:"export default {fetch(){return new Response('offline only',{status:404})}}",host:'127.0.0.1',port:0,cf:false,compatibilityDate:'2026-01-28',d1Persist:false,d1Databases:{TARGET:'00000000-0000-4000-8000-000000000099'}});
+ try{
+  const db=await mf.getD1Database('TARGET');
+  for(const file of ['d1-phase9b-question-bank-draft.sql','d1-phase9c-exam-drafts.sql'])await db.prepare(readFileSync('serverless/'+file,'utf8').replace(/^--.*$/gm,'').trim()).run();
+  const env={AUTH_DB_PREVIEW:db,AUTH_DB:{prepare(){throw Error('wrong binding');}},STAGING_AUTH_ENABLED:'true',FIREBASE_PROJECT_ID:PROJECT_ID,FIREBASE_SERVICE_ACCOUNT_EMAIL:'fake@example.invalid',FIREBASE_PRIVATE_KEY:'FAKE',PHASE4_STAGING_HOSTNAME:HOST,PHASE4_PREVIEW_HOST_OPT_IN:'true',PHASE9_EXAM_DRAFT_ENABLED:'true',PHASE9_QUESTION_BANK_DRAFT_ENABLED:'true'};
+  const send=(body,jwt=admin,enabled=true,handler=route,path='exam-drafts')=>handler({request:new Request('https://'+HOST+'/api/phase9/admin/'+path,{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+jwt},body:JSON.stringify(body)}),env:{...env,PHASE9_EXAM_MANAGE_ENABLED:enabled?'true':'false'}});
+  const bank=(version,questions)=>send({action:'save',version,questions,synthetic:true},admin,true,bankRoute,'question-bank');
+  assert.equal((await bank(0,[q,q2])).status,200);assert.equal((await send(create())).status,200);
+  const old=await db.prepare('SELECT * FROM phase9_exam_drafts').first();
+  const migration=readFileSync('serverless/d1-phase9c-exam-management.sql','utf8').replace(/^--.*$/gm,'').trim();
+  const parts=migration.split(/\n(?=CREATE (?:TABLE|TRIGGER) )/);assert.equal(parts.length,4);
+  await db.batch(parts.map(s=>db.prepare(s.trim())));
+  assert.deepEqual(await db.prepare('SELECT * FROM phase9_exam_drafts').first(),{...old,revision:1});
+  const edit={action:'edit',examId:id(1),revision:1,title:'Edited DEMO',minutes:40,synthetic:true};
+  const copy={action:'copy',examId:id(1),revision:2,newExamId:id(2),title:'Copied DEMO',synthetic:true};
+  const del={action:'delete',examId:id(2),revision:1,synthetic:true};
+  for(const body of [edit,copy,del]){assert.equal((await send(body,admin,false)).status,400);for(const who of [student,observer])assert.equal((await send(body,who)).status,403);}
+  const race=await Promise.all([send(edit),send({...edit,title:'Other DEMO'})]);assert.deepEqual(race.map(x=>x.status).sort(),[200,409]);
+  assert.equal((await send({...copy,revision:1})).status,409);assert.equal((await bank(1,[q])).status,200);
+  const copies=await Promise.all([send(copy),send(copy)]);assert.deepEqual(copies.map(x=>x.status).sort(),[200,409]);
+  const detail=(await (await send({action:'manage-get',examId:id(2)})).json()).exam;assert.equal(detail.revision,1);assert.equal(detail.minutes,40);assert.deepEqual(detail.questions,[q2,q]);assert.deepEqual(detail.indices,[1,0]);
+  const deleted=await send(del);assert.equal(deleted.status,200);assert.deepEqual(await deleted.json(),{examId:id(2),deleted:true});
+  assert.equal((await send({action:'get',examId:id(2)},admin,false)).status,404);
+  assert.equal((await send(copy)).status,409);
+  assert.equal((await send(create(2,{sourceVersion:2,indices:[0]}),admin,false)).status,503);
+  assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM phase9_exam_drafts').first()).n,1);
+  assert.equal((await db.prepare('SELECT exam_id FROM phase9_exam_retired_ids').first()).exam_id,id(2));
+  assert.equal((await send({action:'list'},admin,false)).status,200);
+ }finally{await mf.dispose();}
+});

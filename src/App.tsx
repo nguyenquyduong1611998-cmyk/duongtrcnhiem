@@ -11,7 +11,7 @@ import { Phase9QuestionBankImportPanel } from './components/Phase9QuestionBankIm
 import { isPhase9ImportPreviewEnabled } from './utils/phase9QuestionBankImport.mjs';
 import { isPhase9DraftUiEnabled } from './utils/phase9QuestionBankDraftClient.mjs';
 import { isPhase9ExamPreviewEnabled } from './utils/phase9ExamPreview.mjs';
-import { isPhase9ExamDraftUiEnabled } from './utils/phase9ExamDraftClient.mjs';
+import { isPhase9ExamDraftUiEnabled,isPhase9ExamManageUiEnabled } from './utils/phase9ExamDraftClient.mjs';
 import { Phase6StudentExamPanel } from './components/Phase6StudentExamPanel';
 import { Phase6ResultsPanel } from './components/Phase6ResultsPanel';
 import { Phase7PreviewPreflightPanel } from './components/Phase7PreviewPreflightPanel';
@@ -1504,7 +1504,7 @@ const handleCompleteAttempt = (newAttempt: QuizAttempt) => {
                           import.meta.env.VITE_PHASE9_QUESTION_BANK_IMPORT_UI,
                           IS_FIREBASE_STAGING,
                         ) && (
-                          <Phase9QuestionBankImportPanel key={firebaseUser.uid} draftUser={isPhase9DraftUiEnabled(window.location.hostname,import.meta.env.VITE_PHASE9_QUESTION_BANK_DRAFT_UI,IS_FIREBASE_STAGING)?firebaseUser:undefined} examPreviewEnabled={isPhase9ExamPreviewEnabled(window.location.hostname,import.meta.env.VITE_PHASE9_EXAM_PREVIEW_UI,IS_FIREBASE_STAGING)} examDraftEnabled={isPhase9ExamDraftUiEnabled(window.location.hostname,import.meta.env.VITE_PHASE9_EXAM_DRAFT_UI,IS_FIREBASE_STAGING)}/>
+                          <Phase9QuestionBankImportPanel key={firebaseUser.uid} draftUser={isPhase9DraftUiEnabled(window.location.hostname,import.meta.env.VITE_PHASE9_QUESTION_BANK_DRAFT_UI,IS_FIREBASE_STAGING)?firebaseUser:undefined} examPreviewEnabled={isPhase9ExamPreviewEnabled(window.location.hostname,import.meta.env.VITE_PHASE9_EXAM_PREVIEW_UI,IS_FIREBASE_STAGING)} examDraftEnabled={isPhase9ExamDraftUiEnabled(window.location.hostname,import.meta.env.VITE_PHASE9_EXAM_DRAFT_UI,IS_FIREBASE_STAGING)} examManageEnabled={isPhase9ExamManageUiEnabled(window.location.hostname,import.meta.env.VITE_PHASE9_EXAM_MANAGE_UI,IS_FIREBASE_STAGING)}/>
                         )}
                       {activeTab === 'admin' && currentUser.role === 'admin' &&
                         adminAccessAllowed && firebaseUser &&

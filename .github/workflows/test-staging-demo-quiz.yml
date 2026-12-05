@@ -309,7 +309,7 @@ jobs:
           BASE="$RUNNER_TEMP/owner-d1-pr65"
           cp src/utils/phase9ExamPreview.mjs src/utils/phase9ExamDraftClient.mjs "$BASE/src/utils/"
           cp tests/phase9-exam-draft.emulator.mjs "$BASE/tests/"
-          cp serverless/d1-phase9c-exam-drafts.sql "$BASE/serverless/"
+          cp serverless/d1-phase9c-exam-drafts.sql serverless/d1-phase9c-exam-management.sql "$BASE/serverless/"
           cd "$BASE"
           env -i PATH="$PATH" HOME="$PWD/isolated-home" CI=true node --test tests/phase9-exam-draft.emulator.mjs
 

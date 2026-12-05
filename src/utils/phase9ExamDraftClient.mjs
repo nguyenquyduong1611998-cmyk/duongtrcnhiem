@@ -61,11 +61,54 @@ export async function requestPhase9Exam({getToken,isCurrent,body,signal,send=glo
  let data;try{data=JSON.parse(raw);}catch{return bad();}
  if(!r.ok){
   const code=exact(data,'error')?data.error:null;
-  if(r.status===409&&['SOURCE_VERSION_CONFLICT','EXAM_ID_CONFLICT','EXAM_LIMIT_REACHED'].includes(code))throw Error(code);
+  if(r.status===409&&['SOURCE_VERSION_CONFLICT','EXAM_ID_CONFLICT','EXAM_LIMIT_REACHED','EXAM_REVISION_CONFLICT','EXAM_REVISION_LIMIT'].includes(code))throw Error(code);
   if(r.status===400&&code==='INVALID_REQUEST')throw Error(code);
   if(r.status===403)throw Error('ADMIN_AUTH_REQUIRED');
   if(r.status===404)throw Error('NOT_FOUND');
   throw Error('REQUEST_FAILED');
  }
  check();return data;
+}
+
+export function isPhase9ExamManageUiEnabled(host,flag,staging){return isPhase9ImportPreviewEnabled(host,flag,staging);}
+const revisionOK=x=>Number.isInteger(x)&&x>=1&&x<=2147483647;
+/** @typedef {SavedExam & {revision:number}} ManagedExam */
+/** @typedef {{action:'edit',examId:string,revision:number,title:string,minutes:number,synthetic:true}|{action:'copy',examId:string,revision:number,newExamId:string,title:string,synthetic:true}|{action:'delete',examId:string,revision:number,synthetic:true}} ExamMutation */
+/** @returns {ManagedExam} */
+export function decodeManagedExam(x,id){
+ if(!exact(x,'exam')||!exact(x.exam,'createdAt,examId,indices,minutes,mode,questions,revision,sourceVersion,title')||!revisionOK(x.exam.revision))return bad();
+ const {revision,...exam}=x.exam;
+ return {...decodeExamGet({exam},id),revision};
+}
+/** @param {ManagedExam} exam @param {'edit'|'copy'|'delete'} action @param {string} title @param {number} minutes @param {()=>string} randomId @returns {ExamMutation|null} */
+export function prepareExamMutation(exam,action,title,minutes,randomId=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('')){
+ if(!exam||!validId(exam.examId)||!revisionOK(exam.revision))return null;
+ const base={examId:exam.examId,revision:exam.revision,synthetic:true};
+ if(action==='delete')return {action,...base,synthetic:true};
+ if(typeof title!=='string')return null;
+ title=title.normalize('NFC').trim();
+ if(!titleOK(title))return null;
+ if(action==='edit')return timeOK(minutes)&&exam.revision<2147483647?{action,...base,title,minutes,synthetic:true}:null;
+ if(action==='copy'){
+  const newExamId='p9_exam_'+randomId();
+  return validId(newExamId)&&newExamId!==exam.examId?{action,...base,newExamId,title,synthetic:true}:null;
+ }
+ return null;
+}
+/** @param {unknown} x @param {ExamMutation} body */
+export function decodeExamMutation(x,body){
+ if(body.action==='edit'){
+  if(!exact(x,'examId,revision')||x.examId!==body.examId||!revisionOK(x.revision)||x.revision!==body.revision+1)return bad();
+ }else if(body.action==='copy'){
+  if(!exact(x,'copied,examId')||x.examId!==body.newExamId||x.copied!==true)return bad();
+ }else if(body.action==='delete'){
+  if(!exact(x,'deleted,examId')||x.examId!==body.examId||x.deleted!==true)return bad();
+ }else return bad();
+ return true;
+}
+/** @param {ExamSummary[]} list @param {string} query @param {string} mode @returns {ExamSummary[]} */
+export function filterExamSummaries(list,query,mode){
+ const key=x=>x.normalize('NFC').toLocaleLowerCase('vi').trim();
+ const needle=key(query);
+ return list.filter(e=>(mode==='all'||mode===e.mode)&&(!needle||key(e.title).includes(needle)||e.examId.includes(needle)));
 }

@@ -27,6 +27,6 @@ export async function onRequestPost({request,env}){
   let data;
   try{data=await readBoundedDraftRequest(request);}
   catch(e){return e?.message==='BODY_TOO_LARGE'?json({error:'BODY_TOO_LARGE'},413):json({error:'INVALID_REQUEST'},400);}
-  return await handlePhase9ExamDraft(bound.AUTH_DB,data);
+  return await handlePhase9ExamDraft(bound.AUTH_DB,data,env.PHASE9_EXAM_MANAGE_ENABLED==='true');
  }catch{return failSafe();}
 }

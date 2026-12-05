@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {isPhase9ExamDraftUiEnabled,prepareExamCreate,decodeExamList,decodeExamGet,decodeExamCreate,requestPhase9Exam,definiteExamRejection} from '../src/utils/phase9ExamDraftClient.mjs';
+import {isPhase9ExamDraftUiEnabled,prepareExamCreate,decodeExamList,decodeExamGet,decodeExamCreate,requestPhase9Exam,definiteExamRejection,isPhase9ExamManageUiEnabled,decodeManagedExam,prepareExamMutation,decodeExamMutation,filterExamSummaries} from '../src/utils/phase9ExamDraftClient.mjs';
 const host='feature-staging-demo-quiz-pi.duongtrcnhiem-test.pages.dev';
 const id='p9_exam_'+'a'.repeat(32),id2='p9_exam_'+'b'.repeat(32);
 const q={text:'2 + 2?',options:['1','2','3','4'],correctIndex:3,explanation:'4'},q2={...q,text:'3 + 1?'};
@@ -65,4 +65,33 @@ test('UI keeps library independent of clean bank; save preview only, pending ID 
  assert.match(panel,/void run\(current\.body,current\)/);assert.match(panel,/auth\.currentUser===user/);assert.match(panel,/lock\.current\?\.abort\(\)/);assert.match(panel,/beforeunload/);
  assert.match(panel,/preview===savedPreview/);assert.match(panel,/window\.confirm/);assert.match(panel,/Tải danh sách đề thi/);
  assert.doesNotMatch(panel,/\b(?:localStorage|sessionStorage|indexedDB|dangerouslySetInnerHTML|eval|publishPhase6Draft)\b/);
+});
+
+test('PR99 management flag, revision and exact mutation contracts; no answer or question payload',()=>{
+ assert.equal(isPhase9ExamManageUiEnabled(host,'true',true),true);
+ for(const a of [[host,undefined,true],[host,'false',true],[host,'true',false],[host+'.evil','true',true]])assert.equal(isPhase9ExamManageUiEnabled(...a),false);
+ const exam=decodeManagedExam({exam:{...saved,revision:1}},id);
+ for(const revision of [0,1.1,2147483648,undefined])assert.throws(()=>decodeManagedExam({exam:{...saved,revision}},id),/BAD_RESPONSE/);
+ const edit=prepareExamMutation(exam,'edit',' Edited ',40),copy=prepareExamMutation(exam,'copy','Copied',15,()=>id2.slice(8)),del=prepareExamMutation(exam,'delete','',0);
+ assert.deepEqual(edit,{action:'edit',examId:id,revision:1,title:'Edited',minutes:40,synthetic:true});
+ assert.deepEqual(copy,{action:'copy',examId:id,revision:1,newExamId:id2,title:'Copied',synthetic:true});
+ assert.deepEqual(del,{action:'delete',examId:id,revision:1,synthetic:true});
+ assert.equal(prepareExamMutation(exam,'edit','',40),null);assert.equal(prepareExamMutation(exam,'edit','Edited',241),null);
+ assert.equal(prepareExamMutation(exam,'copy','Copied',15,()=>id.slice(8)),null);
+ assert.equal(decodeExamMutation({examId:id,revision:2},edit),true);
+ assert.equal(decodeExamMutation({examId:id2,copied:true},copy),true);
+ assert.equal(decodeExamMutation({examId:id,deleted:true},del),true);
+ assert.throws(()=>decodeExamMutation({examId:id,revision:1},edit),/BAD_RESPONSE/);
+ assert.throws(()=>decodeExamMutation({examId:id,copied:true},copy),/BAD_RESPONSE/);
+ assert.throws(()=>decodeExamMutation({examId:id,deleted:true,extra:1},del),/BAD_RESPONSE/);
+ assert.deepEqual(filterExamSummaries([summary],'đề','random'),[summary]);
+ assert.deepEqual(filterExamSummaries([summary],'đề','manual'),[]);
+ assert.deepEqual(filterExamSummaries([summary],id,'all'),[summary]);
+});
+test('PR99 revision conflict explicitly surfaced and mutation controls inherit Admin gate',async()=>{
+ await assert.rejects(requestPhase9Exam(opts(async()=>json({error:'EXAM_REVISION_CONFLICT'},409))),/EXAM_REVISION_CONFLICT/);
+ const app=readFileSync('src/App.tsx','utf8'),bank=readFileSync('src/components/Phase9QuestionBankImportPanel.tsx','utf8'),panel=readFileSync('src/components/Phase9ExamDraftPanel.tsx','utf8');
+ assert.match(app,/VITE_PHASE9_EXAM_MANAGE_UI/);assert.match(bank,/manageEnabled=\{examManageEnabled\}/);
+ assert.match(panel,/manageEnabled\?'manage-get':'get'/);assert.match(panel,/!manageEnabled\|\|!detail\|\|!\('revision' in detail\)/);
+ assert.match(panel,/if\(!window.confirm\(message\)\)return/);assert.match(panel,/Không tự động gửi lại/);assert.match(panel,/checkCopy/);
 });

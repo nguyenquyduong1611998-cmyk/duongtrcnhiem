@@ -109,3 +109,46 @@ test('missing migration and corrupt snapshot fail safely',async()=>{
   assert.equal((await f.run(create())).status,503);
  }finally{f.sqlite.close();}
 });
+
+test('PR99 migration preserves old rows and enables CAS management, retired IDs never resurrect with flag off',async()=>{
+ const f=fixture();try{
+  const initial=await f.run(create());assert.equal(initial.status,200);
+  const old=f.rows()[0],source=f.source();
+  f.sqlite.exec(readFileSync('serverless/d1-phase9c-exam-management.sql','utf8'));
+  assert.deepEqual(f.rows().map(row=>({...row})),[{...old,revision:1}]);assert.deepEqual(f.source(),source);
+  const manage=(body,jwt=admin,over={})=>f.run(body,jwt,{PHASE9_EXAM_MANAGE_ENABLED:'true',...over});
+  const g={action:'manage-get',examId:id(1)};
+  const edit={action:'edit',examId:id(1),revision:1,title:'Edited DEMO',minutes:40,synthetic:true};
+  const copy={action:'copy',examId:id(1),revision:2,newExamId:id(2),title:'Copied DEMO',synthetic:true};
+  const del={action:'delete',examId:id(2),revision:1,synthetic:true};
+  for(const body of [g,edit,copy,del]){
+   assert.equal((await f.run(body)).status,400);
+   for(const jwt of [observer,student,null])assert.equal((await manage(body,jwt)).status,403);
+  }
+  assert.equal((await f.run(get(1))).status,200);
+  assert.equal((await manage(g)).status,200);assert.equal((await (await manage(g)).json()).exam.revision,1);
+  for(const bad of [{...edit,questions:[q]},{...edit,synthetic:false},{...edit,minutes:241},{...edit,revision:0},{...copy,newExamId:id(1)},{...del,revision:0}])assert.equal((await manage(bad)).status,400);
+  const concurrent=await Promise.all([manage(edit),manage({...edit,title:'Other DEMO'})]);assert.deepEqual(concurrent.map(x=>x.status).sort(),[200,409]);
+  const edited=f.rows()[0];assert.equal(edited.revision,2);assert.equal(edited.minutes,40);
+  for(const k of ['source_version','selection_mode','indices_json','questions_json','created_at'])assert.equal(edited[k],old[k]);
+  assert.equal((await manage(edit)).status,409);
+  assert.equal((await manage({...copy,revision:1})).status,409);
+  assert.equal((await manage({action:'delete',examId:id(1),revision:1,synthetic:true})).status,409);
+  assert.equal((await f.bank({action:'save',version:7,questions:[q],synthetic:true})).status,200);
+  const clones=await Promise.all([manage(copy),manage(copy)]);assert.deepEqual(clones.map(x=>x.status).sort(),[200,409]);
+  const clone=f.rows().find(x=>x.exam_id===id(2));assert.equal(clone.revision,1);assert.equal(clone.title,copy.title);
+  for(const k of ['source_version','minutes','selection_mode','indices_json','questions_json'])assert.equal(clone[k],edited[k]);
+  assert.equal((await manage({...del,revision:2})).status,409);
+  assert.deepEqual(await (await manage(del)).json(),{examId:id(2),deleted:true});
+  assert.equal((await manage(del)).status,404);assert.equal((await f.run(get(2))).status,404);
+  assert.equal((await manage(copy)).status,409);
+  assert.equal((await f.run(create(2,{sourceVersion:8,indices:[0]}))).status,503);
+  assert.deepEqual(f.rows(),[edited]);
+  assert.deepEqual(f.sqlite.prepare('SELECT * FROM phase9_exam_retired_ids').all().map(x=>x.exam_id),[id(2)]);
+  assert.deepEqual(f.sqlite.prepare('SELECT * FROM untouched').get().value,'DEMO');
+  assert.equal((await f.run(list)).status,200);
+ }finally{f.sqlite.close();}
+});
+test('PR99 before migration fails closed without disabling original reads',async()=>{
+ const f=fixture();try{await f.run(create());assert.equal((await f.run({action:'manage-get',examId:id(1)},admin,{PHASE9_EXAM_MANAGE_ENABLED:'true'})).status,503);assert.equal((await f.run(get(1))).status,200);}finally{f.sqlite.close();}
+});

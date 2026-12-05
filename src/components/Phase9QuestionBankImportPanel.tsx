@@ -13,7 +13,7 @@ type Editor={index:number|null,question:Question};
 const btn='rounded-md border border-[#1F4D36] bg-white px-3 py-2 text-sm font-semibold text-[#1F4D36] disabled:opacity-40';
 const field='mt-1 block w-full rounded border border-gray-300 bg-white p-2 text-sm';
 const emptyQuestion=():Question=>({text:'',options:['','','',''],correctIndex:-1,explanation:''});
-export function Phase9QuestionBankImportPanel({draftUser,examPreviewEnabled=false,examDraftEnabled=false,examManageEnabled=false,examPublicationEnabled=false}:{draftUser?:User,examPreviewEnabled?:boolean,examDraftEnabled?:boolean,examManageEnabled?:boolean,examPublicationEnabled?:boolean}={}){
+export function Phase9QuestionBankImportPanel({draftUser,examPreviewEnabled=false,examDraftEnabled=false,examManageEnabled=false,examPublicationEnabled=false,examPolicyEnabled=false}:{draftUser?:User,examPreviewEnabled?:boolean,examDraftEnabled?:boolean,examManageEnabled?:boolean,examPublicationEnabled?:boolean,examPolicyEnabled?:boolean}={}){
  const [examPreview,setExamPreview]=React.useState<ExamPreview|null>(null);
  const [confirmed,setConfirmed]=React.useState(false);
  const [result,setResult]=React.useState<Result|null>(null);
@@ -150,7 +150,7 @@ export function Phase9QuestionBankImportPanel({draftUser,examPreviewEnabled=fals
      <Phase9ExamPreviewPanel key={version} questions={questions} version={version} onPreviewChange={examDraftEnabled?setExamPreview:undefined}/>:
      <p className="rounded-lg border bg-white p-3 text-sm">Tạo đề thi DEMO: cần tải hoặc lưu ngân hàng có ít nhất một câu, không có thay đổi chưa lưu và không đang chỉnh sửa. Bản xem trước đề thi sẽ bị xóa khi nguồn thay đổi.</p>}
    </div>}
-   {draftUser&&examPreviewEnabled&&examDraftEnabled&&auth.currentUser===draftUser&&<Phase9ExamDraftPanel user={draftUser} preview={cleanExamSource&&examPreview?.sourceVersion===version?examPreview:null} manageEnabled={examManageEnabled} publicationEnabled={examPublicationEnabled}/>}
+   {draftUser&&examPreviewEnabled&&examDraftEnabled&&auth.currentUser===draftUser&&<Phase9ExamDraftPanel user={draftUser} preview={cleanExamSource&&examPreview?.sourceVersion===version?examPreview:null} manageEnabled={examManageEnabled} publicationEnabled={examPublicationEnabled} policyEnabled={examPolicyEnabled}/>}
    <div className="flex flex-wrap gap-2">
     <button type="button" className={btn} disabled={locked||!!editor} onClick={()=>demo('csv')}>Thử mẫu CSV</button>
     <button type="button" className={btn} disabled={locked||!!editor} onClick={()=>demo('json')}>Thử mẫu JSON</button>

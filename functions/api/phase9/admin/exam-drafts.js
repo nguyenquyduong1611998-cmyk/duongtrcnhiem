@@ -33,9 +33,9 @@ export async function onRequestPost({request,env}){
    if(env.PHASE10_ADMIN_RESULTS_ENABLED!=='true'||env.PHASE10_EXAM_SESSION_ENABLED!=='true'||env.PHASE10_EXAM_SUBMISSION_ENABLED!=='true')return json({error:'NOT_FOUND'},404);
    return await handlePhase10AdminResults(bound.AUTH_DB,data);
   }
-  if(['publication-list','publish','withdraw'].includes(data?.action)){
+  if(['publication-list','publish','publish-configured','withdraw'].includes(data?.action)){
    if(env.PHASE9_EXAM_PUBLICATION_ENABLED!=='true')return json({error:'NOT_FOUND'},404);
-   return await handlePhase9Publication(bound.AUTH_DB,data);
+   return await handlePhase9Publication(bound.AUTH_DB,data,env.PHASE10_EXAM_POLICY_ENABLED==='true'&&env.PHASE10_EXAM_SESSION_ENABLED==='true'&&env.PHASE10_EXAM_SUBMISSION_ENABLED==='true');
   }
   return await handlePhase9ExamDraft(bound.AUTH_DB,data,env.PHASE9_EXAM_MANAGE_ENABLED==='true');
  }catch{return failSafe();}

@@ -7,6 +7,8 @@ import {Phase8bOwnerNominationPanel,isOwnerNominationUiEnabled} from './componen
 import {Phase8bOwnerInvitePanel,isGoogleInviteUiEnabled} from './components/Phase8bGoogleInvitePanel';
 import { AdminPanel } from './components/AdminPanel';
 import { Phase6AdminDraftsPanel } from './components/Phase6AdminDraftsPanel';
+import {Phase10StudentSessionPanel} from './components/Phase10StudentSessionPanel';
+import {isPhase10SessionUiEnabled} from './utils/phase10ExamSessionClient.mjs';
 import {Phase9StudentCatalogPanel} from './components/Phase9ExamPublicationPanel';
 import {isPhase9PublicationUiEnabled} from './utils/phase9ExamPublicationClient.mjs';
 import { Phase9QuestionBankImportPanel } from './components/Phase9QuestionBankImportPanel';
@@ -1430,7 +1432,7 @@ const handleCompleteAttempt = (newAttempt: QuizAttempt) => {
                          ) && (
                            <Phase6StudentExamPanel key={firebaseUser.uid} user={firebaseUser}/>
                          )}
-                      {activeTab === 'topics' && currentUser.role === 'student' && legacyFirestorePaused && firebaseUser && currentUser.id===firebaseUser.uid && isPhase9PublicationUiEnabled(window.location.hostname,import.meta.env.VITE_PHASE9_STUDENT_CATALOG_UI,IS_FIREBASE_STAGING) && <Phase9StudentCatalogPanel key={firebaseUser.uid} user={firebaseUser}/>}
+                      {activeTab === 'topics' && currentUser.role === 'student' && legacyFirestorePaused && firebaseUser && currentUser.id===firebaseUser.uid && isPhase9PublicationUiEnabled(window.location.hostname,import.meta.env.VITE_PHASE9_STUDENT_CATALOG_UI,IS_FIREBASE_STAGING) && (isPhase10SessionUiEnabled(window.location.hostname,import.meta.env.VITE_PHASE10_EXAM_SESSION_UI,IS_FIREBASE_STAGING)?<Phase10StudentSessionPanel key={firebaseUser.uid} user={firebaseUser}/>:<Phase9StudentCatalogPanel key={firebaseUser.uid} user={firebaseUser}/> )}
                       {!legacyFirestorePaused && activeTab === 'history' && (
                         <HistoryView
                           currentUser={currentUser}

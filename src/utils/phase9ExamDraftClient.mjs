@@ -106,6 +106,7 @@ export function decodeExamMutation(x,body){
  }else return bad();
  return true;
 }
+/** @param {ExamSummary[]} list @param {string} query @param {string} mode @returns {ExamSummary[]} */
 export function filterExamSummaries(list,query,mode){
  const key=x=>x.normalize('NFC').toLocaleLowerCase('vi').trim();
  const needle=key(query);

@@ -396,7 +396,7 @@
     "src/utils/phase8bIosGoogleAuth.ts": "41b44c3d38bc59642e1a834aa8e77f7ed8290da4",
     "src/utils/phase8bLegacyFirestorePause.ts": "a2c8936f994ed1ad965589b155081b29cc81b6c8",
     "src/utils/phase8bPreviewStudentSession.ts": "f173ec43516600647560a74c6676b5079c84b60c",
-    "src/utils/phase9ExamDraftClient.mjs": "f2158f4966cd9d8a9248e74de49a8ff01b093ada",
+    "src/utils/phase9ExamDraftClient.mjs": "4e6a89187ec78717d400d7cd67423dc64cd250d8",
     "src/utils/phase9ExamPreview.mjs": "ecb9cfb6ef06360c3dc4adaa714df7e6150cb094",
     "src/utils/phase9QuestionBankDraftClient.mjs": "908ffb85aa0d0ffbd5f88fdb263bafa35f959d38",
     "src/utils/phase9QuestionBankImport.mjs": "c212cea10aada2fa9c9a221efb37f46ba8537726",

@@ -264,6 +264,8 @@ jobs:
         run: node --test tests/phase12b-managed-password-rehearsal.test.mjs
       - name: Phase 12B transactional password recovery rehearsal (local SQLite only)
         run: node --test tests/phase12b-password-recovery.test.mjs
+      - name: Phase 12B signed session and mock revocation rehearsal (offline RSA only)
+        run: node --test tests/phase12b-signed-session.test.mjs
       - name: Phase 8B runtime Owner diagnostic and all legacy endpoint fences (offline)
         run: node --test tests/phase8b-owner-runtime-diagnostic.test.mjs
       - name: Phase 8B signed Google identity and D1 Owner epoch shadow rehearsal (offline, no grant)

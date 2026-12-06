@@ -1,0 +1,10 @@
+# Phase 12B.4 — signed session rehearsal (PR117)
+
+Baseline f72caf63dd1adb1bb22829abdff96f54f1052a57; post-merge Run #1010 passed, eight PR116 tests passed without skips, operator confirmed matching Cloudflare Preview.
+
+Nine offline tests use genuine RSA-2048 signatures generated in memory by Node crypto and synthetic Firebase-shaped claims. No real private keys, tokens, passwords, Firebase SDK or network requests. The test-only verifier pins the synthetic project and trusted local public-key map, rejects unexpected JOSE header members, validates bounded compact encoding, verifies RS256, then checks identity/provider/timestamps and a separate mock directory record. The PR115 policy and PR116 SQLite fence are reused for current account epoch, cutoff and score-write denial after quarantine.
+
+## Limits and next steps
+The local keys are not Google keys; fixture_epoch is not an existing Firebase claim. Production must design trusted claim issuance or another server-controlled epoch mechanism, approved email/username mapping, independently verified Admin SDK or reviewed platform-compatible JWT verification with trusted key retrieval/rotation, revocation lookup semantics and outage policy. The mock directory check requires an exact fixture timestamp and a conservative auth_time strictly later than the revocation cutoff; this is not a claim about Firebase's exact comparison or time granularity. Revocation evidence can become stale between external lookup and a local write; local epoch fencing only addresses local state changes, not a concurrent external revocation. No real provider lookup, key rotation, distributed concurrency or production endpoint is tested. The fixture JSON parser is not a reviewed production JOSE parser. Do not reuse this verifier in runtime.
+
+No runtime files, migrations, feature flags, permissions, billing or data changed. AUTH-01 remains BLOCKED; AUTH-02, AUTH-03 and DEPLOY-01 remain blocked. Next: review a trusted provider adapter and actual D1 authorization fence with controlled emulator evidence, resolve account recovery and operational limits before any remote enablement.

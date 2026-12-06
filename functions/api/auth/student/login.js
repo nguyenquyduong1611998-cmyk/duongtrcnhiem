@@ -20,20 +20,33 @@ export async function onRequestPost({request,env}){
   const password=data.password;
   if(!username || typeof password!=='string' || password.length>128 || password.length===0)
     return json({error:GENERIC_LOGIN_ERROR},401);
+  const preview=new URL(request.url).hostname===PHASE4_PILOT_PREVIEW_HOST;
+  // Preview is a synthetic-only pilot. Reject other names before D1/KDF work.
+  if(preview&&!/^test_hv_[a-f0-9]{12}$/.test(username))return json({error:GENERIC_LOGIN_ERROR},401);
   try{
     const now=Math.floor(Date.now()/1000);
     const old=await env.AUTH_DB.prepare(
       'SELECT failures, first_failed, locked_until FROM login_attempts WHERE username=?'
     ).bind(username).first();
     if(old && old.locked_until>now) return json({error:GENERIC_LOGIN_ERROR},429);
-    const preview=new URL(request.url).hostname===PHASE4_PILOT_PREVIEW_HOST;
     const user=await env.AUTH_DB.prepare(
       'SELECT username, firebase_uid, password_salt, password_hash, kdf_iterations, active'+
       (preview?', credential_version':'')+' FROM demo_students WHERE username=?'
     ).bind(username).first();
-    const hash=await pbkdf2(password,user?.password_salt||DUMMY_SALT,user?.kdf_iterations||310000);
-    if(!user || user.active!==1 || !equalSecret(hash,user.password_hash)){
-      await recordLoginFailure(env.AUTH_DB,username,now);
+    // A malformed legacy row must not mint a Preview custom token or create
+    // a counter. Use the dummy KDF for absent/ineligible records.
+    const eligible=!preview||!!(user&&user.username===username&&
+      typeof user.firebase_uid==='string'&&/^student_[a-f0-9]{32}$/.test(user.firebase_uid)&&
+      Number.isSafeInteger(user.credential_version)&&user.credential_version>=0&&user.credential_version<=2147483647);
+    const candidate=eligible?user:null;
+    const hash=await pbkdf2(password,candidate?.password_salt||DUMMY_SALT,candidate?.kdf_iterations||310000);
+    if(!candidate || candidate.active!==1 || !equalSecret(hash,candidate.password_hash)){
+      // Unknown Preview names must not grow the login_attempts table.
+      // Atomic snapshot fence also prevents a deleted/reset account from
+      // being charged a failure from an old in-flight credential check.
+      if(!preview||candidate)await recordLoginFailure(env.AUTH_DB,username,now,preview?{
+        uid:candidate.firebase_uid,version:candidate.credential_version
+      }:undefined);
       return json({error:GENERIC_LOGIN_ERROR},401);
     }
     if(preview){

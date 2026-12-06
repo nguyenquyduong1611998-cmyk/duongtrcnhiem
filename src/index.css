@@ -269,3 +269,15 @@
  .td3-phase11[data-td3-theme="dark"] :is([class~="hover:bg-[#EEF5F0]"],[class~="hover:bg-[#DCECE1]"],[class~="hover:bg-[#E7ECE7]"],[class~="hover:bg-[#F4F6F4]"]):hover{background:var(--td3-raised)}
  .td3-phase11[data-td3-theme="dark"] [class~="hover:text-[#152019]"]:hover{color:var(--td3-text)}
 }
+
+/* Phase 11F — mobile student Phase 6E history only. Preserve desktop and light mode. */
+@media (max-width:767px), (hover:none) and (pointer:coarse) and (max-width:1024px){
+ .td3-phase11[data-td3-theme="dark"] section[data-td3-history="student"]{
+  background-color:var(--td3-surface);
+  border-color:var(--td3-border);
+  color:var(--td3-text);
+ }
+ .td3-phase11[data-td3-theme="dark"] section[data-td3-history="student"] [class~="border-[#E2E8F0]"]{
+  border-color:var(--td3-border);
+ }
+}

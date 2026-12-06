@@ -82,6 +82,7 @@ export const Phase6ResultsPanel:React.FC<Props>=({user,role})=>{
   },[role,user?.uid]);
   return (
     <section className="space-y-3 rounded-xl border border-[#C6D6CA] bg-[#F4F9F5] p-4"
+      data-td3-history={role==='student'?'student':undefined}
       aria-label={role==='admin'
         ?'Bảng điểm Phase 6E DEMO của Admin':'Lịch sử thi Phase 6E DEMO của học viên'}>
       <h3 className="text-sm font-bold text-[#152019]">

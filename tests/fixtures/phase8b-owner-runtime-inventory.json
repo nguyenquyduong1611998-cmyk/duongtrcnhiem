@@ -1,5 +1,5 @@
 {
-  "base": "621c0d3c39dfcc239f9a27e36cd095946ebcccd8",
+  "base": "e7126a40032601c9f07b4a0a6e1ff917f93ecd6d",
   "scope": "Tracked files under functions/, src/, serverless/, public/, scripts/ and repository root files; excludes tests/docs and workflow files.",
   "endpoints": [
     {
@@ -387,7 +387,7 @@
     "src/components/Phase5AdminResultsPanel.tsx": "a59ac4a921a47b34a6e2cb2ffda8b1c1176f12d1",
     "src/components/Phase5DemoTopicPanel.tsx": "df76d96672619ac7282e76aa68d85b2dc5e24c17",
     "src/components/Phase6AdminDraftsPanel.tsx": "a658d272427d398fd6fda98124083a4a893defd6",
-    "src/components/Phase6ResultsPanel.tsx": "34220e73fb41cc61778e5bbe809db2e25df8affb",
+    "src/components/Phase6ResultsPanel.tsx": "56b8f6b7e191e5f943d2161b6de1203d4257dcd2",
     "src/components/Phase6StudentExamPanel.tsx": "a2f8d3a09b162010d7ae3bae59f42595eeb894bc",
     "src/components/Phase7PreviewPreflightPanel.tsx": "73dbb04424b5a750d7dfeda3c1b0e8091b4e4262",
     "src/components/Phase8bGoogleInvitePanel.tsx": "11b45a70dd7d4ca907e5ef5434342954cc9d6d52",
@@ -404,7 +404,7 @@
     "src/components/TopicsView.tsx": "986f2a7f4698a406b24f70ba4d39e4f41515563f",
     "src/data/defaultData.ts": "74e408a80171d29a961ec1aea24955074d1ff7b4",
     "src/firebase.ts": "3515d65f2c8c9e7a1d752112c8977463684f776d",
-    "src/index.css": "63779f3d3070f3d78181d8a5434b77953249b2bc",
+    "src/index.css": "e2c4d5dce513a842c100c4656f6478fcf1be0de5",
     "src/main.tsx": "7097b46979744d33999aa7351d5bb7690a078847",
     "src/types.ts": "c9f620046cea884cbe2a91561e0f8a1feb22ad5a",
     "src/utils/fileParser.ts": "82279931a330823fd040541e2ca0b5274fef88a1",

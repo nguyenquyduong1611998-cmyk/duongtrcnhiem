@@ -1,7 +1,7 @@
 {
   "baseline": "e71041e759e571c2678d2a848d839d536711f1d5",
   "branch": "feature/staging-demo-quiz-pilot",
-  "sourceInventoryBlob": "8172ba07d13b2724f258dccf96c8e0948364efc6",
+  "sourceInventoryBlob": "017a36be661c5bc429c8bdeaec9d7c14106b9d6e",
   "scopeCounts": {
     "root": 17,
     "functions": 67,
@@ -95,5 +95,7 @@
       "evidence": "scripts/phase7c-operator-evidence-gate.mjs",
       "exit": "fresh exact-SHA evidence, private configuration verification, rollback and explicit release signoff"
     }
-  ]
+  ],
+  "originalSourceInventoryBlob": "8172ba07d13b2724f258dccf96c8e0948364efc6",
+  "inventoryReviewedAtBase": "df2b7f03f5661b38e42d0394a6ddde4310573fbe"
 }

@@ -1,5 +1,5 @@
 {
-  "base": "20c7195c493d6f4fd7e89f587c68e6ca011aa380",
+  "base": "df2b7f03f5661b38e42d0394a6ddde4310573fbe",
   "scope": "Tracked files under functions/, src/, serverless/, public/, scripts/ and repository root files; excludes tests/docs and workflow files.",
   "endpoints": [
     {
@@ -254,7 +254,7 @@
     "firestore.rules": "83623b4adcc5271d2d0f39b644c6f9b558ab54b3",
     "firestore.rules.test.ts": "7b9c86ca1b953ceaeab9cebda58624631339ff9b",
     "firestore.staging.rules": "efe1cbc3113bb1f0f149537cf9da4717569107bd",
-    "functions/_shared/auth.mjs": "ce290d22029ca06f5a5f1abfee41d5cb1a6b5cbb",
+    "functions/_shared/auth.mjs": "095db6994f6ffe3e34cf86bf26292bd3a8be224f",
     "functions/_shared/demo-quiz-token.mjs": "3ac02d2b633c8e417e357e595e054c0e4c78e8a7",
     "functions/_shared/login-failure-counter.mjs": "4ecf1e49de49b6cd6bde07c519e15c6d9b89f900",
     "functions/_shared/phase10-admin-results.mjs": "366ad385d2a7bf0040596211ca6cfcc49b505ea2",

@@ -26,9 +26,10 @@ test('original navigation, authentication handlers and existing privileged guard
  assert.equal((app.match(/<Phase10StudentSessionPanel\b/g)||[]).length,1);
  assert.equal((app.match(/<Phase9QuestionBankImportPanel\b/g)||[]).length,1);
  assert.equal((app.match(/<Phase10AdminResultsPanel\b/g)||[]).length,1);
- assert.match(app,/key=\{viewKey\}/);assert.match(app,/<MotionConfig reducedMotion="user">/);
+ const slot=readFileSync("src/components/Phase11SingleView.tsx","utf8");
+ assert.match(slot,/<div key=\{viewKey\} className="td3-view">\{children\}<\/div>/);assert.match(app,/<MotionConfig reducedMotion="user">/);
  assert.match(app,/polished=\{phase11Ui\}/);assert.match(app,/VITE_PHASE11_SHELL_UI/);
- assert.match(app,/initial=\{phase11Ui\?false:\{ opacity: 0, y: 10 \}\}/);
+ assert.match(app,/<Phase11SingleView polished=\{phase11Ui\} viewKey=\{viewKey\}>/);assert.match(slot,/initial=\{\{opacity:0,y:10\}\}/);
 });
 test('scoped responsive styles, keyboard focus, touch targets and reduced motion',()=>{
  const css=readFileSync('src/index.css','utf8');

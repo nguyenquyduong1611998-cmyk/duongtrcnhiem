@@ -225,3 +225,10 @@
 @media(hover:hover){.td3-student-option:not(.td3-student-selected):hover{background:#F1F6F2}.td3-student-question:disabled .td3-student-option:not(.td3-student-selected):hover{background:white}.td3-student-workspace .td3-student-primary:not(:disabled):hover{background:var(--td3-deep)}}
 @media(max-width:479px){.td3-student-workspace{padding:12px}.td3-student-entry button{width:100%}.td3-student-view{padding:9px}.td3-student-question{padding:9px}.td3-student-option{padding:10px;font-size:16px}.td3-student-actions{padding:10px}}
 @media(prefers-reduced-motion:reduce){.td3-student-workspace button,.td3-student-option{transition:none!important}.td3-student-workspace button:not(:disabled):active{transform:none}}
+
+/* Phase 11D hotfix — one modern student workspace, secondary legacy tools. */
+.td3-student-layout{min-width:0;display:grid;gap:16px}
+.td3-student-legacy,.td3-student-fallback{max-width:900px;width:100%;margin-inline:auto;padding:12px;border:1px solid var(--td3-border);border-radius:12px;background:var(--td3-surface);color:var(--td3-muted);font-size:13px;overflow-wrap:anywhere}
+.td3-student-legacy>summary{min-height:44px;cursor:pointer;font-weight:600;color:var(--td3-primary);padding-block:10px}
+.td3-student-legacy[open]>p{margin-bottom:10px}
+.td3-student-legacy>section{margin-top:8px}

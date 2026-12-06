@@ -1,5 +1,5 @@
 {
-  "base": "7689eea8883825975db20215d5a16e0edddb4341",
+  "base": "b05d97ac5876692c00f7e2048fc641da5e41bed2",
   "scope": "Tracked files under functions/, src/, serverless/, public/, scripts/ and repository root files; excludes tests/docs and workflow files.",
   "endpoints": [
     {
@@ -370,7 +370,7 @@
     "serverless/d1-phase9c-exam-management.sql": "65c77d404d4341843857751287bb0d4d498aabb2",
     "serverless/d1-phase9c-exam-publication.sql": "9655b791688d61922cd9b1b769e292a6dc297db6",
     "serverless/d1-staging-schema.sql": "3e7fad26d982551bff254199dd8d23cfff9d647b",
-    "src/App.tsx": "0f65a68d1e74f240845113efeac104ea290fefe8",
+    "src/App.tsx": "295df90452b2e7c5dab7f1c74c486b568924c503",
     "src/components/AdminPanel.tsx": "2bcdb568728ad4f44a2986be5868e42de19edb68",
     "src/components/CandidateDetailModal.tsx": "ab4f6586971e1bbce071f64e164aac3b84bd0422",
     "src/components/CloudStorageModal.tsx": "390a31d63a025383d924e264e0566363ac546f2e",
@@ -382,6 +382,7 @@
     "src/components/Phase10AdminResultsPanel.tsx": "50219e3c0ec9f31691b8b9a8b6393c06e7a15e95",
     "src/components/Phase10StudentSessionPanel.tsx": "45478a587586ff59d9c5d3bbdeee58b1fff83941",
     "src/components/Phase11AdminWorkspace.tsx": "ab9037a043c8cdff3d578b6654cc3a5c1f3e447a",
+    "src/components/Phase11SingleView.tsx": "806632cba1f7027e5c29073884eee8a16010cd30",
     "src/components/Phase5AdminResultsPanel.tsx": "a59ac4a921a47b34a6e2cb2ffda8b1c1176f12d1",
     "src/components/Phase5DemoTopicPanel.tsx": "df76d96672619ac7282e76aa68d85b2dc5e24c17",
     "src/components/Phase6AdminDraftsPanel.tsx": "a658d272427d398fd6fda98124083a4a893defd6",
@@ -402,7 +403,7 @@
     "src/components/TopicsView.tsx": "986f2a7f4698a406b24f70ba4d39e4f41515563f",
     "src/data/defaultData.ts": "74e408a80171d29a961ec1aea24955074d1ff7b4",
     "src/firebase.ts": "3515d65f2c8c9e7a1d752112c8977463684f776d",
-    "src/index.css": "9a2ce8bde9c3af51ad7750281d3caa15f1b43b2c",
+    "src/index.css": "63c8ac460dbade7ab93d60b6b424c05ef50f5e3c",
     "src/main.tsx": "7097b46979744d33999aa7351d5bb7690a078847",
     "src/types.ts": "c9f620046cea884cbe2a91561e0f8a1feb22ad5a",
     "src/utils/fileParser.ts": "82279931a330823fd040541e2ca0b5274fef88a1",

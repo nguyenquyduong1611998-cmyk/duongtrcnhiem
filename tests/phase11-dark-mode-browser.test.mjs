@@ -12,7 +12,7 @@ test('actual theme toggle preserves form state, persists only preference and sup
  import {createRoot} from 'react-dom/client';
  import {Phase11ThemeToggle,usePhase11Theme} from './src/components/Phase11ThemeToggle';
  function Harness(){const enabled=location.search!=='?off';const {theme,toggleTheme}=usePhase11Theme(enabled);
- return <div className="td3-phase11 td3-shell" data-td3-theme={enabled?theme:undefined}>{enabled&&<Phase11ThemeToggle theme={theme} onToggle={toggleTheme}/>}<main className="bg-white"><label>Đáp án<input aria-label="Đáp án"/></label><label className="td3-student-option td3-student-selected">Đã chọn</label><p className="td3-student-clock td3-student-clock-low">00:30</p></main></div>}
+ return <div className="td3-phase11 td3-shell" data-td3-theme={enabled?theme:undefined}>{enabled&&<Phase11ThemeToggle theme={theme} onToggle={toggleTheme}/>}<main className="bg-white"><label>Đáp án<input aria-label="Đáp án"/></label><fieldset className="td3-student-question"><label className="td3-student-option td3-student-selected"><input type="radio" name="demo" defaultChecked/>Đã chọn</label><label className="td3-student-option"><input type="radio" name="demo"/>Chưa chọn</label></fieldset><p className="td3-student-clock td3-student-clock-low">00:30</p></main></div>}
  createRoot(document.getElementById('root')).render(<Harness/>);
  `,resolveDir:process.cwd(),loader:'tsx'},bundle:true,write:false,format:'iife',platform:'browser',jsx:'automatic',define:{'process.env.NODE_ENV':'"production"'}});
  const css=readFileSync('src/index.css','utf8').replace(/^@import "tailwindcss";/,'');
@@ -29,15 +29,20 @@ test('actual theme toggle preserves form state, persists only preference and sup
   assert.equal(await input.inputValue(),'unsaved demo');
   // Wait for actual CSS transition completion, not an arbitrary sleep or relaxed assertion.
   const expectColor=async(selector,property,expected)=>{
-   await page.waitForFunction(({selector,property,expected})=>{
+   try{await page.waitForFunction(({selector,property,expected})=>{
     const el=document.querySelector(selector);
     return !!el&&getComputedStyle(el)[property]===expected;
-   },{selector,property,expected},{timeout:3000});
+   },{selector,property,expected},{timeout:3000});}catch(error){
+     const actual=await page.locator(selector).evaluate((e,p)=>({value:getComputedStyle(e)[p],selected:getComputedStyle(e).getPropertyValue('--td3-selected'),theme:e.closest('[data-td3-theme]')?.getAttribute('data-td3-theme')}),property);
+     throw new Error(selector+' '+property+' expected '+expected+'; actual '+JSON.stringify(actual),{cause:error});
+    }
    assert.equal(await page.locator(selector).evaluate((e,p)=>getComputedStyle(e)[p],property),expected);
   };
   await expectColor('main','backgroundColor','rgb(23, 39, 31)');
   await expectColor('.td3-student-selected','backgroundColor','rgb(41, 74, 53)');
   await expectColor('.td3-student-selected','color','rgb(169, 223, 182)');
+  await expectColor('.td3-student-option:not(.td3-student-selected)','backgroundColor','rgb(23, 39, 31)');
+  assert.equal(await page.locator('.td3-student-selected input').isChecked(),true);
   await expectColor('.td3-student-clock-low','color','rgb(255, 220, 154)');
   await expectColor('.td3-student-clock-low','backgroundColor','rgb(66, 46, 22)');
   for(let i=0;i<10;i++)await button.click();

@@ -85,9 +85,9 @@ for(const [name,engine,options] of [
   try{
    const page=await browser.newPage(options),errors=[];page.on('pageerror',e=>errors.push(e.message));
    await page.route('**/*',r=>r.request().url().startsWith('https://fixture.test/')?r.fulfill({contentType:'text/html',body:'<meta name="viewport" content="width=device-width,initial-scale=1"><div id="root"></div>'}):r.abort());
-   const render=async(query='')=>{await page.goto('https://fixture.test/'+query);await page.addStyleTag({content:css});await page.addScriptTag({content:outputFiles[0].text});await page.getByRole('button',{name:'Tải danh sách đề thi DEMO'}).click();await page.getByRole('button',{name:'Mở đề',exact:true}).click();await page.getByText('Đã nộp: 0/10 điểm · 0/1 câu đúng.',{exact:true}).waitFor()};
+   const render=async(query='')=>{await page.goto('https://fixture.test/'+query);await page.addStyleTag({content:css});await page.addScriptTag({content:outputFiles[0].text});await page.getByRole('button',{name:'Tải danh sách đề thi DEMO'}).click();await page.getByRole('button',{name:'Mở đề',exact:true}).click();try{await page.getByRole('region',{name:'Bài thi toán học DEMO Phase 6D'}).getByText(/^Đã nộp:\s*0\/10 điểm\s*·\s*0\/1 câu đúng\.$/).waitFor({timeout:5000})}catch(error){throw new Error('Receipt not visible; actual panel text: '+await page.getByRole('region',{name:'Bài thi toán học DEMO Phase 6D'}).innerText()+'; page errors: '+JSON.stringify(errors),{cause:error})}};
    await render();
-   const receipt=page.getByText('Đã nộp: 0/10 điểm · 0/1 câu đúng.',{exact:true}),toggle=page.getByRole('button',{name:'Chế độ tối'});
+   const receipt=page.getByRole('region',{name:'Bài thi toán học DEMO Phase 6D'}).getByText(/^Đã nộp:\s*0\/10 điểm\s*·\s*0\/1 câu đúng\.$/),toggle=page.getByRole('button',{name:'Chế độ tối'});
    const light=await colors(receipt);assert.deepEqual(light.bg,[233,247,236]);
    const samples=page.locator('[data-pair]'),sampleLight=await Promise.all((await samples.all()).map(colors));
    await toggle.click();await page.waitForFunction(()=>document.querySelector('.td3-shell').dataset.td3Theme==='dark');

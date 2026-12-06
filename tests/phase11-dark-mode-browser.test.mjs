@@ -27,15 +27,27 @@ test('actual theme toggle preserves form state, persists only preference and sup
   await input.fill('unsaved demo');await button.click();
   assert.equal(await root.getAttribute('data-td3-theme'),'dark');assert.equal(await button.getAttribute('aria-pressed'),'true');
   assert.equal(await input.inputValue(),'unsaved demo');
-  assert.equal(await page.locator('main').evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(23, 39, 31)');
-  assert.equal(await page.locator('.td3-student-selected').evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(41, 74, 53)');
-  assert.equal(await page.locator('.td3-student-clock-low').evaluate(e=>getComputedStyle(e).color),'rgb(255, 220, 154)');
+  // Wait for actual CSS transition completion, not an arbitrary sleep or relaxed assertion.
+  const expectColor=async(selector,property,expected)=>{
+   await page.waitForFunction(({selector,property,expected})=>{
+    const el=document.querySelector(selector);
+    return !!el&&getComputedStyle(el)[property]===expected;
+   },{selector,property,expected},{timeout:3000});
+   assert.equal(await page.locator(selector).evaluate((e,p)=>getComputedStyle(e)[p],property),expected);
+  };
+  await expectColor('main','backgroundColor','rgb(23, 39, 31)');
+  await expectColor('.td3-student-selected','backgroundColor','rgb(41, 74, 53)');
+  await expectColor('.td3-student-selected','color','rgb(169, 223, 182)');
+  await expectColor('.td3-student-clock-low','color','rgb(255, 220, 154)');
+  await expectColor('.td3-student-clock-low','backgroundColor','rgb(66, 46, 22)');
   for(let i=0;i<10;i++)await button.click();
   assert.equal(await input.inputValue(),'unsaved demo');assert.equal(await button.count(),1);
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
   assert.deepEqual(await page.evaluate(()=>Object.entries(localStorage)),[['td3:phase11:theme:v1','dark']]);
   await page.setViewportSize({width:1440,height:900});await render();
   assert.equal(await root.getAttribute('data-td3-theme'),'dark');await button.click();assert.equal(await root.getAttribute('data-td3-theme'),'light');
+  await expectColor('.td3-student-selected','backgroundColor','rgb(228, 239, 230)');
+  await expectColor('.td3-student-clock-low','backgroundColor','rgb(255, 240, 222)');
   await render('https://fixture.test/?off');assert.equal(await button.count(),0);assert.equal(await root.getAttribute('data-td3-theme'),null);
   assert.deepEqual(errors,[]);
  }finally{await browser.close()}

@@ -404,7 +404,7 @@
     "src/components/TopicsView.tsx": "986f2a7f4698a406b24f70ba4d39e4f41515563f",
     "src/data/defaultData.ts": "74e408a80171d29a961ec1aea24955074d1ff7b4",
     "src/firebase.ts": "3515d65f2c8c9e7a1d752112c8977463684f776d",
-    "src/index.css": "7615bedb99e908adfad59404b35ff0eeede43703",
+    "src/index.css": "2a42c40aff29fe9196cdefac037d65827f2f5811",
     "src/main.tsx": "7097b46979744d33999aa7351d5bb7690a078847",
     "src/types.ts": "c9f620046cea884cbe2a91561e0f8a1feb22ad5a",
     "src/utils/fileParser.ts": "82279931a330823fd040541e2ca0b5274fef88a1",

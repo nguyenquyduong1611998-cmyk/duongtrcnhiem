@@ -266,6 +266,8 @@ jobs:
         run: node --test tests/phase12b-password-recovery.test.mjs
       - name: Phase 12B signed session and mock revocation rehearsal (offline RSA only)
         run: node --test tests/phase12b-signed-session.test.mjs
+      - name: Phase 12B runtime Google identity verification hardening (actual shared verifier)
+        run: node --test tests/phase12b-runtime-google-token.test.mjs
       - name: Phase 8B runtime Owner diagnostic and all legacy endpoint fences (offline)
         run: node --test tests/phase8b-owner-runtime-diagnostic.test.mjs
       - name: Phase 8B signed Google identity and D1 Owner epoch shadow rehearsal (offline, no grant)

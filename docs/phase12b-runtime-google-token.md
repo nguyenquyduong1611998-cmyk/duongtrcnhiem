@@ -1,0 +1,10 @@
+# Phase 12B.5 — runtime Google identity hardening (PR118)
+Baseline d7d921ae0280719b0549e7d9ef9485ef23385c69, Run #1013 passed and nine PR117 tests passed; operator confirmed Cloudflare Preview. This is a targeted runtime fix, not a new mock migration system.
+
+The actual shared verifiedGoogleIdentity/verifiedGoogleAdmin functions now reject malformed compact JWTs, unsupported JOSE headers, invalid key IDs, invalid integer time claims, implausible token lifetimes (>3900 seconds, matching the existing student policy), future not-before/authentication time when present, and invalid/multiple matching signing keys. The pinned Google JWKS request uses manual redirect handling and bounds the accepted key set and cache freshness (at most 60 seconds, honoring a shorter max-age). Failure denies authorization; expired keys are not used after refresh failure. UID/role semantics and provider remain unchanged. No new dependency, flag, schema, or remote configuration.
+
+Seven offline tests exercise the actual shared verifier with locally signed tokens, pinned mock transport, invalid claims before lookup, signature failure, ambiguous keys and expiry. Existing CI covers actual Admin routes. Manual Preview acceptance should check Google Admin login, an existing exam/draft/result read and DEMO student login on PC and iPhone PWA. No password reset or writes required.
+
+Limitations: auth_time remains optional for compatibility with existing signed legacy fixtures; malformed present values are denied. Firebase documents auth_time as required, so mandatory presence remains a follow-up alongside verified revocation and fresh-auth policy. Signature/claims verification is not a check for Firebase account revocation or disabled state. Fixed Admin UID, custom DEMO KDF, legacy data paths and Production deployment gates are not solved by this PR. No remote identity lookup, provider enablement, password changes or real-user provisioning. AUTH-01/02/03 and DEPLOY-01 remain BLOCKED, no release approval.
+
+Reference: https://firebase.google.com/docs/auth/admin/verify-id-tokens

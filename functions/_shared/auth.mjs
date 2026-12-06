@@ -173,32 +173,48 @@ let jwksCache=null, jwksExpiry=0;
 // Signature verification establishes Google identity, not Admin authorization.
 export async function verifiedGoogleIdentity(request,expectedUid) {
   const authorization=request.headers.get('authorization')||'';
-  const match=/^Bearer ([A-Za-z0-9_.-]+)$/.exec(authorization);
+  const match=/^Bearer ([A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)$/.exec(authorization);
   if (!match || match[1].length>8192) return null;
   const parts=match[1].split('.');
   if(parts.length!==3) return null;
   let header,payload;
   try{header=decodeSegment(parts[0]);payload=decodeSegment(parts[1]);}catch{return null;}
-  if(!header||typeof header!=='object'||!payload||typeof payload!=='object')return null;
+  if(!header||Array.isArray(header)||typeof header!=='object'||!payload||Array.isArray(payload)||typeof payload!=='object')return null;
   const now=Math.floor(Date.now()/1000);
-  if (header.alg!=='RS256' || typeof header.kid!=='string' ||
+  if (!Number.isSafeInteger(now)||now<=0||header.alg!=='RS256' || typeof header.kid!=='string' ||
+      !/^[A-Za-z0-9_-]{1,128}$/.test(header.kid) ||
+      Object.keys(header).some(k=>!['alg','kid','typ'].includes(k)) ||
+      (header.typ!==undefined&&header.typ!=='JWT') ||
       payload.iss!=='https://securetoken.google.com/'+PROJECT_ID ||
       payload.aud!==PROJECT_ID || typeof payload.sub!=='string' ||
       !/^[A-Za-z0-9_-]{1,128}$/.test(payload.sub) ||
       (expectedUid!==undefined && payload.sub!==expectedUid) ||
       (payload.user_id!==undefined && payload.user_id!==payload.sub) ||
-      !Number.isFinite(payload.exp)||payload.exp<=now||
-      !Number.isFinite(payload.iat)||payload.iat>now ||
+      !Number.isSafeInteger(payload.exp)||payload.exp<=now||
+      !Number.isSafeInteger(payload.iat)||payload.iat<=0||payload.iat>now ||
+      payload.exp<=payload.iat||payload.exp-payload.iat>3900||
+      (payload.nbf!==undefined&&(!Number.isSafeInteger(payload.nbf)||payload.nbf<=0||payload.nbf>now))||
+      // Preserve legacy test/identity compatibility when auth_time is absent.
+      // This is not a fresh-auth or revocation check; those require separate proof.
+      (payload.auth_time!==undefined&&(!Number.isSafeInteger(payload.auth_time)||payload.auth_time<=0||payload.auth_time>payload.iat))||
       payload.firebase?.sign_in_provider!=='google.com') return null;
   try{
-    if(!jwksCache || Date.now()>jwksExpiry){
-      const r=await fetch('https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com');
-      if(!r.ok) return null;
-      jwksCache=await r.json();
-      jwksExpiry=Date.now()+Math.min(300000,60*1000);
+    if(!jwksCache || Date.now()>=jwksExpiry){
+      // Match the existing student verifier: never follow a signing-key redirect.
+      const r=await fetch('https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com',{method:'GET',redirect:'manual'});
+      if(!r.ok || (r.status>=300&&r.status<400)) return null;
+      const data=await r.json();
+      if(!data||!Array.isArray(data.keys)||data.keys.length<1||data.keys.length>30)return null;
+      const maxAge=/(?:^|,)\s*max-age=(\d+)(?:,|$)/i.exec(r.headers?.get('cache-control')||'');
+      const seconds=maxAge?Number(maxAge[1]):60;
+      jwksCache=data;
+      jwksExpiry=Date.now()+Math.min(60,Math.max(0,seconds))*1000;
     }
-    const jwk=jwksCache.keys?.find(x=>x.kid===header.kid&&x.kty==='RSA');
-    if(!jwk)return null;
+    const matches=jwksCache.keys.filter(x=>x?.kid===header.kid);
+    if(matches.length!==1)return null;
+    const jwk=matches[0];
+    if(jwk.kty!=='RSA'||typeof jwk.n!=='string'||typeof jwk.e!=='string'||
+      (jwk.use!==undefined&&jwk.use!=='sig')||(jwk.alg!==undefined&&jwk.alg!=='RS256'))return null;
     const key=await crypto.subtle.importKey('jwk',jwk,{name:'RSASSA-PKCS1-v1_5',hash:'SHA-256'},false,['verify']);
     const verified=await crypto.subtle.verify('RSASSA-PKCS1-v1_5',key,bytesFromB64(parts[2]),te.encode(parts[0]+'.'+parts[1]));
     if(!verified)return null;

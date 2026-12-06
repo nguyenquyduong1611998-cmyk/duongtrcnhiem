@@ -260,6 +260,8 @@ jobs:
         run: node --test tests/phase12a-release-readiness.test.mjs
       - name: Phase 12B bounded authentication JSON and credential route denial (offline)
         run: node --test tests/phase12b-bounded-auth-json.test.mjs
+      - name: Phase 12B managed password migration policy rehearsal (offline fixtures only)
+        run: node --test tests/phase12b-managed-password-rehearsal.test.mjs
       - name: Phase 8B runtime Owner diagnostic and all legacy endpoint fences (offline)
         run: node --test tests/phase8b-owner-runtime-diagnostic.test.mjs
       - name: Phase 8B signed Google identity and D1 Owner epoch shadow rehearsal (offline, no grant)

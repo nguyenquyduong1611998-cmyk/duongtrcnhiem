@@ -11,7 +11,7 @@ test('student styling requires both exact Preview flags and staging',()=>{
 test('existing student guard, identity, catalog/session/submission feature flags and component keys preserved',()=>{
  const app=read('src/App.tsx');
  const line=app.split('\n').find(l=>l.includes('&& (isPhase10SessionUiEnabled')&&l.includes('<Phase10StudentSessionPanel')).trim();
- assert.equal(line.replaceAll(' polished={phase11StudentUi}',''),"{activeTab === 'topics' && currentUser.role === 'student' && legacyFirestorePaused && firebaseUser && currentUser.id===firebaseUser.uid && isPhase9PublicationUiEnabled(window.location.hostname,import.meta.env.VITE_PHASE9_STUDENT_CATALOG_UI,IS_FIREBASE_STAGING) && (isPhase10SessionUiEnabled(window.location.hostname,import.meta.env.VITE_PHASE10_EXAM_SESSION_UI,IS_FIREBASE_STAGING)?<Phase10StudentSessionPanel key={firebaseUser.uid} user={firebaseUser} submissionEnabled={isPhase10SessionUiEnabled(window.location.hostname,import.meta.env.VITE_PHASE10_EXAM_SUBMISSION_UI,IS_FIREBASE_STAGING)}/>:<Phase9StudentCatalogPanel key={firebaseUser.uid} user={firebaseUser}/> )}");
+ assert.equal(line.replace(/^modern=/,'').replaceAll(' polished={phase11StudentUi}',''),"{activeTab === 'topics' && currentUser.role === 'student' && legacyFirestorePaused && firebaseUser && currentUser.id===firebaseUser.uid && isPhase9PublicationUiEnabled(window.location.hostname,import.meta.env.VITE_PHASE9_STUDENT_CATALOG_UI,IS_FIREBASE_STAGING) && (isPhase10SessionUiEnabled(window.location.hostname,import.meta.env.VITE_PHASE10_EXAM_SESSION_UI,IS_FIREBASE_STAGING)?<Phase10StudentSessionPanel key={firebaseUser.uid} user={firebaseUser} submissionEnabled={isPhase10SessionUiEnabled(window.location.hostname,import.meta.env.VITE_PHASE10_EXAM_SUBMISSION_UI,IS_FIREBASE_STAGING)}/>:<Phase9StudentCatalogPanel key={firebaseUser.uid} user={firebaseUser}/> )}");
  assert.equal((line.match(/polished=\{phase11StudentUi\}/g)||[]).length,2);
  assert.match(app,/&&activeTab==='topics'&&currentUser\?\.role==='student'&&legacyFirestorePaused/);
 });
@@ -82,4 +82,13 @@ test('presentation never adds a second result, fixed overlay or client storage',
  assert.doesNotMatch(panel,/\b(?:localStorage|sessionStorage|indexedDB|correctIndex|explanation)\b/);
  assert.doesNotMatch(css,/position\s*:\s*(?:fixed|sticky)/);
  for(const x of ['td3-student-selected','td3-student-clock-low','min-height:44px','min-height:48px','prefers-reduced-motion:reduce'])assert.ok(css.includes(x),x);
+});
+
+test('legacy and modern student guards remain identical to PR108; exactly one invocation each',()=>{
+ const app=read('src/App.tsx');
+ const start=app.indexOf("legacy={activeTab === 'topics' && currentUser.role === 'student'");
+ const slot=app.slice(start,app.indexOf('\n                      />\n',start)).replace(/^legacy=/,'').replace(/\n\s*modern=/,'\n                      ').trim();
+ assert.equal(slot,"{activeTab === 'topics' && currentUser.role === 'student' &&\n                         firebaseUser && currentUser.id === firebaseUser.uid &&\n                         isPhase6StudentExamUiEnabled(\n                           typeof window !== 'undefined' ? window.location.hostname : '',\n                           import.meta.env.VITE_PHASE6_STUDENT_TIMED_UI,\n                         ) && (\n                           <Phase6StudentExamPanel key={firebaseUser.uid} user={firebaseUser}/>\n                         )}\n                      {activeTab === 'topics' && currentUser.role === 'student' && legacyFirestorePaused && firebaseUser && currentUser.id===firebaseUser.uid && isPhase9PublicationUiEnabled(window.location.hostname,import.meta.env.VITE_PHASE9_STUDENT_CATALOG_UI,IS_FIREBASE_STAGING) && (isPhase10SessionUiEnabled(window.location.hostname,import.meta.env.VITE_PHASE10_EXAM_SESSION_UI,IS_FIREBASE_STAGING)?<Phase10StudentSessionPanel key={firebaseUser.uid} user={firebaseUser} polished={phase11StudentUi} submissionEnabled={isPhase10SessionUiEnabled(window.location.hostname,import.meta.env.VITE_PHASE10_EXAM_SUBMISSION_UI,IS_FIREBASE_STAGING)}/>:<Phase9StudentCatalogPanel key={firebaseUser.uid} user={firebaseUser} polished={phase11StudentUi}/> )}");
+ for(const name of ['Phase6StudentExamPanel','Phase10StudentSessionPanel','Phase9StudentCatalogPanel'])assert.equal((app.match(new RegExp('<'+name+'\\b','g'))||[]).length,1,name);
+ assert.match(app,/<Phase11RootPresence polished=\{phase11Ui\}>/);
 });

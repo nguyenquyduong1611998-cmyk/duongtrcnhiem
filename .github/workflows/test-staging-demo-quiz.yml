@@ -243,6 +243,12 @@ jobs:
         run: node --test tests/phase11-admin-ui.test.mjs
       - name: Phase 11D student presentation and exam control parity (offline)
         run: node --test tests/phase11-student-ui.test.mjs
+      - name: Phase 11D hotfix real Chromium navigation and single student view (local fixture only)
+        run: |
+          export PHASE11_PLAYWRIGHT_DIR="$RUNNER_TEMP/phase11-playwright"
+          npm install --prefix "$PHASE11_PLAYWRIGHT_DIR" --no-save --package-lock=false --ignore-scripts playwright@1.56.1
+          node "$PHASE11_PLAYWRIGHT_DIR/node_modules/playwright/cli.js" install --with-deps chromium
+          node --test tests/phase11-single-view-browser.test.mjs
       - name: Phase 8B runtime source inventory and Owner integration gate (offline)
         run: node --test tests/phase8b-owner-runtime-inventory.test.mjs
       - name: Phase 8B runtime Owner diagnostic and all legacy endpoint fences (offline)

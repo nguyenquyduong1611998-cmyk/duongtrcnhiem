@@ -1,4 +1,5 @@
 import {Phase11AdminWorkspace,Phase11AdminGroup} from './components/Phase11AdminWorkspace';
+import {Phase11RootPresence,Phase11SingleView,Phase11StudentLayout} from './components/Phase11SingleView';
 import {isPhase11StudentUiEnabled} from './utils/phase11StudentUi.mjs';
 import {isPhase11AdminUiEnabled} from './utils/phase11AdminUi.mjs';
 import {isPhase11ShellUiEnabled} from './utils/phase11ShellUi.mjs';
@@ -1303,7 +1304,7 @@ const handleCompleteAttempt = (newAttempt: QuizAttempt) => {
 
   return (
     <MotionConfig reducedMotion="user">
-      <AnimatePresence mode="wait">
+      <Phase11RootPresence polished={phase11Ui}>
         {!currentUser ? (
           <motion.div
             key="login-screen"
@@ -1387,15 +1388,7 @@ const handleCompleteAttempt = (newAttempt: QuizAttempt) => {
 
             <main className={`flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 py-8${phase11Ui?' td3-main':''}`}>
               {legacyFirestorePaused && <p role="status" className="mb-4 rounded-lg border border-[#BFD8C7] bg-white p-3 text-sm text-[#1F4D36]">{LEGACY_FIRESTORE_PAUSED_MESSAGE} Các bộ đề, lịch sử và bảng tuyên dương cũ tạm ẩn; không xóa dữ liệu. Mở chức năng D1 để kiểm tra dữ liệu máy chủ.</p>}
-              <AnimatePresence mode="wait">
-                <motion.div
-                  key={viewKey}
-                  className={phase11Ui?'td3-view':undefined}
-                  initial={phase11Ui?false:{ opacity: 0, y: 10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={phase11Ui?{opacity:1,y:0,transition:{duration:0}}:{ opacity: 0, y: -8 }}
-                  transition={{ duration: phase11Ui?0:0.2, ease: EASE_SMOOTH }}
-                >
+              <Phase11SingleView polished={phase11Ui} viewKey={viewKey}>
                   {activeQuizTopic && !legacyFirestorePaused ? (
                     <QuizFlow
                       topic={activeQuizTopic}
@@ -1436,7 +1429,8 @@ const handleCompleteAttempt = (newAttempt: QuizAttempt) => {
                              <p className="text-xs text-[#475569]">Khung này không gọi API, không tạo phiên thi và không ghi dữ liệu.</p>
                            </section>
                          )}
-                      {activeTab === 'topics' && currentUser.role === 'student' &&
+                      <Phase11StudentLayout polished={phase11StudentUi}
+                        legacy={activeTab === 'topics' && currentUser.role === 'student' &&
                          firebaseUser && currentUser.id === firebaseUser.uid &&
                          isPhase6StudentExamUiEnabled(
                            typeof window !== 'undefined' ? window.location.hostname : '',
@@ -1444,7 +1438,8 @@ const handleCompleteAttempt = (newAttempt: QuizAttempt) => {
                          ) && (
                            <Phase6StudentExamPanel key={firebaseUser.uid} user={firebaseUser}/>
                          )}
-                      {activeTab === 'topics' && currentUser.role === 'student' && legacyFirestorePaused && firebaseUser && currentUser.id===firebaseUser.uid && isPhase9PublicationUiEnabled(window.location.hostname,import.meta.env.VITE_PHASE9_STUDENT_CATALOG_UI,IS_FIREBASE_STAGING) && (isPhase10SessionUiEnabled(window.location.hostname,import.meta.env.VITE_PHASE10_EXAM_SESSION_UI,IS_FIREBASE_STAGING)?<Phase10StudentSessionPanel key={firebaseUser.uid} user={firebaseUser} polished={phase11StudentUi} submissionEnabled={isPhase10SessionUiEnabled(window.location.hostname,import.meta.env.VITE_PHASE10_EXAM_SUBMISSION_UI,IS_FIREBASE_STAGING)}/>:<Phase9StudentCatalogPanel key={firebaseUser.uid} user={firebaseUser} polished={phase11StudentUi}/> )}
+                        modern={activeTab === 'topics' && currentUser.role === 'student' && legacyFirestorePaused && firebaseUser && currentUser.id===firebaseUser.uid && isPhase9PublicationUiEnabled(window.location.hostname,import.meta.env.VITE_PHASE9_STUDENT_CATALOG_UI,IS_FIREBASE_STAGING) && (isPhase10SessionUiEnabled(window.location.hostname,import.meta.env.VITE_PHASE10_EXAM_SESSION_UI,IS_FIREBASE_STAGING)?<Phase10StudentSessionPanel key={firebaseUser.uid} user={firebaseUser} polished={phase11StudentUi} submissionEnabled={isPhase10SessionUiEnabled(window.location.hostname,import.meta.env.VITE_PHASE10_EXAM_SUBMISSION_UI,IS_FIREBASE_STAGING)}/>:<Phase9StudentCatalogPanel key={firebaseUser.uid} user={firebaseUser} polished={phase11StudentUi}/> )}
+                      />
                       {!legacyFirestorePaused && activeTab === 'history' && (
                         <HistoryView
                           currentUser={currentUser}
@@ -1539,8 +1534,7 @@ const handleCompleteAttempt = (newAttempt: QuizAttempt) => {
 </Phase11AdminWorkspace>
                     </>
                   )}
-                </motion.div>
-              </AnimatePresence>
+              </Phase11SingleView>
             </main>
 
             <footer className="border-t border-[#DDE3DC] bg-white py-4 px-6">
@@ -1604,7 +1598,7 @@ const handleCompleteAttempt = (newAttempt: QuizAttempt) => {
             </AnimatePresence>
           </motion.div>
         )}
-      </AnimatePresence>
+      </Phase11RootPresence>
     </MotionConfig>
   );
 }

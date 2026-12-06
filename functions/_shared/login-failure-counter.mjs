@@ -11,7 +11,19 @@ export const RECORD_LOGIN_FAILURE_SQL=
   `failures=CASE WHEN ${activeLock} THEN login_attempts.failures WHEN ${newWindow} THEN 1 ELSE MIN(${maxFailures},login_attempts.failures+1) END, `+
   `first_failed=CASE WHEN ${activeLock} THEN login_attempts.first_failed WHEN ${newWindow} THEN excluded.first_failed ELSE login_attempts.first_failed END, `+
   `locked_until=CASE WHEN ${activeLock} THEN login_attempts.locked_until WHEN ${newWindow} THEN 0 WHEN login_attempts.failures+1>=${maxFailures} THEN excluded.first_failed+${windowSeconds} ELSE 0 END`;
-export async function recordLoginFailure(db,username,now){
-  const result=await db.prepare(RECORD_LOGIN_FAILURE_SQL).bind(username,1,now,0).run();
+// Preview only: existence + credential version are checked in the same SQL
+// statement as the UPSERT, never by a separate racy lookup.
+export const RECORD_PREVIEW_DEMO_LOGIN_FAILURE_SQL=RECORD_LOGIN_FAILURE_SQL.replace(
+  'VALUES (?, ?, ?, ?) ',
+  'SELECT ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM demo_students WHERE username=? AND firebase_uid=? AND credential_version=?) '
+);
+export async function recordLoginFailure(db,username,now,demoSnapshot){
+  if(demoSnapshot!==undefined&&(!/^test_hv_[a-f0-9]{12}$/.test(username)||
+    typeof demoSnapshot?.uid!=='string'||!/^student_[a-f0-9]{32}$/.test(demoSnapshot.uid)||
+    !Number.isSafeInteger(demoSnapshot.version)||demoSnapshot.version<0||demoSnapshot.version>2147483647))
+    throw Error('INVALID_DEMO_LOGIN_SNAPSHOT');
+  const result=demoSnapshot===undefined
+    ?await db.prepare(RECORD_LOGIN_FAILURE_SQL).bind(username,1,now,0).run()
+    :await db.prepare(RECORD_PREVIEW_DEMO_LOGIN_FAILURE_SQL).bind(username,1,now,0,username,demoSnapshot.uid,demoSnapshot.version).run();
   if(result?.success!==true)throw new Error('LOGIN_ATTEMPT_WRITE_FAILED');
 }

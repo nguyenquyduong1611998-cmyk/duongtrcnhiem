@@ -86,6 +86,7 @@ import {
   testStagingAdminWrite,
 } from './utils/firebaseSync';
 import {
+  PREVIEW_ACCOUNTS_CACHE_KEY,
   loadAccounts,
   loadAttempts,
   loadSessionUserId,
@@ -375,13 +376,17 @@ export default function App() {
   // Cross-tab localStorage sync
   useEffect(() => {
     const handleStorageSync = (e: StorageEvent) => {
+      if(legacyFirestorePaused){
+        if(e.key===PREVIEW_ACCOUNTS_CACHE_KEY||e.key===null)setAccounts(loadAccounts());
+        return;
+      }
       if (e.key === 'tinhoc490_accounts_v1') setAccounts(loadAccounts());
       if (e.key === 'tinhoc490_topics_v1') setTopics(loadTopics());
       if (e.key === 'tinhoc490_attempts_v1') setAttempts(loadAttempts());
     };
     window.addEventListener('storage', handleStorageSync);
     return () => window.removeEventListener('storage', handleStorageSync);
-  }, []);
+  }, [legacyFirestorePaused]);
 
   // Listen to Firebase Auth state changes
   useEffect(() => {

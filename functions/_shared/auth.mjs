@@ -46,11 +46,33 @@ export function checkRequest(request) {
   return null;
 }
 export async function smallJson(request) {
-  const raw = await request.text();
-  if (raw.length > 4096) throw new Error('BODY_TOO_LARGE');
-  const data = JSON.parse(raw);
-  if (!data || Array.isArray(data) || typeof data !== 'object') throw new Error('INVALID_JSON');
-  return data;
+  // Count actual UTF-8 bytes, not JS characters or an untrusted length header.
+  // Keep at most 4096 bytes of application-owned storage and stop on overflow.
+  if (!request.body) throw new Error('INVALID_JSON');
+  const reader = request.body.getReader();
+  const bytes = new Uint8Array(4096);
+  let length = 0;
+  let complete = false;
+  try {
+    while (true) {
+      const {done, value} = await reader.read();
+      if (done) { complete = true; break; }
+      if (!(value instanceof Uint8Array)) throw new Error('INVALID_JSON');
+      if (value.byteLength > bytes.length - length) throw new Error('BODY_TOO_LARGE');
+      bytes.set(value, length);
+      length += value.byteLength;
+    }
+    // Reject malformed UTF-8 rather than silently substituting characters.
+    const raw = new TextDecoder('utf-8', {fatal:true}).decode(bytes.subarray(0,length));
+    const data = JSON.parse(raw);
+    if (!data || Array.isArray(data) || typeof data !== 'object') throw new Error('INVALID_JSON');
+    return data;
+  } finally {
+    // A cancelled tee/transport can delay settlement: do not wait on it.
+    // Never continue draining an oversized or failed request.
+    if (!complete) void reader.cancel().catch(()=>{});
+    reader.releaseLock();
+  }
 }
 function bytesFromB64(s) {
   const cleaned = s.replace(/-/g,'+').replace(/_/g,'/');
@@ -135,44 +157,58 @@ export async function signJwt(env,body) {
   const sig=await crypto.subtle.sign('RSASSA-PKCS1-v1_5',await rsaKey(env.FIREBASE_PRIVATE_KEY),te.encode(input));
   return input+'.'+encodeB64(new Uint8Array(sig));
 }
-export async function mintFirebaseToken(env,uid) {
+export async function mintFirebaseToken(env,uid,credentialVersion) {
+  if(credentialVersion!==undefined&&(!Number.isSafeInteger(credentialVersion)||credentialVersion<0||credentialVersion>2147483647))
+    throw Error('INVALID_CREDENTIAL_VERSION');
   const now=Math.floor(Date.now()/1000);
   return signJwt(env,{
     iss:env.FIREBASE_SERVICE_ACCOUNT_EMAIL,sub:env.FIREBASE_SERVICE_ACCOUNT_EMAIL,
     aud:'https://identitytoolkit.googleapis.com/google.identity.identitytoolkit.v1.IdentityToolkit',
     iat:now,exp:now+3600,uid,
+    ...(credentialVersion===undefined?{}:{claims:{demo_credential_version:credentialVersion}}),
   });
 }
 
 let jwksCache=null, jwksExpiry=0;
-export async function verifiedGoogleAdmin(request) {
+// Signature verification establishes Google identity, not Admin authorization.
+export async function verifiedGoogleIdentity(request,expectedUid) {
   const authorization=request.headers.get('authorization')||'';
   const match=/^Bearer ([A-Za-z0-9_.-]+)$/.exec(authorization);
-  if (!match || match[1].length>8192) return false;
+  if (!match || match[1].length>8192) return null;
   const parts=match[1].split('.');
-  if(parts.length!==3) return false;
+  if(parts.length!==3) return null;
   let header,payload;
-  try{header=decodeSegment(parts[0]);payload=decodeSegment(parts[1]);}catch{return false;}
+  try{header=decodeSegment(parts[0]);payload=decodeSegment(parts[1]);}catch{return null;}
+  if(!header||typeof header!=='object'||!payload||typeof payload!=='object')return null;
   const now=Math.floor(Date.now()/1000);
   if (header.alg!=='RS256' || typeof header.kid!=='string' ||
       payload.iss!=='https://securetoken.google.com/'+PROJECT_ID ||
-      payload.aud!==PROJECT_ID || payload.sub!==ADMIN_UID ||
-      payload.user_id!==undefined && payload.user_id!==ADMIN_UID ||
+      payload.aud!==PROJECT_ID || typeof payload.sub!=='string' ||
+      !/^[A-Za-z0-9_-]{1,128}$/.test(payload.sub) ||
+      (expectedUid!==undefined && payload.sub!==expectedUid) ||
+      (payload.user_id!==undefined && payload.user_id!==payload.sub) ||
       !Number.isFinite(payload.exp)||payload.exp<=now||
       !Number.isFinite(payload.iat)||payload.iat>now ||
-      payload.firebase?.sign_in_provider!=='google.com') return false;
+      payload.firebase?.sign_in_provider!=='google.com') return null;
   try{
     if(!jwksCache || Date.now()>jwksExpiry){
       const r=await fetch('https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com');
-      if(!r.ok) return false;
+      if(!r.ok) return null;
       jwksCache=await r.json();
       jwksExpiry=Date.now()+Math.min(300000,60*1000);
     }
     const jwk=jwksCache.keys?.find(x=>x.kid===header.kid&&x.kty==='RSA');
-    if(!jwk)return false;
+    if(!jwk)return null;
     const key=await crypto.subtle.importKey('jwk',jwk,{name:'RSASSA-PKCS1-v1_5',hash:'SHA-256'},false,['verify']);
-    return crypto.subtle.verify('RSASSA-PKCS1-v1_5',key,bytesFromB64(parts[2]),te.encode(parts[0]+'.'+parts[1]));
-  }catch{return false;}
+    const verified=await crypto.subtle.verify('RSASSA-PKCS1-v1_5',key,bytesFromB64(parts[2]),te.encode(parts[0]+'.'+parts[1]));
+    if(!verified)return null;
+    const emailVerified=payload.email_verified===true&&typeof payload.email==='string'&&payload.email.length>0&&payload.email.length<=320;
+    return {uid:payload.sub,emailVerified,email:emailVerified?payload.email:null};
+  }catch{return null;}
+}
+// All existing Admin endpoints remain bootstrap-only.
+export async function verifiedGoogleAdmin(request) {
+  return (await verifiedGoogleIdentity(request,ADMIN_UID))!==null;
 }
 export const noSecrets=()=>json({error:'SERVER_NOT_CONFIGURED'},503);
 export const failSafe=()=>json({error:'SERVER_UNAVAILABLE'},503);

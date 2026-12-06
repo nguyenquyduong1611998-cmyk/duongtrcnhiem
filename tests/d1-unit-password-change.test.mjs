@@ -26,8 +26,14 @@ function fakeD1(account) {
             },
             async run() {
               if(sql.startsWith('INSERT INTO login_attempts')) {
-                const [username,failures,first_failed,locked_until]=args;
-                attempts.set(username,{failures,first_failed,locked_until});
+                const [username,,now]=args;
+                const previous=attempts.get(username);
+                if(!previous||previous.locked_until>0&&previous.locked_until<=now||now-previous.first_failed>900){
+                  attempts.set(username,{failures:1,first_failed:now,locked_until:0});
+                }else if(previous.locked_until<=now){
+                  const failures=Math.min(5,previous.failures+1);
+                  attempts.set(username,{failures,first_failed:previous.first_failed,locked_until:failures>=5?now+900:0});
+                }
                 return {success:true,meta:{changes:1}};
               }
               if(sql.startsWith('DELETE FROM login_attempts')) {

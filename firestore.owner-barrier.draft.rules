@@ -1,0 +1,87 @@
+// PR59 EMULATOR ONLY. DO NOT PUBLISH to any Firebase project.
+// Project-wide deny-first candidate for later, explicitly approved cutover.
+// No D1 authority is mirrored here. No browser receives Firestore admin rights.
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function validId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 &&
+        id.matches('^[a-zA-Z0-9_-]+$');
+    }
+    function ownGoogleRecord() {
+      return request.auth != null &&
+        request.auth.token.firebase.sign_in_provider == 'google.com' &&
+        resource.data.ownerUid == request.auth.uid;
+    }
+    function ownDemoProbe(uid) {
+      return request.auth != null && request.auth.uid == uid &&
+        uid.matches('^student_[a-f0-9]{32}$') &&
+        request.auth.token.firebase.sign_in_provider == 'custom';
+    }
+    // Overlapping allow rules are OR-ed: the only positive permissions are
+    // the narrow non-administrative operations explicitly listed below.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // No registry reads/writes, even for the former bootstrap Owner or self.
+    // All managed_accounts, account_directory, sync_probes and unknown paths
+    // are denied by default. Server/IAM access is NOT covered by client Rules.
+
+    // Keep existing public legacy educational reads only. Legacy public
+    // question documents already contain answer keys; do not use for secure exams.
+    match /topics/{topicId} {
+      allow get: if validId(topicId) &&
+        (resource == null || resource.data.visibility == 'public');
+      allow list: if resource.data.visibility == 'public';
+      match /questions/{questionId} {
+        allow get: if validId(topicId) && validId(questionId) &&
+          (resource == null || (resource.data.visibility == 'public' &&
+            resource.data.topicId == topicId &&
+            exists(/databases/$(database)/documents/topics/$(topicId))));
+        allow list: if resource.data.visibility == 'public' &&
+          exists(/databases/$(database)/documents/topics/$(topicId));
+      }
+    }
+
+    // Legacy attempts/honor remain readable only by their Google owner.
+    // All legacy grade creation/update/deletion is intentionally frozen.
+    match /attempts/{attemptId} {
+      allow get: if validId(attemptId) && ownGoogleRecord();
+      allow list: if ownGoogleRecord();
+    }
+    match /honor_entries/{entryId} {
+      allow get: if validId(entryId) && ownGoogleRecord();
+      allow list: if ownGoogleRecord();
+    }
+
+    // Preserve only fixed non-sensitive synthetic account probe reads.
+    match /account_sync_probes/{probeId} {
+      allow get: if probeId == 'synthetic_student_01' &&
+        resource.data.keys().hasAll(['id','username','role','active','marker','createdAt']) &&
+        resource.data.keys().hasOnly(['id','username','role','active','marker','createdAt']) &&
+        resource.data.id == probeId &&
+        resource.data.username == 'hocvien_gia_lap_01' &&
+        resource.data.role == 'student' && resource.data.active == true &&
+        resource.data.marker == 'SYNTHETIC_ONLY' && resource.data.createdAt is timestamp;
+    }
+
+    // Preserve the narrowly scoped immutable synthetic result probe for
+    // custom-auth DEMO students (not real exam results).
+    match /demo_result_probes/{ownerUid} {
+      allow get: if ownDemoProbe(ownerUid);
+      allow create: if ownDemoProbe(ownerUid) &&
+        request.resource.data.keys().hasAll(['ownerUid','marker','resultType','score','createdAt']) &&
+        request.resource.data.keys().hasOnly(['ownerUid','marker','resultType','score','createdAt']) &&
+        request.resource.data.ownerUid == ownerUid &&
+        request.resource.data.marker == 'SYNTHETIC_ONLY' &&
+        request.resource.data.resultType == 'DEMO_SYNC_PROBE' &&
+        request.resource.data.score == 7 &&
+        request.resource.data.createdAt == request.time;
+      allow delete: if ownDemoProbe(ownerUid) &&
+        resource.data.ownerUid == ownerUid &&
+        resource.data.marker == 'SYNTHETIC_ONLY' &&
+        resource.data.resultType == 'DEMO_SYNC_PROBE';
+    }
+  }
+}

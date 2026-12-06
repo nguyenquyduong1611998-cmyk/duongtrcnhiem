@@ -1,16 +1,27 @@
 import React, { useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Eye, EyeOff, Lock, User, AlertCircle, Shield } from 'lucide-react';
+import {Phase8bSafariGoogleHelp} from './Phase8bSafariGoogleHelp';
+import {needsPreviewSafariNow} from '../utils/phase8bIosGoogleAuth';
+import {Phase8bCandidateNominationDialog} from './Phase8bOwnerNominationPanel';
+import {Phase8bCandidateInviteDialog} from './Phase8bGoogleInvitePanel';
 import { SYNTHETIC_RESET_REQUIRED } from '../utils/serverlessAuth';
 
 interface LoginScreenProps {
   onLogin: (username: string, password: string) => Promise<string | null> | string | null;
+  onGoogleAdminLogin?: () => Promise<string | null>;
+  strictPreviewLogin?: boolean;
+  observerInviteEnabled?: boolean;
+  ownerNominationEnabled?: boolean;
+  sessionCheckMessage?: string;
+  onRetrySessionCheck?: () => void;
   onChangeSyntheticPassword?: (username: string, temporaryPassword: string, newPassword: string) => Promise<string | null>;
 }
 
 const EASE_SMOOTH = [0.16, 1, 0.3, 1] as const;
 
-export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onChangeSyntheticPassword }) => {
+export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onChangeSyntheticPassword, onGoogleAdminLogin, strictPreviewLogin, observerInviteEnabled, ownerNominationEnabled, sessionCheckMessage, onRetrySessionCheck }) => {
+  const useSafariForGoogle=!!strictPreviewLogin&&needsPreviewSafariNow(true);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -74,6 +85,24 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onChangeSynth
     }
   };
 
+  const handleGoogleAdmin = async () => {
+    if (submitting || !onGoogleAdminLogin || useSafariForGoogle) return;
+    setSubmitting(true);
+    setError(null);
+    setSuccessMessage('');
+    setPassword('');
+    setNewPassword('');
+    setConfirmPassword('');
+    setResetRequired(false);
+    try {
+      setError(await onGoogleAdminLogin());
+    } catch {
+      setError('Không thể xác nhận Google Admin. Vui lòng thử lại.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   return (
     <div className="min-h-screen flex flex-col bg-[#1A3D28] military-grid-bg text-white">
       {/* Top institutional bar */}
@@ -131,6 +160,19 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onChangeSynth
           transition={{ duration: 0.35, delay: 0.06, ease: EASE_SMOOTH }}
           className="w-full max-w-md bg-white text-[#152019] border border-white/20 rounded-xl shadow-xl p-6 sm:p-8"
         >
+          {strictPreviewLogin && (
+            <p className="mb-4 rounded-lg border border-[#DDE3DC] bg-[#F3F8F4] p-3 text-xs text-[#526357]">
+              Preview chỉ hỗ trợ học viên DEMO và Google Admin. Đăng nhập cũ đã tắt.
+              Admin cần xác minh Google lại khi tải lại trang.
+            </p>
+          )}
+          {sessionCheckMessage && (
+            <div role="status" className="mb-4 rounded-lg border border-[#DDE3DC] p-3 text-xs">
+              <p>{sessionCheckMessage}</p>
+              {onRetrySessionCheck && <button type="button" disabled={submitting} onClick={onRetrySessionCheck}
+                className="mt-2 rounded border px-2 py-1">Xác minh lại phiên DEMO</button>}
+            </div>
+          )}
           <form onSubmit={handleSubmit} className="space-y-5" noValidate>
             <div>
               <label
@@ -256,6 +298,24 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onChangeSynth
               {resetRequired ? 'Đổi mật khẩu thử nghiệm' : 'Đăng nhập'}
             </motion.button>
           </form>
+          {onGoogleAdminLogin && (
+            <div className="mt-5 pt-4 border-t border-[#DDE3DC] space-y-2">
+              {useSafariForGoogle?<details className="space-y-2">
+                <summary className="cursor-pointer rounded-lg border border-[#1F4D36] px-3 py-2 text-sm font-semibold text-[#1F4D36]">Đăng nhập Google Admin qua Safari</summary>
+                <Phase8bSafariGoogleHelp purpose="admin"/>
+              </details>:<>
+              <button type="button" disabled={submitting} onClick={handleGoogleAdmin}
+                className="w-full py-2.5 px-4 border border-[#1F4D36] rounded-lg text-sm font-semibold text-[#1F4D36] disabled:opacity-50">
+                Đăng nhập Google Admin
+              </button>
+              <p className="text-xs text-[#526357] text-center">
+                Chỉ dành cho Google Admin đã được máy chủ xác nhận trên Preview.
+              </p>
+              </>}
+            </div>
+          )}
+          {observerInviteEnabled && <Phase8bCandidateInviteDialog disabled={submitting}/>}
+          {ownerNominationEnabled && <Phase8bCandidateNominationDialog disabled={submitting}/>}
         </motion.div>
       </main>
 

@@ -1,0 +1,41 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {isPhase11ShellUiEnabled} from '../src/utils/phase11ShellUi.mjs';
+const host='feature-staging-demo-quiz-pi.duongtrcnhiem-test.pages.dev';
+test('Phase 11 shell is exact Preview only, independently default OFF',()=>{
+ assert.equal(isPhase11ShellUiEnabled(host,'true',true),true);
+ for(const args of [[host,undefined,true],[host,'false',true],[host,'TRUE',true],[host,' true ',true],[host,'true',false],[host,'true','true'],[host+'.evil','true',true],['feature-phase11b-shell.duongtrcnhiem-test.pages.dev','true',true],['duongtrcnhiem-test.pages.dev','true',true],['','true',true]])assert.equal(isPhase11ShellUiEnabled(...args),false);
+});
+test('original navigation, authentication handlers and existing privileged guards remain intact',()=>{
+ const nav=readFileSync('src/components/Navbar.tsx','utf8'),app=readFileSync('src/App.tsx','utf8');
+ for(const [id,label] of [['topics','Mục Chuyên Đề'],['history','Hồ Sơ & Lịch Sử'],['honor','Bảng Tuyên Dương']])assert.ok(nav.includes("id: '"+id+"', label: '"+label+"'"));
+ assert.equal((nav.match(/currentUser\.role === 'admin' && adminAccessAllowed/g)||[]).length,2);
+ assert.equal((nav.match(/onClick=\{\(\) => onSelectTab\(item\.id\)\}/g)||[]).length,2);
+ assert.equal((nav.match(/onClick=\{\(\) => onSelectTab\('admin'\)\}/g)||[]).length,2);
+ assert.match(nav,/onClick=\{onOpenCloudStorage\}/);assert.match(nav,/onClick=\{onLogout\}/);
+ assert.match(nav,/aria-current=\{isActive\?'page':undefined\}/);
+ assert.match(app,/if \(tab === 'admin' && !adminAccessAllowed\)/);
+ assert.match(app,/setActiveQuizTopic\(null\);\s*setActiveTab\(tab\)/);
+ assert.match(app,/<LoginScreen onLogin=\{handleLogin\}/);
+ assert.match(app,/onGoogleAdminLogin=\{directGoogleAdminEnabled \? handleDirectGoogleAdmin : undefined\}/);
+ assert.match(app,/!legacyFirestorePaused && activeTab === 'honor'/);
+ assert.match(app,/!legacyFirestorePaused && activeTab === 'history'/);
+ assert.match(app,/currentUser\.role === 'student' && legacyFirestorePaused && firebaseUser && currentUser\.id===firebaseUser\.uid/);
+ assert.match(app,/currentUser\.role === 'admin' && legacyFirestorePaused && adminAccessAllowed && firebaseUser && firebaseUser\.uid===BOOTSTRAPPED_ADMIN_UID/);
+ assert.equal((app.match(/<Phase10StudentSessionPanel\b/g)||[]).length,1);
+ assert.equal((app.match(/<Phase9QuestionBankImportPanel\b/g)||[]).length,1);
+ assert.equal((app.match(/<Phase10AdminResultsPanel\b/g)||[]).length,1);
+ const slot=readFileSync("src/components/Phase11SingleView.tsx","utf8");
+ assert.match(slot,/<div key=\{viewKey\} className="td3-view">\{children\}<\/div>/);assert.match(app,/<MotionConfig reducedMotion="user">/);
+ assert.match(app,/polished=\{phase11Ui\}/);assert.match(app,/VITE_PHASE11_SHELL_UI/);
+ assert.match(app,/<Phase11SingleView polished=\{phase11Ui\} viewKey=\{viewKey\}>/);assert.match(slot,/initial=\{\{opacity:0,y:10\}\}/);
+});
+test('scoped responsive styles, keyboard focus, touch targets and reduced motion',()=>{
+ const css=readFileSync('src/index.css','utf8');
+ for(const s of ['.td3-phase11','.td3-nav-mobile','.td3-nav-desktop','.td3-login','.td3-view','safe-area-inset-bottom','100dvh','focus-visible','min-height:44px','font-size:16px','180ms','@media(prefers-reduced-motion:reduce)'])assert.ok(css.includes(s),s);
+ assert.doesNotMatch(css,/transition:\s*all\b/);
+ assert.match(css,/\.td3-phase11 \.td3-view \{ animation:none!important; \}/);
+ const gate=readFileSync('src/utils/phase11ShellUi.mjs','utf8');
+ assert.doesNotMatch(gate,/\b(?:fetch|localStorage|sessionStorage|indexedDB|firebase)\b/);
+});

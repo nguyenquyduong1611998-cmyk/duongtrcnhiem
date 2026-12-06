@@ -1,0 +1,94 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {isPhase11StudentUiEnabled} from '../src/utils/phase11StudentUi.mjs';
+const host='feature-staging-demo-quiz-pi.duongtrcnhiem-test.pages.dev';
+const read=p=>readFileSync(p,'utf8');
+test('student styling requires both exact Preview flags and staging',()=>{
+ assert.equal(isPhase11StudentUiEnabled(host,'true','true',true),true);
+ for(const a of [[host,'false','true',true],[host,'true',undefined,true],[host,'true','false',true],[host,'true','TRUE',true],[host,'true','true',false],[host,'true','true','true'],[host+'.evil','true','true',true],['feature-phase11d-student-ui.duongtrcnhiem-test.pages.dev','true','true',true]])assert.equal(isPhase11StudentUiEnabled(...a),false);
+});
+test('existing student guard, identity, catalog/session/submission feature flags and component keys preserved',()=>{
+ const app=read('src/App.tsx');
+ const line=app.split('\n').find(l=>l.includes('&& (isPhase10SessionUiEnabled')&&l.includes('<Phase10StudentSessionPanel')).trim();
+ assert.equal(line.replace(/^modern=/,'').replaceAll(' polished={phase11StudentUi}',''),"{activeTab === 'topics' && currentUser.role === 'student' && legacyFirestorePaused && firebaseUser && currentUser.id===firebaseUser.uid && isPhase9PublicationUiEnabled(window.location.hostname,import.meta.env.VITE_PHASE9_STUDENT_CATALOG_UI,IS_FIREBASE_STAGING) && (isPhase10SessionUiEnabled(window.location.hostname,import.meta.env.VITE_PHASE10_EXAM_SESSION_UI,IS_FIREBASE_STAGING)?<Phase10StudentSessionPanel key={firebaseUser.uid} user={firebaseUser} submissionEnabled={isPhase10SessionUiEnabled(window.location.hostname,import.meta.env.VITE_PHASE10_EXAM_SUBMISSION_UI,IS_FIREBASE_STAGING)}/>:<Phase9StudentCatalogPanel key={firebaseUser.uid} user={firebaseUser}/> )}");
+ assert.equal((line.match(/polished=\{phase11StudentUi\}/g)||[]).length,2);
+ assert.match(app,/&&activeTab==='topics'&&currentUser\?\.role==='student'&&legacyFirestorePaused/);
+});
+const attributes=(x,k)=>[...x.matchAll(new RegExp(k+'=\\{','g'))].map(m=>{
+ let i=m.index+m[0].length,depth=1;
+ for(let j=i;j<x.length;j++){if(x[j]==='{')depth++;if(x[j]==='}'&&--depth===0)return x.slice(i,j);}
+ throw Error(k);
+});
+test('all existing control handlers, disabled expressions, radio identity and page keys are identical to PR107',()=>{
+ const panel=read('src/components/Phase10StudentSessionPanel.tsx');
+ const expected={
+  "onClick": [
+    "()=>{setCatalog(null);void run({action:'list'},x=>setCatalog(decodeStudentCatalog(x)),true);}",
+    "()=>{setSessions(null);void run({action:'list'},x=>setSessions(decodeSessionList(x)));}",
+    "()=>open(p.publicationId,true)",
+    "()=>open(s.publicationId,false)",
+    "()=>open(view.session.publicationId,false)",
+    "()=>setAnswers(old=>old.map((a,n)=>n===i?null:a))",
+    "()=>setPage(p=>p-1)",
+    "()=>setPage(p=>p+1)",
+    "save",
+    "submit"
+  ],
+  "onChange": [
+    "()=>setAnswers(old=>old.map((a,n)=>n===i?k:a))"
+  ],
+  "disabled": [
+    "busy",
+    "busy",
+    "busy",
+    "busy",
+    "busy",
+    "busy||blocked",
+    "busy||page===0",
+    "busy||(page+1)*10>=view.questions.length",
+    "busy||blocked||!dirty",
+    "busy||blocked"
+  ],
+  "checked": [
+    "answers[i]===k"
+  ],
+  "name": [
+    "view.session.sessionId+':'+i"
+  ],
+  "key": [
+    "p.publicationId",
+    "s.sessionId",
+    "view.session.sessionId+':'+i",
+    "k"
+  ]
+};
+ for(const [k,v] of Object.entries(expected))assert.deepEqual(attributes(panel,k),v,k);
+ assert.match(panel,/view\.questions\.slice\(page\*10,page\*10\+10\)/);
+ assert.match(panel,/const answered=answers\.filter\(a=>a!==null\)\.length/);
+ assert.match(panel,/value=\{answered\} max=\{view\.session\.questionCount\}/);
+});
+test('clock, server request, manual save/submit and single expiry read remain in original control code',()=>{
+ const s=read('src/components/Phase10StudentSessionPanel.tsx');
+ const pre=s.slice(0,s.indexOf(' const active=!!view')).replace(',polished=false','').replace(',polished?:boolean','');
+ assert.equal(pre,"import React from 'react';\nimport type {User} from 'firebase/auth';\nimport {auth} from '../firebase';\nimport type {CatalogEntry} from '../utils/phase9ExamPublicationClient.mjs';\nimport {decodeStudentCatalog,requestPhase9Publication} from '../utils/phase9ExamPublicationClient.mjs';\nimport type {SessionMeta,SessionView} from '../utils/phase10ExamSessionClient.mjs';\nimport {decodeSessionList,decodeSessionView,remainingSeconds,requestPhase10Session} from '../utils/phase10ExamSessionClient.mjs';\nconst btn='rounded-md border border-[#1F4D36] bg-white px-3 py-2 text-sm font-semibold text-[#1F4D36] disabled:opacity-40';\ntype Body={action:'list'}|{action:'start'|'read',publicationId:string}|{action:'save'|'submit',publicationId:string,sessionId:string,revision:number,answers:(number|null)[]};\ntype Anchor={serverNow:number,expiresAt:number,perf:number,wall:number};\nconst clock=(a:Anchor|null)=>a?remainingSeconds(a.serverNow,a.expiresAt,Math.max(0,performance.now()-a.perf,Date.now()-a.wall)):0;\nconst format=(n:number)=>[Math.floor(n/3600),Math.floor(n/60)%60,n%60].map(v=>String(v).padStart(2,'0')).join(':');\nexport function Phase10StudentSessionPanel({user,submissionEnabled=false}:{user:User,submissionEnabled?:boolean}){\n const [catalog,setCatalog]=React.useState<CatalogEntry[]|null>(null),[sessions,setSessions]=React.useState<SessionMeta[]|null>(null);\n const [view,setView]=React.useState<SessionView|null>(null),[answers,setAnswers]=React.useState<(number|null)[]>([]);\n const [anchor,setAnchor]=React.useState<Anchor|null>(null),[remaining,setRemaining]=React.useState(0),[page,setPage]=React.useState(0);\n const [busy,setBusy]=React.useState(false),[notice,setNotice]=React.useState(''),[blocked,setBlocked]=React.useState(false);\n const lock=React.useRef<AbortController|null>(null),expiryAttempt=React.useRef<string|null>(null);\n const dirty=!!view&&JSON.stringify(answers)!==JSON.stringify(view.answers);\n React.useLayoutEffect(()=>{setCatalog(null);setSessions(null);setView(null);setAnswers([]);setAnchor(null);setRemaining(0);setPage(0);setBusy(false);setNotice('');setBlocked(false);expiryAttempt.current=null;return ()=>{lock.current?.abort();lock.current=null;};},[user,submissionEnabled]);\n React.useEffect(()=>{if(!anchor)return;const tick=()=>setRemaining(clock(anchor));tick();const id=window.setInterval(tick,250);window.addEventListener('focus',tick);document.addEventListener('visibilitychange',tick);return ()=>{window.clearInterval(id);window.removeEventListener('focus',tick);document.removeEventListener('visibilitychange',tick);};},[anchor]);\n React.useEffect(()=>{if(!dirty&&!busy)return;const warn=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue='';};window.addEventListener('beforeunload',warn);return ()=>window.removeEventListener('beforeunload',warn);},[dirty,busy]);\n const run=async(body:Body,receive:(data:unknown,elapsed:number)=>void,catalogRequest=false)=>{\n  if(lock.current||auth.currentUser!==user)return;\n  const ac=new AbortController();lock.current=ac;setBusy(true);setNotice('');\n  const active=()=>lock.current===ac&&auth.currentUser===user;\n  const timer=window.setTimeout(()=>ac.abort(),30000),started=performance.now();\n  try{\n   const args={getToken:()=>user.getIdToken(),isCurrent:active,body,signal:ac.signal};\n   const data=catalogRequest?await requestPhase9Publication({...args,admin:false}):await requestPhase10Session(args);\n   if(active())receive(data,Math.max(0,performance.now()-started));\n  }catch(e){\n   if(!active())return;\n   if(body.action!=='list')setBlocked(true);\n   const code=e instanceof Error?e.message:'REQUEST_FAILED';\n   setNotice(code==='PROGRESS_CONFLICT'?'Bài đã thay đổi trên thiết bị khác. Tải lại phiên để đọc bản đã lưu; không tự ghi đè.':code==='SESSION_SUBMITTED'?'Phiên đã nộp trên thiết bị khác. Tải lại để xem kết quả.':code==='DEADLINE_EXPIRED'?'Đã hết thời gian theo máy chủ. Tải lại phiên để kiểm tra.':code==='NOT_FOUND'?'Đề chưa công bố, đã thu hồi hoặc phiên không tồn tại. Tải lại danh sách.':code==='SESSION_LIMIT_REACHED'?'Đã đạt giới hạn phiên DEMO.':'Chưa xác nhận được kết quả. Tải lại phiên hoặc danh sách trước khi thao tác tiếp; không tự gửi lại.');\n  }finally{window.clearTimeout(timer);if(lock.current===ac){lock.current=null;if(auth.currentUser===user)setBusy(false);}}\n };\n const accept=(data:unknown,id:string,elapsed:number)=>{\n  const loaded=decodeSessionView(data,id);\n  const a={serverNow:loaded.session.serverNow,expiresAt:loaded.session.expiresAt,perf:performance.now()-elapsed,wall:Date.now()-elapsed};\n  setView(loaded);setAnswers([...loaded.answers]);setAnchor(loaded.session.status==='active'?a:null);setRemaining(loaded.session.status==='active'?clock(a):0);setPage(0);setBlocked(false);\n  setSessions(old=>old?old.some(s=>s.publicationId===id)?old.map(s=>s.publicationId===id?loaded.session:s):[loaded.session,...old]:null);\n  setNotice(loaded.session.status==='submitted'?'Đã nhận kết quả từ máy chủ.':loaded.session.status==='expired'?'Phiên đã hết thời gian.':'Đã tải phiên và tiến độ lưu trên máy chủ.');\n };\n const open=(id:string,start:boolean)=>{\n  if(busy||lock.current||auth.currentUser!==user)return;\n  if(dirty&&!window.confirm('Bỏ thay đổi chưa lưu trên thiết bị này để tải phiên từ máy chủ?'))return;\n  if(start&&!window.confirm('Bắt đầu phiên DEMO? Thời gian chạy ngay trên máy chủ; mở lại không được cấp thêm giờ. '+(submissionEnabled?'Nộp bài sẽ khóa phiên; khi hết giờ chỉ tính tiến độ đã lưu.':'Chưa có chức năng nộp bài/chấm điểm trong đợt thử này.')))return;\n  setView(null);setAnswers([]);setAnchor(null);setRemaining(0);setBlocked(true);\n  void run({action:start?'start':'read',publicationId:id},(x,t)=>accept(x,id,t));\n };\n // One automatic expiry check per session per mount. No retry loop, no unsaved answers sent.\n React.useEffect(()=>{\n  if(!submissionEnabled||!view||view.session.status!=='active'||remaining>0||busy||lock.current||!anchor||clock(anchor)>0||auth.currentUser!==user||expiryAttempt.current===view.session.sessionId)return;\n  expiryAttempt.current=view.session.sessionId;\n  const id=view.session.publicationId;\n  void run({action:'read',publicationId:id},(x,t)=>{\n   const loaded=decodeSessionView(x,id);\n   if(loaded.session.status==='active'){\n    // Advisory clock can reach zero slightly early; retain local choices and require explicit reload.\n    setBlocked(true);setNotice('Đồng hồ đã về 0 nhưng máy chủ chưa xác nhận hết giờ. Tải lại phiên để kiểm tra; không tự gửi đáp án chưa lưu.');\n    return;\n   }\n   accept(x,id,t);\n  });\n },[submissionEnabled,view,remaining,busy,anchor,user]);\n const submit=()=>{\n  if(!submissionEnabled||!view||blocked||busy||lock.current||view.session.status!=='active'||clock(anchor)<=0||auth.currentUser!==user)return;\n  const unanswered=answers.filter(a=>a===null).length;\n  if(!window.confirm('Nộp bài DEMO? '+unanswered+' câu chưa chọn. Sau khi nộp không thể sửa đáp án. Nếu hết giờ trước khi máy chủ nhận, chỉ tính tiến độ đã lưu.'))return;\n  const m=view.session,body={action:'submit' as const,publicationId:m.publicationId,sessionId:m.sessionId,revision:m.revision,answers:[...answers]};\n  void run(body,(x,t)=>{\n   const loaded=decodeSessionView(x,m.publicationId);\n   if(loaded.session.sessionId!==m.sessionId||loaded.session.status!=='submitted'||!loaded.result)throw Error('BAD_RESPONSE');\n   accept(x,m.publicationId,t);\n  });\n };\n const save=()=>{\n  if(!view||!dirty||blocked||busy||lock.current||view.session.status!=='active'||clock(anchor)<=0||auth.currentUser!==user)return;\n  const m=view.session,body={action:'save' as const,publicationId:m.publicationId,sessionId:m.sessionId,revision:m.revision,answers:[...answers]};\n  void run(body,(x,t)=>{\n   const loaded=decodeSessionView(x,m.publicationId);\n   if(loaded.session.sessionId!==m.sessionId||loaded.session.status==='submitted'||loaded.session.revision!==m.revision+1||loaded.session.status==='active'&&JSON.stringify(loaded.answers)!==JSON.stringify(body.answers))throw Error('BAD_RESPONSE');\n   const priorPage=page;accept(x,m.publicationId,t);setPage(priorPage);setNotice(loaded.session.status==='expired'?'Đã lưu nhưng thời gian đã hết.':'Đã lưu tiến độ lên D1.');\n  });\n };\n if(auth.currentUser!==user)return null;\n");
+});
+test('presentation never adds a second result, fixed overlay or client storage',()=>{
+ const panel=read('src/components/Phase10StudentSessionPanel.tsx'),css=read('src/index.css').split('/* Phase 11D')[1];
+ assert.equal((panel.match(/view\.result\?/g)||[]).length,1);
+ assert.match(panel,/view\.result\.score\.toFixed\(1\)/);
+ assert.match(panel,/view\.result\.correctCount/);
+ assert.match(panel,/view\.result\.answeredCount/);
+ assert.doesNotMatch(panel,/\b(?:localStorage|sessionStorage|indexedDB|correctIndex|explanation)\b/);
+ assert.doesNotMatch(css,/position\s*:\s*(?:fixed|sticky)/);
+ for(const x of ['td3-student-selected','td3-student-clock-low','min-height:44px','min-height:48px','prefers-reduced-motion:reduce'])assert.ok(css.includes(x),x);
+});
+
+test('legacy and modern student guards remain identical to PR108; exactly one invocation each',()=>{
+ const app=read('src/App.tsx');
+ const start=app.indexOf("legacy={activeTab === 'topics' && currentUser.role === 'student'");
+ const slot=app.slice(start,app.indexOf('\n                      />\n',start)).replace(/^legacy=/,'').replace(/\n\s*modern=/,'\n                      ').trim();
+ assert.equal(slot,"{activeTab === 'topics' && currentUser.role === 'student' &&\n                         firebaseUser && currentUser.id === firebaseUser.uid &&\n                         isPhase6StudentExamUiEnabled(\n                           typeof window !== 'undefined' ? window.location.hostname : '',\n                           import.meta.env.VITE_PHASE6_STUDENT_TIMED_UI,\n                         ) && (\n                           <Phase6StudentExamPanel key={firebaseUser.uid} user={firebaseUser}/>\n                         )}\n                      {activeTab === 'topics' && currentUser.role === 'student' && legacyFirestorePaused && firebaseUser && currentUser.id===firebaseUser.uid && isPhase9PublicationUiEnabled(window.location.hostname,import.meta.env.VITE_PHASE9_STUDENT_CATALOG_UI,IS_FIREBASE_STAGING) && (isPhase10SessionUiEnabled(window.location.hostname,import.meta.env.VITE_PHASE10_EXAM_SESSION_UI,IS_FIREBASE_STAGING)?<Phase10StudentSessionPanel key={firebaseUser.uid} user={firebaseUser} polished={phase11StudentUi} submissionEnabled={isPhase10SessionUiEnabled(window.location.hostname,import.meta.env.VITE_PHASE10_EXAM_SUBMISSION_UI,IS_FIREBASE_STAGING)}/>:<Phase9StudentCatalogPanel key={firebaseUser.uid} user={firebaseUser} polished={phase11StudentUi}/> )}");
+ for(const name of ['Phase6StudentExamPanel','Phase10StudentSessionPanel','Phase9StudentCatalogPanel'])assert.equal((app.match(new RegExp('<'+name+'\\b','g'))||[]).length,1,name);
+ assert.match(app,/<Phase11RootPresence polished=\{phase11Ui\}>/);
+});

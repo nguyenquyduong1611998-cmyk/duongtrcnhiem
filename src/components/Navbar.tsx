@@ -4,9 +4,11 @@ import { Cloud, LogOut, Shield, Settings } from 'lucide-react';
 import { MainTab, UserAccount } from '../types';
 
 interface NavbarProps {
+  polished?: boolean;
   currentUser: UserAccount;
   activeTab: MainTab;
   cloudConnected: boolean;
+  legacyFirestorePaused?: boolean;
   adminAccessAllowed: boolean;
   onSelectTab: (tab: MainTab) => void;
   onOpenCloudStorage: () => void;
@@ -16,9 +18,11 @@ interface NavbarProps {
 const EASE_SMOOTH = [0.16, 1, 0.3, 1] as const;
 
 export const Navbar: React.FC<NavbarProps> = ({
+  polished=false,
   currentUser,
   activeTab,
   cloudConnected,
+  legacyFirestorePaused = false,
   adminAccessAllowed,
   onSelectTab,
   onOpenCloudStorage,
@@ -31,13 +35,14 @@ export const Navbar: React.FC<NavbarProps> = ({
   ];
 
   return (
-    <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-sm border-b border-[#DDE3DC]">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4 sm:gap-8">
+    <header className={`sticky top-0 z-30 bg-white/95 backdrop-blur-sm border-b border-[#DDE3DC]${polished?' td3-nav':''}`}>
+      <div className={`max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4 sm:gap-8${polished?' td3-nav-top':''}`}>
         {/* Zone 1: Brand mark */}
         <motion.button
           type="button"
           whileTap={{ scale: 0.97 }}
           onClick={() => onSelectTab('topics')}
+          aria-label="Tiểu đoàn 3 – Mục Chuyên Đề"
           className="flex items-center gap-2.5 text-left whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none group"
         >
           <div className="w-8 h-8 rounded-md bg-[#1F4D36] text-[#F5E1A4] flex items-center justify-center shrink-0 transition-transform duration-200 group-hover:scale-105">
@@ -51,7 +56,7 @@ export const Navbar: React.FC<NavbarProps> = ({
         {/* Zone 2: Single-line 3-item navigation with gliding underline */}
         <nav
           aria-label="Điều hướng chính"
-          className="hidden md:flex items-center gap-6 overflow-x-auto"
+          className={`hidden md:flex items-center gap-6 overflow-x-auto${polished?' td3-nav-desktop':''}`}
         >
           {navItems.map((item) => {
             const isActive = activeTab === item.id;
@@ -60,6 +65,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 key={item.id}
                 type="button"
                 onClick={() => onSelectTab(item.id)}
+                aria-current={isActive?'page':undefined}
                 className={`relative py-2 text-sm font-semibold whitespace-nowrap shrink-0 transition-colors duration-150 cursor-pointer ${
                   isActive
                     ? 'text-[#1F4D36]'
@@ -81,6 +87,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             <button
               type="button"
               onClick={() => onSelectTab('admin')}
+              aria-current={activeTab==='admin'?'page':undefined}
               className={`relative py-2 text-sm font-semibold whitespace-nowrap shrink-0 flex items-center gap-1.5 transition-colors duration-150 cursor-pointer ${
                 activeTab === 'admin'
                   ? 'text-[#1F4D36]'
@@ -101,7 +108,7 @@ export const Navbar: React.FC<NavbarProps> = ({
         </nav>
 
         {/* Zone 3: User action */}
-        <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+        <div className={`flex items-center gap-2 sm:gap-3 shrink-0${polished?' td3-nav-actions':''}`}>
           <span className="hidden lg:inline text-xs text-[#4B5B50] whitespace-nowrap">
             {currentUser.username}
           </span>
@@ -111,6 +118,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             whileTap={{ scale: 0.96 }}
             transition={{ duration: 0.14 }}
             onClick={onOpenCloudStorage}
+            aria-label={legacyFirestorePaused?'Dữ liệu D1':'Lưu đám mây'}
             className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold border rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
               cloudConnected
                 ? 'text-[#166534] bg-[#ECFDF5] hover:bg-[#DCFCE7] border-[#BBF7D0]'
@@ -119,7 +127,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           >
             <Cloud className="w-3.5 h-3.5" />
             <span className="hidden sm:inline">
-              {cloudConnected ? 'Đã lưu đám mây' : 'Lưu đám mây'}
+              {legacyFirestorePaused ? 'Dữ liệu D1' : cloudConnected ? 'Đã lưu đám mây' : 'Lưu đám mây'}
             </span>
           </motion.button>
           <motion.button
@@ -139,7 +147,7 @@ export const Navbar: React.FC<NavbarProps> = ({
       {/* Mobile single-line scrollable nav */}
       <nav
         aria-label="Điều hướng di động"
-        className="md:hidden border-t border-[#EDF1EC] px-4 flex items-center gap-5 overflow-x-auto"
+        className={`md:hidden border-t border-[#EDF1EC] px-4 flex items-center gap-5 overflow-x-auto${polished?' td3-nav-mobile':''}`}
       >
         {navItems.map((item) => {
           const isActive = activeTab === item.id;
@@ -148,6 +156,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               key={item.id}
               type="button"
               onClick={() => onSelectTab(item.id)}
+                aria-current={isActive?'page':undefined}
               className={`relative py-2.5 text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
                 isActive ? 'text-[#1F4D36]' : 'text-[#4B5B50]'
               }`}
@@ -167,6 +176,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           <button
             type="button"
             onClick={() => onSelectTab('admin')}
+              aria-current={activeTab==='admin'?'page':undefined}
             className={`relative py-2.5 text-xs font-semibold whitespace-nowrap shrink-0 flex items-center gap-1 transition-colors ${
               activeTab === 'admin' ? 'text-[#1F4D36]' : 'text-[#4B5B50]'
             }`}

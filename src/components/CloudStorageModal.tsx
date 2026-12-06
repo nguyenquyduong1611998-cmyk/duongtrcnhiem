@@ -13,11 +13,22 @@ import {
 } from 'lucide-react';
 import { CloudStorageState } from '../types';
 import { formatDateTime } from '../utils/grading';
-import { testBackendReady, type DemoStudentCredentials, type SyntheticD1Account, type SyntheticTemporaryCredential } from '../utils/serverlessAuth';
+import { testBackendReady, type DemoStudentCredentials, type PreviewDemoAccount, type PreviewDemoResetReceipt, type SyntheticD1Account, type SyntheticTemporaryCredential } from '../utils/serverlessAuth';
 import { SyntheticD1AccountsPanel } from './SyntheticD1AccountsPanel';
+import { StagingDemoQuizPanel } from './StagingDemoQuizPanel';
+import { Phase5DemoTopicPanel } from './Phase5DemoTopicPanel';
+import { Phase5AdminResultsPanel } from './Phase5AdminResultsPanel';
+import type {Phase5AdminScore} from '../utils/phase5AdminResults';
+import type {Phase5DemoTopic,Phase5DemoTopicSummary} from '../utils/phase5DemoTopics';
+import type {Phase5SyntheticAttempt,Phase5DemoAnswerMap} from '../utils/phase5SyntheticSubmission';
+import type {SyntheticQuizQuestion,SyntheticQuizAttempt,SyntheticQuizAdminAttempt} from '../utils/syntheticGradedQuiz';
+import type {StagingD1PreflightReport} from '../utils/stagingD1Preflight';
+import type {SyntheticQuizReceipt} from '../utils/syntheticQuizSubmissionRecovery';
 
 interface CloudStorageModalProps {
+  polished?: boolean;
   cloud: CloudStorageState;
+  legacyFirestorePaused?: boolean;
   localCounts: {
     accounts: number;
     topics: number;
@@ -36,7 +47,20 @@ interface CloudStorageModalProps {
   onDeleteTestAccount?: () => Promise<void>;
   disableBulkSync?: boolean;
   onProvisionDemoStudent?: () => Promise<DemoStudentCredentials>;
+  onResetPreviewDemoAccountPassword?: (username:string,expectedVersion:number)=>Promise<PreviewDemoResetReceipt>;
+  onChangePreviewDemoAccountStatus?: (username:string,active:boolean)=>Promise<void>;
+  onListPreviewDemoAccounts?: () => Promise<{accounts:PreviewDemoAccount[];truncated:boolean}>;
   onDeleteDemoStudent?: (username: string) => Promise<void>;
+  onGetSyntheticQuizQuestion?: () => Promise<SyntheticQuizQuestion>;
+  onSubmitSyntheticQuiz?: (answerIndex:number) => Promise<SyntheticQuizReceipt<SyntheticQuizAttempt>>;
+  onReadOwnSyntheticQuiz?: () => Promise<SyntheticQuizAttempt|null>;
+  onListPhase5DemoTopics?: () => Promise<Phase5DemoTopicSummary[]>;
+  onReadPhase5DemoTopic?: (topicId:string,revision:number) => Promise<Phase5DemoTopic>;
+  onSubmitPhase5Demo?: (answers:Phase5DemoAnswerMap,questionIds:readonly string[]) => Promise<SyntheticQuizReceipt<Phase5SyntheticAttempt>>;
+  onReadOwnPhase5Demo?: () => Promise<Phase5SyntheticAttempt|null>;
+  onListSyntheticQuizResults?: () => Promise<SyntheticQuizAdminAttempt[]>;
+  onListPhase5AdminScores?: () => Promise<Phase5AdminScore[]>;
+  onReadStagingD1Preflight?: () => Promise<StagingD1PreflightReport>;
   onCreateDemoResultProbe?: () => Promise<void>;
   onReadDemoResultProbe?: () => Promise<void>;
   onDeleteDemoResultProbe?: () => Promise<void>;
@@ -53,7 +77,9 @@ interface CloudStorageModalProps {
 const EASE_SMOOTH = [0.16, 1, 0.3, 1] as const;
 
 export const CloudStorageModal: React.FC<CloudStorageModalProps> = ({
+  polished=false,
   cloud,
+  legacyFirestorePaused = false,
   localCounts,
   onConnect,
   onCancelConnect,
@@ -69,6 +95,19 @@ export const CloudStorageModal: React.FC<CloudStorageModalProps> = ({
   disableBulkSync = false,
   onProvisionDemoStudent,
   onDeleteDemoStudent,
+  onListPreviewDemoAccounts,
+  onChangePreviewDemoAccountStatus,
+  onResetPreviewDemoAccountPassword,
+  onGetSyntheticQuizQuestion,
+  onSubmitSyntheticQuiz,
+  onReadOwnSyntheticQuiz,
+  onListPhase5DemoTopics,
+  onReadPhase5DemoTopic,
+  onSubmitPhase5Demo,
+  onReadOwnPhase5Demo,
+  onListSyntheticQuizResults,
+  onListPhase5AdminScores,
+  onReadStagingD1Preflight,
   onCreateDemoResultProbe,
   onReadDemoResultProbe,
   onDeleteDemoResultProbe,
@@ -174,6 +213,71 @@ export const CloudStorageModal: React.FC<CloudStorageModalProps> = ({
     }
   };
 
+  const [directory,setDirectory]=React.useState<{accounts:PreviewDemoAccount[];truncated:boolean}|null>(null);
+  const [directorySearch,setDirectorySearch]=React.useState('');
+  const [directoryConfirm,setDirectoryConfirm]=React.useState('');
+  const [statusConfirm,setStatusConfirm]=React.useState<{username:string;active:boolean}|null>(null);
+  const [resetConfirm,setResetConfirm]=React.useState<{username:string;expectedVersion:number}|null>(null);
+  const [resetReceipt,setResetReceipt]=React.useState<PreviewDemoResetReceipt|null>(null);
+  const resetPending=React.useRef(false);
+  React.useEffect(()=>{if(!onResetPreviewDemoAccountPassword){setResetReceipt(null);setResetConfirm(null);}},[onResetPreviewDemoAccountPassword]);
+  const [directoryBusy,setDirectoryBusy]=React.useState(false);
+  const [directoryMessage,setDirectoryMessage]=React.useState('');
+  const loadDirectory=async()=>{
+    if(!onListPreviewDemoAccounts||directoryBusy||resetReceipt||resetPending.current)return;
+    setDirectoryBusy(true);setDirectoryMessage('');setDirectory(null);setDirectoryConfirm('');setStatusConfirm(null);setResetConfirm(null);
+    try{setDirectory(await onListPreviewDemoAccounts());}
+    catch(error){setDirectoryMessage(error instanceof Error?error.message:'Không đọc được danh sách DEMO.');}
+    finally{setDirectoryBusy(false);}
+  };
+  const deleteDirectoryAccount=async(username:string)=>{
+    if(!onDeleteDemoStudent||!onListPreviewDemoAccounts||directoryBusy||resetReceipt||resetPending.current||directoryConfirm!==username||
+      !directory?.accounts.some(a=>a.username===username&&!a.hasExamData))return;
+    setDirectoryBusy(true);setDirectoryMessage('');setDirectoryConfirm('');
+    try{
+      await onDeleteDemoStudent(username);
+      if(demoCredentials?.username===username)setDemoCredentials(null);
+      setDirectory(null);
+      setDirectoryMessage('Đã xóa đúng tài khoản DEMO '+username+'.');
+      setDirectory(await onListPreviewDemoAccounts());
+    }catch(error){setDirectory(null);setDirectoryMessage(error instanceof Error?error.message:'Không xác nhận được thao tác. Hãy tải lại danh sách.');}
+    finally{setDirectoryBusy(false);}
+  };
+
+  const changeDirectoryStatus=async(username:string,active:boolean)=>{
+    if(!onChangePreviewDemoAccountStatus||!onListPreviewDemoAccounts||directoryBusy||resetReceipt||resetPending.current||
+      statusConfirm?.username!==username||statusConfirm.active!==active||
+      !directory?.accounts.some(a=>a.username===username&&a.active!==active))return;
+    setDirectoryBusy(true);setDirectoryMessage('');setStatusConfirm(null);setDirectoryConfirm('');
+    try{
+      await onChangePreviewDemoAccountStatus(username,active);
+      if(!active&&demoCredentials?.username===username)setDemoCredentials(null);
+      setDirectory(null);
+      setDirectoryMessage((active?'Đã mở khóa ':'Đã khóa ')+username+'. Không thay đổi dữ liệu thi.');
+      setDirectory(await onListPreviewDemoAccounts());
+    }catch(error){setDirectory(null);setDirectoryMessage(error instanceof Error?error.message:'Không xác nhận được thao tác. Hãy tải lại danh sách.');}
+    finally{setDirectoryBusy(false);}
+  };
+
+  const resetDirectoryPassword=async(username:string,expectedVersion:number)=>{
+    if(!onResetPreviewDemoAccountPassword||!onListPreviewDemoAccounts||directoryBusy||resetReceipt||resetPending.current||
+      resetConfirm?.username!==username||resetConfirm.expectedVersion!==expectedVersion||
+      !directory?.accounts.some(a=>a.username===username&&a.active&&a.credentialVersion===expectedVersion))return;
+    resetPending.current=true;
+    setDirectoryBusy(true);setDirectoryMessage('');setResetConfirm(null);setStatusConfirm(null);setDirectoryConfirm('');
+    // Never leave an older password visible when reset may have committed.
+    if(demoCredentials?.username===username)setDemoCredentials(null);
+    setDirectory(null);
+    try{
+      const receipt=await onResetPreviewDemoAccountPassword(username,expectedVersion);
+      setResetReceipt(receipt);
+      setDirectoryMessage('Đã cấp lại mật khẩu cho '+username+'. UID và dữ liệu thi giữ nguyên.');
+    }catch(error){
+      setDirectoryMessage((error instanceof Error?error.message:'Không nhận được phản hồi đặt lại mật khẩu.')+
+        ' Không tự gửi lại yêu cầu. Tải lại danh sách để kiểm tra phiên bản trước khi quyết định cấp lại.');
+    }finally{resetPending.current=false;setDirectoryBusy(false);}
+  };
+
   const [otherStudentUid, setOtherStudentUid] = React.useState('');
   const [demoResultBusy, setDemoResultBusy] = React.useState(false);
   const [demoResultMessage, setDemoResultMessage] = React.useState('');
@@ -212,7 +316,7 @@ export const CloudStorageModal: React.FC<CloudStorageModalProps> = ({
         exit={{ opacity: 0, scale: 0.96, y: 10 }}
         transition={{ duration: 0.22, ease: EASE_SMOOTH }}
         onClick={(e) => e.stopPropagation()}
-        className="bg-white border border-[#DDE3DC] rounded-xl w-full max-w-lg max-h-[90vh] shadow-xl overflow-y-auto"
+        className={"bg-white border border-[#DDE3DC] rounded-xl w-full max-w-lg max-h-[90vh] shadow-xl overflow-y-auto"+(polished?" td3-admin-modal":"")}
       >
         {/* Header */}
         <div className="px-6 py-4 border-b border-[#DDE3DC] bg-[#FAFBF9] flex items-center justify-between gap-4">
@@ -225,10 +329,10 @@ export const CloudStorageModal: React.FC<CloudStorageModalProps> = ({
                 id="cloud-storage-modal-title"
                 className="text-base font-bold text-[#152019]"
               >
-                Lưu trữ dữ liệu đám mây
+                {polished?"Tài khoản & dữ liệu D1":"Lưu trữ dữ liệu đám mây"}
               </h3>
               <p className="text-xs text-[#64756A]">
-                Đồng bộ dữ liệu học tập & kết quả thi qua Firebase Firestore
+                {legacyFirestorePaused ? 'Dữ liệu DEMO qua máy chủ D1; Firestore cũ tạm dừng' : 'Đồng bộ dữ liệu học tập & kết quả thi qua Firebase Firestore'}
               </p>
             </div>
           </div>
@@ -245,6 +349,7 @@ export const CloudStorageModal: React.FC<CloudStorageModalProps> = ({
 
         {/* Body */}
         <div className="p-6 space-y-5">
+          {legacyFirestorePaused && <p role="status" className="rounded-lg border p-3 text-xs">Chế độ thử nghiệm: không tự đọc hoặc ghi dữ liệu Firestore cũ. Sử dụng các chức năng D1 bên dưới; dữ liệu cũ không bị xóa.</p>}
           {cloud.error && (() => {
             const urlMatch = cloud.error.match(/https:\/\/console\.firebase\.google\.com\/[^\s)]+/);
             return (
@@ -336,7 +441,7 @@ export const CloudStorageModal: React.FC<CloudStorageModalProps> = ({
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2 text-sm font-bold text-[#166534]">
                     <CheckCircle2 className="w-4 h-4 shrink-0" />
-                    <span>Đã kết nối Firebase Firestore</span>
+                    <span>{legacyFirestorePaused ? 'Đã xác thực Firebase (không đồng bộ Firestore)' : 'Đã kết nối Firebase Firestore'}</span>
                   </div>
                   {cloud.isCloudAdmin && (
                     <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#166534] bg-white/80 border border-[#BBF7D0] px-2 py-0.5 rounded">
@@ -355,7 +460,7 @@ export const CloudStorageModal: React.FC<CloudStorageModalProps> = ({
                       : 'Mọi thay đổi tài khoản, bộ đề và câu hỏi sẽ tự động đồng bộ trực tiếp sang thiết bị học viên.'}
                   </p>
                 )}
-                {cloud.lastSyncedAt && (
+                {!legacyFirestorePaused && cloud.lastSyncedAt && (
                   <p className="text-xs text-[#166534]/80 font-mono-num">
                     Cập nhật gần nhất: {formatDateTime(cloud.lastSyncedAt)}
                   </p>
@@ -365,13 +470,13 @@ export const CloudStorageModal: React.FC<CloudStorageModalProps> = ({
               <div className="grid grid-cols-3 gap-3 text-center">
                 <div className="p-3 rounded-lg bg-[#FAFBF9] border border-[#DDE3DC]">
                   <div className="font-mono-num text-lg font-bold text-[#1F4D36]">
-                    {cloud.cloudTopicCount}
+                    {legacyFirestorePaused ? '—' : cloud.cloudTopicCount}
                   </div>
                   <div className="text-xs text-[#64756A]">Chuyên đề</div>
                 </div>
                 <div className="p-3 rounded-lg bg-[#FAFBF9] border border-[#DDE3DC]">
                   <div className="font-mono-num text-lg font-bold text-[#1F4D36]">
-                    {cloud.cloudAttemptCount}
+                    {legacyFirestorePaused ? '—' : cloud.cloudAttemptCount}
                   </div>
                   <div className="text-xs text-[#64756A]">Lượt thi</div>
                 </div>
@@ -407,12 +512,12 @@ export const CloudStorageModal: React.FC<CloudStorageModalProps> = ({
               <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 pt-1">
                 <button
                   type="button"
-                  disabled={cloud.syncing || disableBulkSync}
+                  disabled={legacyFirestorePaused || cloud.syncing || disableBulkSync}
                   onClick={() => void onSyncNow()}
                   className="flex-1 py-2.5 px-4 bg-[#1F4D36] hover:bg-[#173B29] disabled:opacity-60 text-white text-xs sm:text-sm font-semibold rounded-lg flex items-center justify-center gap-2 transition-colors cursor-pointer"
                 >
                   <RefreshCw className={`w-4 h-4 ${cloud.syncing ? 'animate-spin' : ''}`} />
-                  <span>{disableBulkSync ? 'Đồng bộ toàn bộ đang khóa trên staging' : cloud.syncing ? 'Đang đồng bộ...' : 'Đồng bộ ngay lên đám mây'}</span>
+                  <span>{legacyFirestorePaused ? 'Đồng bộ Firestore cũ đang tạm dừng' : disableBulkSync ? 'Đồng bộ toàn bộ đang khóa trên staging' : cloud.syncing ? 'Đang đồng bộ...' : 'Đồng bộ ngay lên đám mây'}</span>
                 </button>
 
                 <button
@@ -550,6 +655,60 @@ export const CloudStorageModal: React.FC<CloudStorageModalProps> = ({
               {!!demoMessage && <p role="status" className="text-xs text-[#4B5B50]">{demoMessage}</p>}
             </div>
           )}
+          {onListPreviewDemoAccounts && onDeleteDemoStudent && (
+            <section className="space-y-2 rounded-xl border border-[#DDE3DC] bg-[#FAFBF9] p-3" aria-label="Danh sách tài khoản DEMO D1 Preview">
+              <p className="text-sm font-bold">Quản lý tài khoản DEMO – D1 Preview</p>
+              <p className="text-xs">Chỉ xóa tài khoản chưa có dữ liệu thi. Danh sách không hiển thị mật khẩu, mã băm hoặc UID. Đăng xuất tài khoản thử trên mọi thiết bị trước khi xóa.</p>
+              {resetReceipt && onResetPreviewDemoAccountPassword && <div className="space-y-2 rounded-md border border-[#1F4D36] bg-white p-2">
+                <p className="text-xs font-semibold">Mật khẩu mới — chỉ hiển thị tại đây một lần</p>
+                <p className="break-all text-xs">Tên đăng nhập: <strong>{resetReceipt.username}</strong></p>
+                <p className="break-all text-xs">Mật khẩu mới: <strong>{resetReceipt.password}</strong></p>
+                <p className="text-xs">Phiên bản xác thực: {resetReceipt.credentialVersion}. Không chụp ảnh mật khẩu. Lưu riêng an toàn trước khi đóng. Phiên D1 cũ bị từ chối khi xác minh lại; không thu hồi toàn bộ token Firebase.</p>
+                <button type="button" onClick={()=>{setResetReceipt(null);setDirectoryMessage('Đã ẩn mật khẩu. Tải lại danh sách để tiếp tục.');}} className="rounded-md border px-2 py-1 text-xs">Đã lưu — ẩn mật khẩu</button>
+              </div>}
+              <button type="button" disabled={directoryBusy||!!resetReceipt} onClick={()=>void loadDirectory()} className="w-full rounded-md border border-[#1F4D36] p-2 text-sm font-semibold disabled:opacity-50">Tải danh sách tài khoản DEMO</button>
+              {directory && <>
+                <p className="text-xs">Đã tải {directory.accounts.length} tài khoản.{directory.truncated?' Chỉ hiển thị 50 tài khoản mới nhất.':''}</p>
+                <input aria-label="Tìm tên đăng nhập DEMO" value={directorySearch} onChange={e=>{setDirectorySearch(e.target.value);setDirectoryConfirm('');setStatusConfirm(null);setResetConfirm(null);}} placeholder="Tìm tên đăng nhập DEMO" className="w-full rounded-md border p-2 text-sm"/>
+                {directory.accounts.filter(a=>a.username.includes(directorySearch.trim().toLowerCase())).map(a=>(
+                  <div key={a.username} className="space-y-1 rounded-md border bg-white p-2">
+                    <p className="break-all text-xs font-semibold">{a.username}</p>
+                    <p className="text-xs">{new Date(a.createdAt*1000).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'})} · {a.active?'Hoạt động':'Đã khóa'}</p>
+                    <p className="text-xs">{a.hasExamData?'Có dữ liệu thi — không thể xóa':'Chưa có dữ liệu thi'}</p>
+                    {onChangePreviewDemoAccountStatus && <button type="button" disabled={directoryBusy}
+                      onClick={()=>{setDirectoryConfirm('');setResetConfirm(null);setStatusConfirm({username:a.username,active:!a.active});}}
+                      className="mr-2 rounded-md border border-[#1F4D36] px-2 py-1 text-xs text-[#1F4D36] disabled:opacity-50">
+                      {a.active?'Chọn khóa':'Chọn mở khóa'}
+                    </button>}
+                    {statusConfirm?.username===a.username && <div className="space-y-1 rounded-md border p-2">
+                      <p className="text-xs font-semibold">Xác nhận {statusConfirm.active?'mở khóa':'khóa'} đúng tài khoản {a.username}?</p>
+                      <p className="text-xs">Không xóa dữ liệu thi. Mở khóa không xóa bộ đếm sai mật khẩu; phiên Firebase cũ chưa bị thu hồi.</p>
+                      <button type="button" disabled={directoryBusy} onClick={()=>void changeDirectoryStatus(a.username,statusConfirm.active)}
+                        className="rounded-md bg-[#1F4D36] px-2 py-1 text-xs text-white disabled:opacity-50">Xác nhận {statusConfirm.active?'mở khóa':'khóa'}</button>
+                      <button type="button" disabled={directoryBusy} onClick={()=>setStatusConfirm(null)} className="ml-2 rounded-md border px-2 py-1 text-xs">Hủy</button>
+                    </div>}
+                    {onResetPreviewDemoAccountPassword && a.active && a.credentialVersion<2147483647 && <button type="button" disabled={directoryBusy||!!resetReceipt}
+                      onClick={()=>{setStatusConfirm(null);setDirectoryConfirm('');setResetConfirm({username:a.username,expectedVersion:a.credentialVersion});}}
+                      className="mr-2 rounded-md border border-[#1F4D36] px-2 py-1 text-xs text-[#1F4D36] disabled:opacity-50">Chọn đặt lại mật khẩu</button>}
+                    {resetConfirm?.username===a.username && <div className="space-y-1 rounded-md border p-2">
+                      <p className="text-xs font-semibold">Xác nhận đặt lại mật khẩu đúng tài khoản {a.username}?</p>
+                      <p className="text-xs">Phiên bản {resetConfirm.expectedVersion} → {resetConfirm.expectedVersion+1}. Mật khẩu cũ mất hiệu lực. Giữ nguyên UID, điểm thi và bộ đếm đăng nhập sai. Không cấp lại khi đang có bài thi tính giờ chưa nộp. Không thu hồi token Firebase toàn cục.</p>
+                      <button type="button" disabled={directoryBusy} onClick={()=>void resetDirectoryPassword(a.username,resetConfirm.expectedVersion)} className="rounded-md bg-[#1F4D36] px-2 py-1 text-xs text-white disabled:opacity-50">Xác nhận đặt lại mật khẩu</button>
+                      <button type="button" disabled={directoryBusy} onClick={()=>setResetConfirm(null)} className="ml-2 rounded-md border px-2 py-1 text-xs">Hủy</button>
+                    </div>}
+                    <p className="text-xs">Phiên bản xác thực: {a.credentialVersion}</p>
+                    {!a.hasExamData && <button type="button" disabled={directoryBusy} onClick={()=>{setStatusConfirm(null);setResetConfirm(null);setDirectoryConfirm(a.username);}} className="rounded-md border border-red-700 px-2 py-1 text-xs text-red-700 disabled:opacity-50">Chọn xóa</button>}
+                    {directoryConfirm===a.username && <div className="space-y-1">
+                      <p className="text-xs font-semibold">Xác nhận xóa vĩnh viễn đúng tài khoản {a.username}?</p>
+                      <button type="button" disabled={directoryBusy} onClick={()=>void deleteDirectoryAccount(a.username)} className="rounded-md bg-red-700 px-2 py-1 text-xs text-white disabled:opacity-50">Xác nhận xóa</button>
+                      <button type="button" onClick={()=>setDirectoryConfirm('')} className="ml-2 rounded-md border px-2 py-1 text-xs">Hủy</button>
+                    </div>}
+                  </div>
+                ))}
+              </>}
+              {directoryMessage && <p role="status" className="text-xs">{directoryMessage}</p>}
+            </section>
+          )}
           {onReadDemoResultProbe && (
             <div className="space-y-2 rounded-xl border border-[#DDE3DC] bg-[#FAFBF9] p-3">
               <p className="text-sm font-bold text-[#152019]">Kiểm thử kết quả GIẢ theo UID Firebase</p>
@@ -641,6 +800,30 @@ export const CloudStorageModal: React.FC<CloudStorageModalProps> = ({
                 </div>
               )}
             </div>
+          )}
+          {onListPhase5DemoTopics && onReadPhase5DemoTopic && demoStudentUid && (
+            <Phase5DemoTopicPanel
+              key={'phase5-'+demoStudentUid}
+              onList={onListPhase5DemoTopics}
+              onRead={onReadPhase5DemoTopic}
+              onSubmit={onSubmitPhase5Demo}
+              onReadOwn={onReadOwnPhase5Demo}
+            />
+          )}
+          {onListPhase5AdminScores && (
+            <Phase5AdminResultsPanel onList={onListPhase5AdminScores}/>
+          )}
+          {(onGetSyntheticQuizQuestion || onListSyntheticQuizResults || onReadStagingD1Preflight) && (
+            <StagingDemoQuizPanel
+              // Reset local question/answer/score when the verified Firebase
+              // student UID changes while this modal remains mounted.
+              key={demoStudentUid ?? (onListSyntheticQuizResults || onReadStagingD1Preflight ? 'staging-admin' : 'unauthenticated')}
+              onGetQuestion={onGetSyntheticQuizQuestion}
+              onSubmit={onSubmitSyntheticQuiz}
+              onReadOwn={onReadOwnSyntheticQuiz}
+              onAdminList={onListSyntheticQuizResults}
+              onAdminPreflight={onReadStagingD1Preflight}
+            />
           )}
           {onListSyntheticD1Accounts && onCreateSyntheticD1Account &&
             onSetSyntheticD1AccountStatus && onDeleteSyntheticD1Account && onResetSyntheticD1AccountPassword && (

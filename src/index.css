@@ -281,3 +281,27 @@
   border-color:var(--td3-border);
  }
 }
+
+/* Phase 11G — palette audit of legacy and modern screens. Dark scope only.
+   Preserve intentional dark brand buttons, destructive buttons and the gold badge. */
+.td3-phase11[data-td3-theme="dark"] :is([class~="bg-[#F4F9F5]"],[class~="bg-[#F6F8F5]"],[class~="bg-[#F7FAFC]"]){background-color:var(--td3-surface)}
+.td3-phase11[data-td3-theme="dark"] [class~="bg-[#EDF1EC]"]{background-color:var(--td3-raised)}
+/* Phase 6D receipt and Phase 6B selected duration. */
+.td3-phase11[data-td3-theme="dark"] [class~="bg-[#E9F7EC]"]{background-color:var(--td3-selected);color:var(--td3-primary)}
+.td3-phase11[data-td3-theme="dark"] [class~="bg-[#FFFBEB]"]{background-color:#422e16}
+.td3-phase11[data-td3-theme="dark"] :is([class~="text-[#8C6516]"],[class~="text-[#9A5B06]"],[class~="text-[#B4831D]"],[class~="text-amber-700"],[class~="text-amber-900"]){color:#ffdc9a}
+.td3-phase11[data-td3-theme="dark"] [class~="text-[#1D4ED8]"]{color:#b4d0ff}
+.td3-phase11[data-td3-theme="dark"] [class~="text-[#9A3412]"]{color:#ffce9b}
+.td3-phase11[data-td3-theme="dark"] :is([class~="border-[#94A3B8]"],[class~="border-[#CBD5E1]"],[class~="border-[#E4EAE3]"],[class~="border-[#E2E8F0]"],[class~="border-[#9FB0A5]"],[class~="border-[#A7C4B2]"],[class~="border-[#B8C8BE]"],[class~="border-[#B9C8BB]"],[class~="border-[#BCD5C5]"],[class~="border-[#C6D6CA]"]){border-color:var(--td3-border)}
+.td3-phase11[data-td3-theme="dark"] [class~="border-amber-300"]{border-color:#a67a43}
+.td3-phase11[data-td3-theme="dark"] :is([class~="border-red-300"],[class~="border-[#FCA5A5]"],[class~="border-[#FECACA]"]){border-color:#a85d67}
+.td3-phase11[data-td3-theme="dark"] [class~="disabled:bg-[#9FB0A5]"]:disabled{background-color:#405649}
+.td3-phase11[data-td3-theme="dark"] [class~="focus:border-[#1F4D36]"]:focus{border-color:var(--td3-primary)}
+@media(hover:hover){
+ .td3-phase11[data-td3-theme="dark"] :is([class~="hover:bg-[#DCFCE7]"],[class~="hover:bg-[#EAF2EC]"],[class~="hover:bg-[#FAFBF9]"],[class~="hover:bg-white"]):hover{background-color:var(--td3-raised)}
+ .td3-phase11[data-td3-theme="dark"] :is([class~="hover:bg-[#FEE2E2]"],[class~="hover:bg-[#FEF2F2]"]):hover{background-color:#44232a}
+ .td3-phase11[data-td3-theme="dark"] [class~="hover:bg-[#FFFBEB]"]:hover{background-color:#422e16}
+ .td3-phase11[data-td3-theme="dark"] [class~="hover:text-[#1F4D36]"]:hover,
+ .td3-phase11[data-td3-theme="dark"] .group:hover [class~="group-hover:text-[#1F4D36]"]{color:var(--td3-primary)}
+ .td3-phase11[data-td3-theme="dark"] :is([class~="hover:border-[#BFD8C7]"],[class~="hover:border-[#1F4D36]"],[class~="hover:border-[#9FB0A5]"]):hover{border-color:var(--td3-primary)}
+}

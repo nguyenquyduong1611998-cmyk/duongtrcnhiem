@@ -1,5 +1,5 @@
 {
-  "base": "e7126a40032601c9f07b4a0a6e1ff917f93ecd6d",
+  "base": "20c7195c493d6f4fd7e89f587c68e6ca011aa380",
   "scope": "Tracked files under functions/, src/, serverless/, public/, scripts/ and repository root files; excludes tests/docs and workflow files.",
   "endpoints": [
     {
@@ -404,7 +404,7 @@
     "src/components/TopicsView.tsx": "986f2a7f4698a406b24f70ba4d39e4f41515563f",
     "src/data/defaultData.ts": "74e408a80171d29a961ec1aea24955074d1ff7b4",
     "src/firebase.ts": "3515d65f2c8c9e7a1d752112c8977463684f776d",
-    "src/index.css": "e2c4d5dce513a842c100c4656f6478fcf1be0de5",
+    "src/index.css": "e98fb77296538432f04ed17f0fff0e4b56ac8b3e",
     "src/main.tsx": "7097b46979744d33999aa7351d5bb7690a078847",
     "src/types.ts": "c9f620046cea884cbe2a91561e0f8a1feb22ad5a",
     "src/utils/fileParser.ts": "82279931a330823fd040541e2ca0b5274fef88a1",

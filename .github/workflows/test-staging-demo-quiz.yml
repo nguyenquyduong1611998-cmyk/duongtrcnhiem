@@ -256,6 +256,8 @@ jobs:
           node --test tests/phase11-dark-mode.test.mjs tests/phase11-dark-mode-browser.test.mjs
       - name: Phase 8B runtime source inventory and Owner integration gate (offline)
         run: node --test tests/phase8b-owner-runtime-inventory.test.mjs
+      - name: Phase 12A release readiness inventory and NO-GO gate (offline)
+        run: node --test tests/phase12a-release-readiness.test.mjs
       - name: Phase 8B runtime Owner diagnostic and all legacy endpoint fences (offline)
         run: node --test tests/phase8b-owner-runtime-diagnostic.test.mjs
       - name: Phase 8B signed Google identity and D1 Owner epoch shadow rehearsal (offline, no grant)

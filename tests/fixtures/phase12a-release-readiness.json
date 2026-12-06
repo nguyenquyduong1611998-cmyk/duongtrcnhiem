@@ -1,0 +1,99 @@
+{
+  "baseline": "e71041e759e571c2678d2a848d839d536711f1d5",
+  "branch": "feature/staging-demo-quiz-pilot",
+  "sourceInventoryBlob": "8172ba07d13b2724f258dccf96c8e0948364efc6",
+  "scopeCounts": {
+    "root": 17,
+    "functions": 67,
+    "public": 11,
+    "scripts": 11,
+    "serverless": 23,
+    "src": 76
+  },
+  "endpointCount": 28,
+  "releaseDecision": "NO_GO",
+  "remoteVerified": false,
+  "deployAuthorized": false,
+  "gates": [
+    {
+      "id": "AUTH-01",
+      "phase": "12B",
+      "status": "BLOCKED",
+      "finding": "Synthetic chained password KDF explicitly not approved for real users; require reviewed standard/managed auth and safe credential migration/reset.",
+      "evidence": "functions/_shared/auth.mjs",
+      "exit": "verify auth and abuse controls on isolated fixtures; no real credential export"
+    },
+    {
+      "id": "AUTH-02",
+      "phase": "12B",
+      "status": "BLOCKED",
+      "finding": "Fixed Google Admin UID remains in Phase 9/10 Admin routes and UI; owner epoch pilot is not a complete cutover.",
+      "evidence": "functions/api/phase9/admin/exam-drafts.js",
+      "exit": "role matrix, owner transfer/revocation and stale token denial across every route"
+    },
+    {
+      "id": "AUTH-03",
+      "phase": "12B",
+      "status": "BLOCKED",
+      "finding": "Legacy default accounts, localStorage and Firestore rule schemas coexist; pause is client-only, not a security boundary.",
+      "evidence": "src/utils/storage.ts",
+      "exit": "prove no real account/answer exposure or local privileged fallback, review deployed rules and retire legacy paths safely"
+    },
+    {
+      "id": "DEPLOY-01",
+      "phase": "12H",
+      "status": "BLOCKED",
+      "finding": "Modern exam APIs and PWA are pinned to exact opted-in Preview host; no authorized production design yet.",
+      "evidence": "functions/api/phase10/session.js",
+      "exit": "separate production project/host/flags and credentials, negative cross-environment tests, explicit release approval"
+    },
+    {
+      "id": "CAP-01",
+      "phase": "12C",
+      "status": "NOT_CHECKED",
+      "finding": "Local synthetic rehearsals are not live throughput or quota measurements; Phase 10 session limit is 2000.",
+      "evidence": "functions/_shared/phase10-exam-session.mjs",
+      "exit": "measure intended 10–20 concurrency; 30/60/100 offline first, authorized bounded remote test only, review quotas and retention"
+    },
+    {
+      "id": "DATA-01",
+      "phase": "12D",
+      "status": "NOT_CHECKED",
+      "finding": "SQL migrations and immutable result triggers exist; live schema, current backup and restore evidence are unverified.",
+      "evidence": "serverless/d1-phase10b-exam-results.sql",
+      "exit": "privately verify binding, schema, counts, foreign keys, backup and isolated restore; no remote writes"
+    },
+    {
+      "id": "PWA-01",
+      "phase": "12E",
+      "status": "NOT_CHECKED",
+      "finding": "Preview static cache only; real installed-device auth, update, offline recovery and production scope need release evidence.",
+      "evidence": "public/phase6f-preview-sw.js",
+      "exit": "PC and iPhone installed PWA; login/logout, offline reconnect, account switch and cache isolation"
+    },
+    {
+      "id": "DATA-02",
+      "phase": "12F",
+      "status": "NOT_CHECKED",
+      "finding": "Demo identities, default content and legacy stores must not be promoted or removed by assumption.",
+      "evidence": "src/data/defaultData.ts",
+      "exit": "private provenance inventory, approved data separation and retention, no deletion without approval"
+    },
+    {
+      "id": "E2E-01",
+      "phase": "12G",
+      "status": "NOT_CHECKED",
+      "finding": "Phase 11 acceptance and offline CI do not establish full production end-to-end acceptance.",
+      "evidence": "src/App.tsx",
+      "exit": "two roles/two devices; import, draft, publish, start, save, submit, score, history, withdrawal; negative role checks"
+    },
+    {
+      "id": "OPS-01",
+      "phase": "12H",
+      "status": "NOT_CHECKED",
+      "finding": "Operator evidence ledger deliberately does not authorize deployment; dashboard secrets/bindings/Access/backup/quota remain unverified.",
+      "evidence": "scripts/phase7c-operator-evidence-gate.mjs",
+      "exit": "fresh exact-SHA evidence, private configuration verification, rollback and explicit release signoff"
+    }
+  ]
+}

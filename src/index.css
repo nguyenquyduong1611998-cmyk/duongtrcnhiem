@@ -232,3 +232,40 @@
 .td3-student-legacy>summary{min-height:44px;cursor:pointer;font-weight:600;color:var(--td3-primary);padding-block:10px}
 .td3-student-legacy[open]>p{margin-bottom:10px}
 .td3-student-legacy>section{margin-top:8px}
+
+/* Phase 11E — opt-in, scoped palette. Never invert the screen or change layout keys. */
+.td3-theme-bar{display:flex;justify-content:flex-end;padding:6px max(12px,env(safe-area-inset-right)) 6px 12px;background:var(--td3-surface);border-bottom:1px solid var(--td3-border)}
+.td3-theme-toggle{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:8px 12px;border:1px solid var(--td3-border);border-radius:10px;background:var(--td3-surface);color:var(--td3-text);font-size:13px;font-weight:600;cursor:pointer;touch-action:manipulation}
+.td3-theme-state{font-size:12px;color:var(--td3-muted)}
+.td3-phase11[data-td3-theme="dark"]{color-scheme:dark;--td3-primary:#a9dfb6;--td3-deep:#286044;--td3-surface:#17271f;--td3-bg:#0d1712;--td3-text:#edf5ef;--td3-muted:#b4c7b9;--td3-border:#405649;--td3-raised:#21372a;--td3-selected:#294a35;color:var(--td3-text);background:var(--td3-bg)}
+.td3-phase11[data-td3-theme="dark"] :is(button,a,input,select,textarea,summary):focus-visible{outline-color:#a9dfb6}
+.td3-phase11[data-td3-theme="dark"] :is([class~="bg-white"],[class~="bg-white/95"],[class~="bg-white/80"],[class~="bg-[#FAFBF9]"],[class~="bg-[#F4F6F4]"],[class~="bg-[#F5F7F5]"],[class~="bg-gray-50"],[class~="bg-slate-50"]){background-color:var(--td3-surface)}
+.td3-phase11[data-td3-theme="dark"] :is([class~="bg-[#EEF5F0]"],[class~="bg-[#F3F8F4]"],[class~="bg-[#F2F9F3]"],[class~="bg-[#EAF2EC]"],[class~="bg-[#E7ECE7]"],[class~="bg-[#DCECE1]"],[class~="bg-[#F0FFF3]"],[class~="bg-[#ECFDF5]"],[class~="bg-[#DCFCE7]"],[class~="bg-green-50"],[class~="bg-green-100"]){background-color:var(--td3-raised)}
+.td3-phase11[data-td3-theme="dark"] :is([class~="text-[#152019]"],[class~="text-[#243329]"],[class~="text-gray-900"],[class~="text-gray-800"],[class~="text-slate-900"],[class~="text-slate-800"]){color:var(--td3-text)}
+.td3-phase11[data-td3-theme="dark"] :is([class~="text-[#4B5B50]"],[class~="text-[#526357]"],[class~="text-[#64756A]"],[class~="text-[#8A9A8F]"],[class~="text-[#475569]"],[class~="text-gray-500"],[class~="text-gray-600"],[class~="text-gray-700"],[class~="text-slate-500"],[class~="text-slate-600"],[class~="text-slate-700"]){color:var(--td3-muted)}
+.td3-phase11[data-td3-theme="dark"] :is([class~="text-[#1F4D36]"],[class~="text-[#166534]"],[class~="text-green-700"],[class~="text-green-800"]){color:var(--td3-primary)}
+.td3-phase11[data-td3-theme="dark"] :is([class~="border-[#DDE3DC]"],[class~="border-[#CFD8CE]"],[class~="border-[#EDF1EC]"],[class~="border-[#BFD8C7]"],[class~="border-[#BDD7C5]"],[class~="border-[#A7D7B3]"],[class~="border-[#BBF7D0]"],[class~="border-[#1F4D36]"],[class~="border-gray-300"]){border-color:var(--td3-border)}
+/* Keep base surfaces independent: :is() inherits its most specific selector,
+   even on an unrelated match. The modal selector must not outrank the selected answer. */
+.td3-phase11[data-td3-theme="dark"] :where(.td3-nav,.td3-student-question,.td3-admin-nested){background-color:var(--td3-surface)}
+.td3-phase11[data-td3-theme="dark"] .td3-admin-modal>div:first-child{background-color:var(--td3-surface)}
+.td3-phase11[data-td3-theme="dark"] .td3-student-option:not(.td3-student-selected){background-color:var(--td3-surface)}
+.td3-phase11[data-td3-theme="dark"] :where(.td3-admin-icon,.td3-admin-stats>div,.td3-admin-table thead,.td3-student-entry,.td3-student-progress,.td3-student-actions,.td3-student-result){background-color:var(--td3-raised);border-color:var(--td3-border)}
+.td3-phase11[data-td3-theme="dark"] .td3-student-clock:not(.td3-student-clock-low){background-color:var(--td3-raised);border-color:var(--td3-border)}
+.td3-phase11[data-td3-theme="dark"] :is(.td3-admin-content,.td3-student-workspace) [role=status]:not(:empty){background:var(--td3-raised);border-color:var(--td3-border)}
+.td3-phase11[data-td3-theme="dark"] .td3-student-option.td3-student-selected,
+.td3-phase11[data-td3-theme="dark"] .td3-nav button[aria-current="page"]{background-color:var(--td3-selected);border-color:var(--td3-primary);color:var(--td3-primary)}
+.td3-phase11[data-td3-theme="dark"] :is(.td3-student-workspace .td3-student-primary,.td3-admin-tools){background:#286044;color:#fff}
+.td3-phase11[data-td3-theme="dark"] .td3-student-clock.td3-student-clock-low,
+.td3-phase11[data-td3-theme="dark"] :is([class~="bg-amber-50"],[class~="bg-yellow-50"]){background:#422e16;color:#ffdc9a}
+.td3-phase11[data-td3-theme="dark"] :is([class~="bg-[#FEF2F2]"],[class~="bg-[#FEE2E2]"],[class~="bg-red-50"]){background:#44232a}
+.td3-phase11[data-td3-theme="dark"] :is([class~="text-[#B91C1C]"],[class~="text-red-700"],[class~="text-red-800"]){color:#ffb4b4}
+.td3-phase11[data-td3-theme="dark"] :is(input:not([type=checkbox]):not([type=radio]),select,textarea){background-color:var(--td3-bg);color:var(--td3-text);border-color:var(--td3-border)}
+.td3-phase11[data-td3-theme="dark"] :is(input,textarea)::placeholder{color:var(--td3-muted)}
+@media(hover:hover){
+ .td3-phase11[data-td3-theme="dark"] :is(.td3-student-option:not(.td3-student-selected),.td3-admin-group>summary,.td3-theme-toggle):hover{background:var(--td3-raised)}
+ .td3-phase11[data-td3-theme="dark"] .td3-student-question:disabled .td3-student-option:not(.td3-student-selected):hover{background:var(--td3-surface)}
+ .td3-phase11[data-td3-theme="dark"] :is(.td3-student-workspace .td3-student-primary,.td3-admin-tools):hover{background:#367b53;color:#fff}
+ .td3-phase11[data-td3-theme="dark"] :is([class~="hover:bg-[#EEF5F0]"],[class~="hover:bg-[#DCECE1]"],[class~="hover:bg-[#E7ECE7]"],[class~="hover:bg-[#F4F6F4]"]):hover{background:var(--td3-raised)}
+ .td3-phase11[data-td3-theme="dark"] [class~="hover:text-[#152019]"]:hover{color:var(--td3-text)}
+}

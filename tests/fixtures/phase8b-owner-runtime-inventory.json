@@ -1,5 +1,5 @@
 {
-  "base": "b05d97ac5876692c00f7e2048fc641da5e41bed2",
+  "base": "621c0d3c39dfcc239f9a27e36cd095946ebcccd8",
   "scope": "Tracked files under functions/, src/, serverless/, public/, scripts/ and repository root files; excludes tests/docs and workflow files.",
   "endpoints": [
     {
@@ -370,7 +370,7 @@
     "serverless/d1-phase9c-exam-management.sql": "65c77d404d4341843857751287bb0d4d498aabb2",
     "serverless/d1-phase9c-exam-publication.sql": "9655b791688d61922cd9b1b769e292a6dc297db6",
     "serverless/d1-staging-schema.sql": "3e7fad26d982551bff254199dd8d23cfff9d647b",
-    "src/App.tsx": "295df90452b2e7c5dab7f1c74c486b568924c503",
+    "src/App.tsx": "18b9a43af066775650e519964a2385d63b0e5cc9",
     "src/components/AdminPanel.tsx": "2bcdb568728ad4f44a2986be5868e42de19edb68",
     "src/components/CandidateDetailModal.tsx": "ab4f6586971e1bbce071f64e164aac3b84bd0422",
     "src/components/CloudStorageModal.tsx": "390a31d63a025383d924e264e0566363ac546f2e",
@@ -383,6 +383,7 @@
     "src/components/Phase10StudentSessionPanel.tsx": "45478a587586ff59d9c5d3bbdeee58b1fff83941",
     "src/components/Phase11AdminWorkspace.tsx": "ab9037a043c8cdff3d578b6654cc3a5c1f3e447a",
     "src/components/Phase11SingleView.tsx": "806632cba1f7027e5c29073884eee8a16010cd30",
+    "src/components/Phase11ThemeToggle.tsx": "8b49569a7b8e20185b25c898061c5c12a5c93160",
     "src/components/Phase5AdminResultsPanel.tsx": "a59ac4a921a47b34a6e2cb2ffda8b1c1176f12d1",
     "src/components/Phase5DemoTopicPanel.tsx": "df76d96672619ac7282e76aa68d85b2dc5e24c17",
     "src/components/Phase6AdminDraftsPanel.tsx": "a658d272427d398fd6fda98124083a4a893defd6",
@@ -403,7 +404,7 @@
     "src/components/TopicsView.tsx": "986f2a7f4698a406b24f70ba4d39e4f41515563f",
     "src/data/defaultData.ts": "74e408a80171d29a961ec1aea24955074d1ff7b4",
     "src/firebase.ts": "3515d65f2c8c9e7a1d752112c8977463684f776d",
-    "src/index.css": "63c8ac460dbade7ab93d60b6b424c05ef50f5e3c",
+    "src/index.css": "63779f3d3070f3d78181d8a5434b77953249b2bc",
     "src/main.tsx": "7097b46979744d33999aa7351d5bb7690a078847",
     "src/types.ts": "c9f620046cea884cbe2a91561e0f8a1feb22ad5a",
     "src/utils/fileParser.ts": "82279931a330823fd040541e2ca0b5274fef88a1",
@@ -413,6 +414,7 @@
     "src/utils/phase10AdminResultsClient.mjs": "37265cbedf40a5a9449067120f7dd473d2676da8",
     "src/utils/phase10ExamSessionClient.mjs": "179ef8affc1f7b42ebd34e187b47e5a00c68335e",
     "src/utils/phase11AdminUi.mjs": "ce3625a9e303b6543613080c6374b6a428463842",
+    "src/utils/phase11DarkMode.mjs": "53664acaba8156f674056bb61648b78986f42349",
     "src/utils/phase11ShellUi.mjs": "b5aa94983ee13088faf60aebdbbf275a81eeec21",
     "src/utils/phase11StudentUi.mjs": "637ebd7a9835cbd48ee7bec6fb35d56bd4b6b7dd",
     "src/utils/phase5AdminResults.ts": "12a600b0539d38a6c90474ded06bd590a53a6456",

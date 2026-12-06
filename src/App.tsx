@@ -1,3 +1,5 @@
+import {isPhase11DarkModeEnabled} from './utils/phase11DarkMode.mjs';
+import {Phase11ThemeToggle,usePhase11Theme} from './components/Phase11ThemeToggle';
 import {Phase11AdminWorkspace,Phase11AdminGroup} from './components/Phase11AdminWorkspace';
 import {Phase11RootPresence,Phase11SingleView,Phase11StudentLayout} from './components/Phase11SingleView';
 import {isPhase11StudentUiEnabled} from './utils/phase11StudentUi.mjs';
@@ -1300,6 +1302,8 @@ const handleCompleteAttempt = (newAttempt: QuizAttempt) => {
   const phase11Ui=isPhase11ShellUiEnabled(typeof window!=='undefined'?window.location.hostname:'',import.meta.env.VITE_PHASE11_SHELL_UI,IS_FIREBASE_STAGING);
   const phase11AdminUi=isPhase11AdminUiEnabled(typeof window!=='undefined'?window.location.hostname:'',import.meta.env.VITE_PHASE11_SHELL_UI,import.meta.env.VITE_PHASE11_ADMIN_UI,IS_FIREBASE_STAGING)&&activeTab==='admin'&&currentUser?.role==='admin'&&adminAccessAllowed&&legacyFirestorePaused;
   const phase11StudentUi=isPhase11StudentUiEnabled(typeof window!=='undefined'?window.location.hostname:'',import.meta.env.VITE_PHASE11_SHELL_UI,import.meta.env.VITE_PHASE11_STUDENT_UI,IS_FIREBASE_STAGING)&&activeTab==='topics'&&currentUser?.role==='student'&&legacyFirestorePaused;
+  const themeEnabled=isPhase11DarkModeEnabled(typeof window!=='undefined'?window.location.hostname:'',import.meta.env.VITE_PHASE11_SHELL_UI,import.meta.env.VITE_PHASE11_DARK_MODE_UI,IS_FIREBASE_STAGING);
+  const {theme,toggleTheme}=usePhase11Theme(themeEnabled);
   const viewKey = activeQuizTopic ? `quiz-${activeQuizTopic.id}` : `tab-${activeTab}`;
 
   return (
@@ -1309,11 +1313,13 @@ const handleCompleteAttempt = (newAttempt: QuizAttempt) => {
           <motion.div
             key="login-screen"
             className={phase11Ui?'td3-phase11 td3-login':undefined}
+            data-td3-theme={themeEnabled?theme:undefined}
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.22, ease: EASE_SMOOTH }}
           >
+            {themeEnabled&&<Phase11ThemeToggle theme={theme} onToggle={toggleTheme}/>}
             <LoginScreen onLogin={handleLogin}
               onGoogleAdminLogin={directGoogleAdminEnabled ? handleDirectGoogleAdmin : undefined}
               strictPreviewLogin={directGoogleAdminEnabled}
@@ -1331,6 +1337,7 @@ const handleCompleteAttempt = (newAttempt: QuizAttempt) => {
             exit={{ opacity: 0 }}
             transition={{ duration: 0.22, ease: EASE_SMOOTH }}
             className={`min-h-screen flex flex-col bg-[#F4F6F4] text-[#152019]${phase11Ui?' td3-phase11 td3-shell':''}`}
+            data-td3-theme={themeEnabled?theme:undefined}
           >
             <Navbar
               polished={phase11Ui}
@@ -1350,6 +1357,7 @@ const handleCompleteAttempt = (newAttempt: QuizAttempt) => {
               onOpenCloudStorage={() => setShowCloudModal(true)}
               onLogout={handleLogout}
             />
+            {themeEnabled&&<Phase11ThemeToggle theme={theme} onToggle={toggleTheme}/>}
 
             {/* Prompt Admin to connect Google Cloud Storage so Admin edits push live to all student/guest devices */}
             {!legacyFirestorePaused && currentUser.role === 'admin' &&

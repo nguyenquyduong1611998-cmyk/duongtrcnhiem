@@ -1,4 +1,5 @@
 import {Phase11AdminWorkspace,Phase11AdminGroup} from './components/Phase11AdminWorkspace';
+import {isPhase11StudentUiEnabled} from './utils/phase11StudentUi.mjs';
 import {isPhase11AdminUiEnabled} from './utils/phase11AdminUi.mjs';
 import {isPhase11ShellUiEnabled} from './utils/phase11ShellUi.mjs';
 import {Phase10AdminResultsPanel} from './components/Phase10AdminResultsPanel';
@@ -1297,6 +1298,7 @@ const handleCompleteAttempt = (newAttempt: QuizAttempt) => {
 
   const phase11Ui=isPhase11ShellUiEnabled(typeof window!=='undefined'?window.location.hostname:'',import.meta.env.VITE_PHASE11_SHELL_UI,IS_FIREBASE_STAGING);
   const phase11AdminUi=isPhase11AdminUiEnabled(typeof window!=='undefined'?window.location.hostname:'',import.meta.env.VITE_PHASE11_SHELL_UI,import.meta.env.VITE_PHASE11_ADMIN_UI,IS_FIREBASE_STAGING)&&activeTab==='admin'&&currentUser?.role==='admin'&&adminAccessAllowed&&legacyFirestorePaused;
+  const phase11StudentUi=isPhase11StudentUiEnabled(typeof window!=='undefined'?window.location.hostname:'',import.meta.env.VITE_PHASE11_SHELL_UI,import.meta.env.VITE_PHASE11_STUDENT_UI,IS_FIREBASE_STAGING)&&activeTab==='topics'&&currentUser?.role==='student'&&legacyFirestorePaused;
   const viewKey = activeQuizTopic ? `quiz-${activeQuizTopic.id}` : `tab-${activeTab}`;
 
   return (
@@ -1442,7 +1444,7 @@ const handleCompleteAttempt = (newAttempt: QuizAttempt) => {
                          ) && (
                            <Phase6StudentExamPanel key={firebaseUser.uid} user={firebaseUser}/>
                          )}
-                      {activeTab === 'topics' && currentUser.role === 'student' && legacyFirestorePaused && firebaseUser && currentUser.id===firebaseUser.uid && isPhase9PublicationUiEnabled(window.location.hostname,import.meta.env.VITE_PHASE9_STUDENT_CATALOG_UI,IS_FIREBASE_STAGING) && (isPhase10SessionUiEnabled(window.location.hostname,import.meta.env.VITE_PHASE10_EXAM_SESSION_UI,IS_FIREBASE_STAGING)?<Phase10StudentSessionPanel key={firebaseUser.uid} user={firebaseUser} submissionEnabled={isPhase10SessionUiEnabled(window.location.hostname,import.meta.env.VITE_PHASE10_EXAM_SUBMISSION_UI,IS_FIREBASE_STAGING)}/>:<Phase9StudentCatalogPanel key={firebaseUser.uid} user={firebaseUser}/> )}
+                      {activeTab === 'topics' && currentUser.role === 'student' && legacyFirestorePaused && firebaseUser && currentUser.id===firebaseUser.uid && isPhase9PublicationUiEnabled(window.location.hostname,import.meta.env.VITE_PHASE9_STUDENT_CATALOG_UI,IS_FIREBASE_STAGING) && (isPhase10SessionUiEnabled(window.location.hostname,import.meta.env.VITE_PHASE10_EXAM_SESSION_UI,IS_FIREBASE_STAGING)?<Phase10StudentSessionPanel key={firebaseUser.uid} user={firebaseUser} polished={phase11StudentUi} submissionEnabled={isPhase10SessionUiEnabled(window.location.hostname,import.meta.env.VITE_PHASE10_EXAM_SUBMISSION_UI,IS_FIREBASE_STAGING)}/>:<Phase9StudentCatalogPanel key={firebaseUser.uid} user={firebaseUser} polished={phase11StudentUi}/> )}
                       {!legacyFirestorePaused && activeTab === 'history' && (
                         <HistoryView
                           currentUser={currentUser}

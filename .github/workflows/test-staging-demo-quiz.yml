@@ -241,6 +241,8 @@ jobs:
         run: node --test tests/phase11-shell-ui.test.mjs
       - name: Phase 11C Admin grouping, role gates and report parity (offline)
         run: node --test tests/phase11-admin-ui.test.mjs
+      - name: Phase 11D student presentation and exam control parity (offline)
+        run: node --test tests/phase11-student-ui.test.mjs
       - name: Phase 8B runtime source inventory and Owner integration gate (offline)
         run: node --test tests/phase8b-owner-runtime-inventory.test.mjs
       - name: Phase 8B runtime Owner diagnostic and all legacy endpoint fences (offline)

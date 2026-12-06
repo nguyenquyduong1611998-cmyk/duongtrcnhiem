@@ -183,3 +183,45 @@
 .td3-admin-modal :is(button,summary){min-height:44px;touch-action:manipulation}
 .td3-admin-modal :is(input,textarea,select){max-width:100%;min-width:0}
 @media(max-width:767px){.td3-admin-modal>div{padding:14px}.td3-admin-modal :is(input:not([type=checkbox]):not([type=radio]),select,textarea){font-size:16px;min-height:44px}}
+
+/* Phase 11D — student presentation only. No fixed overlays over the existing sticky navbar. */
+.td3-student-workspace{max-width:900px;margin-inline:auto;min-width:0;display:grid;gap:12px;padding:clamp(14px,3vw,26px);border:1px solid var(--td3-border);border-radius:18px;color:var(--td3-text);font-size:14px;line-height:1.55}
+.td3-student-heading{font-size:clamp(22px,4vw,30px);color:var(--td3-primary);line-height:1.2;letter-spacing:-.025em}
+.td3-student-intro{color:var(--td3-muted);font-size:13px;max-width:72ch}
+.td3-student-workspace button{min-height:44px;touch-action:manipulation;white-space:normal;transition:background-color 160ms ease,border-color 160ms ease,transform 100ms ease;border-radius:10px}
+.td3-student-workspace button:not(:disabled):active{transform:scale(.98)}
+.td3-student-workspace .td3-student-primary{background:var(--td3-primary);color:white}
+.td3-student-workspace button:disabled{cursor:not-allowed}
+.td3-student-workspace [role=status]:not(:empty){background:#F1F6F2;padding:10px 12px;border-radius:10px;overflow-wrap:anywhere}
+.td3-student-load{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.td3-student-list{min-width:0}
+.td3-student-list>h4{color:var(--td3-muted);font-size:13px}
+.td3-student-entry{padding:14px;min-width:0;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;border-color:var(--td3-border);border-radius:12px;background:#F7F9F7}
+.td3-student-entry>p{flex:1 1 180px;min-width:0;overflow-wrap:anywhere}
+.td3-student-entry strong,.td3-student-entry-title{display:block;font-weight:700}
+.td3-student-meta{display:block;font-size:12px;color:var(--td3-muted);margin-top:4px}
+.td3-student-empty{color:var(--td3-muted);padding:12px;border:1px dashed var(--td3-border);border-radius:10px}
+.td3-student-view{padding:clamp(10px,2vw,20px);border-radius:14px;min-width:0;border-color:var(--td3-border)}
+.td3-student-title{font-size:20px;line-height:1.35}
+.td3-student-clock{border-radius:12px;padding:10px 14px;background:#E4EFE6;color:var(--td3-primary);font-size:clamp(23px,5vw,30px);font-variant-numeric:tabular-nums}
+.td3-student-clock-low{background:#FFF0DE;color:#8B4012}
+.td3-student-progress{border:1px solid var(--td3-border);background:#F7F9F7;border-radius:12px;padding:12px;color:var(--td3-primary);font-size:13px;font-weight:600}
+.td3-student-progress progress{display:block;width:100%;height:10px;margin-top:8px;accent-color:var(--td3-primary)}
+.td3-student-question{min-width:0;padding:12px;border:1px solid var(--td3-border);border-radius:12px;background:#FAFCFA}
+.td3-student-question-text{max-width:100%;padding:0 5px;font-size:16px;line-height:1.55;overflow-wrap:anywhere}
+.td3-student-option{min-height:48px;padding:12px;align-items:flex-start;gap:12px;background:white;border:1px solid var(--td3-border);border-radius:10px;cursor:pointer;font-size:15px;line-height:1.55;transition:background-color 140ms ease,border-color 140ms ease;touch-action:manipulation}
+.td3-student-option input{width:20px;height:20px;flex-shrink:0;margin-top:2px;accent-color:var(--td3-primary)}
+.td3-student-option span{min-width:0;overflow-wrap:anywhere}
+.td3-student-selected{background:#E4EFE6;border-color:var(--td3-primary)}
+.td3-student-question:disabled .td3-student-option{cursor:default}
+.td3-student-clear{border-color:var(--td3-border);font-weight:500}
+.td3-student-pagination{justify-content:space-between;gap:8px;font-variant-numeric:tabular-nums}
+.td3-student-pagination button{min-width:76px}
+.td3-student-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:12px;border-radius:12px;background:#F1F6F2;border:1px solid var(--td3-border)}
+.td3-student-action-time{grid-column:1/-1;font-size:13px;font-variant-numeric:tabular-nums;color:var(--td3-muted)}
+.td3-student-actions>button:last-child{grid-column:auto}
+.td3-student-result{padding:clamp(16px,4vw,28px);border-color:#BDD7C5;border-radius:16px;background:#F1F6F2;text-align:center}
+.td3-student-score{font-size:clamp(36px,9vw,60px);line-height:1.2;color:var(--td3-primary);font-variant-numeric:tabular-nums}
+@media(hover:hover){.td3-student-option:not(.td3-student-selected):hover{background:#F1F6F2}.td3-student-question:disabled .td3-student-option:not(.td3-student-selected):hover{background:white}.td3-student-workspace .td3-student-primary:not(:disabled):hover{background:var(--td3-deep)}}
+@media(max-width:479px){.td3-student-workspace{padding:12px}.td3-student-entry button{width:100%}.td3-student-view{padding:9px}.td3-student-question{padding:9px}.td3-student-option{padding:10px;font-size:16px}.td3-student-actions{padding:10px}}
+@media(prefers-reduced-motion:reduce){.td3-student-workspace button,.td3-student-option{transition:none!important}.td3-student-workspace button:not(:disabled):active{transform:none}}

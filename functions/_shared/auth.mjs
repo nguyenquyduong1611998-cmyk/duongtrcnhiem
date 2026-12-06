@@ -46,11 +46,33 @@ export function checkRequest(request) {
   return null;
 }
 export async function smallJson(request) {
-  const raw = await request.text();
-  if (raw.length > 4096) throw new Error('BODY_TOO_LARGE');
-  const data = JSON.parse(raw);
-  if (!data || Array.isArray(data) || typeof data !== 'object') throw new Error('INVALID_JSON');
-  return data;
+  // Count actual UTF-8 bytes, not JS characters or an untrusted length header.
+  // Keep at most 4096 bytes of application-owned storage and stop on overflow.
+  if (!request.body) throw new Error('INVALID_JSON');
+  const reader = request.body.getReader();
+  const bytes = new Uint8Array(4096);
+  let length = 0;
+  let complete = false;
+  try {
+    while (true) {
+      const {done, value} = await reader.read();
+      if (done) { complete = true; break; }
+      if (!(value instanceof Uint8Array)) throw new Error('INVALID_JSON');
+      if (value.byteLength > bytes.length - length) throw new Error('BODY_TOO_LARGE');
+      bytes.set(value, length);
+      length += value.byteLength;
+    }
+    // Reject malformed UTF-8 rather than silently substituting characters.
+    const raw = new TextDecoder('utf-8', {fatal:true}).decode(bytes.subarray(0,length));
+    const data = JSON.parse(raw);
+    if (!data || Array.isArray(data) || typeof data !== 'object') throw new Error('INVALID_JSON');
+    return data;
+  } finally {
+    // A cancelled tee/transport can delay settlement: do not wait on it.
+    // Never continue draining an oversized or failed request.
+    if (!complete) void reader.cancel().catch(()=>{});
+    reader.releaseLock();
+  }
 }
 function bytesFromB64(s) {
   const cleaned = s.replace(/-/g,'+').replace(/_/g,'/');

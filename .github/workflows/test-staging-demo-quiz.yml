@@ -280,7 +280,7 @@ jobs:
         run: |
           export PHASE11_PLAYWRIGHT_DIR="$RUNNER_TEMP/phase11-playwright"
           node "$PHASE11_PLAYWRIGHT_DIR/node_modules/playwright/cli.js" install --with-deps webkit
-          node --test tests/phase11-history-contrast-browser.test.mjs
+          node --test tests/phase11-history-contrast-browser.test.mjs tests/phase11-palette-audit-browser.test.mjs
       - name: Verify Preview PWA static assets copied without advertising install in HTML
         run: |
           node -e "const fs=require('fs');for(const x of ['dist/phase6f-preview.webmanifest','dist/phase6f-preview-icon.svg','dist/phase6f-preview-sw.js'])if(!fs.existsSync(x))throw Error('PWA_BUILD_ASSET_MISSING');const html=fs.readFileSync('dist/index.html','utf8');if(html.includes('phase6f-preview.webmanifest')||html.includes('phase6f-preview-sw.js'))throw Error('PWA_DEFAULT_OFF_BROKEN');"

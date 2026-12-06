@@ -72,14 +72,11 @@ for(const [name,engine,options] of [
    assert.equal(await page.evaluate(()=>globalThis.__historyReads),1);
    await toggle.click();await page.waitForFunction(()=>document.querySelector('.td3-shell').dataset.td3Theme==='dark');
    const bg=await rgb(section,'backgroundColor');
-   if(name.includes('desktop')){
-    assert.deepEqual(bg,before,'Desktop history background unchanged by this mobile-only hotfix');
-   }else{
-    assert.deepEqual(bg,[23,39,31],'Dark mobile history background');
-    for(const loc of [heading,desc,notice])assert.ok(ratio(await rgb(loc,'color'),bg)>=4.5,'Text contrast >= 4.5:1');
-    assert.deepEqual(await rgb(section,'borderTopColor'),[64,86,73]);
-    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
-   }
+   // Phase 11G extends the same contrast guarantee to desktop as well.
+   assert.deepEqual(bg,[23,39,31],'Dark history background');
+   for(const loc of [heading,desc,notice])assert.ok(ratio(await rgb(loc,'color'),bg)>=4.5,'Text contrast >= 4.5:1');
+   assert.deepEqual(await rgb(section,'borderTopColor'),[64,86,73]);
+   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
    assert.equal(await section.getByText('Toán học DEMO - Cơ bản',{exact:true}).count(),1);
    assert.equal(await section.getByRole('button',{name:'Trang trước'}).isDisabled(),true);
    assert.equal(await section.getByRole('button',{name:'Trang sau'}).isDisabled(),true);
@@ -91,12 +88,12 @@ for(const [name,engine,options] of [
    await section.getByRole('button',{name:'Tải lại bảng điểm từ D1'}).click();
    await page.getByText('Không tải được kết quả DEMO.',{exact:true}).waitFor();
    assert.equal(await section.getByText('Toán học DEMO - Cơ bản',{exact:true}).count(),0);
-   if(!name.includes('desktop'))assert.ok(ratio(await rgb(notice,'color'),bg)>=4.5,'Error contrast');
+   assert.ok(ratio(await rgb(notice,'color'),bg)>=4.5,'Error contrast');
    await toggle.click();await page.waitForFunction(()=>document.querySelector('.td3-shell').dataset.td3Theme==='light');
    assert.deepEqual(await rgb(section,'backgroundColor'),before);
    await render('?off');assert.equal(await toggle.count(),0);assert.equal(await shell.getAttribute('data-td3-theme'),null);assert.deepEqual(await rgb(section,'backgroundColor'),before);
    await render('?admin');await toggle.click();await page.waitForFunction(()=>document.querySelector('.td3-shell').dataset.td3Theme==='dark');
-   assert.equal(await section.count(),0);assert.deepEqual(await rgb(page.locator('section'),'backgroundColor'),before,'Admin scope unchanged');
+   assert.equal(await section.count(),0);assert.deepEqual(await rgb(page.locator('section'),'backgroundColor'),[23,39,31],'Admin dark history also readable');
    assert.deepEqual(errors,[]);
   }finally{await browser.close()}
  });

@@ -250,6 +250,10 @@ jobs:
           npm install --prefix "$PHASE11_PLAYWRIGHT_DIR" --no-save --package-lock=false --ignore-scripts playwright@1.56.1
           node "$PHASE11_PLAYWRIGHT_DIR/node_modules/playwright/cli.js" install --with-deps chromium
           node --test tests/phase11-single-view-browser.test.mjs
+      - name: Phase 11E dark mode opt-in and real Chromium preference (local fixture only)
+        run: |
+          export PHASE11_PLAYWRIGHT_DIR="$RUNNER_TEMP/phase11-playwright"
+          node --test tests/phase11-dark-mode.test.mjs tests/phase11-dark-mode-browser.test.mjs
       - name: Phase 8B runtime source inventory and Owner integration gate (offline)
         run: node --test tests/phase8b-owner-runtime-inventory.test.mjs
       - name: Phase 8B runtime Owner diagnostic and all legacy endpoint fences (offline)

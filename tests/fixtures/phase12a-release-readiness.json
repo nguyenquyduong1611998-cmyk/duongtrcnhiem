@@ -1,7 +1,7 @@
 {
   "baseline": "e71041e759e571c2678d2a848d839d536711f1d5",
   "branch": "feature/staging-demo-quiz-pilot",
-  "sourceInventoryBlob": "478c5eb33ae4ac85142436abed5474b83971504c",
+  "sourceInventoryBlob": "3ee2aaa224fec4741885002b8e5b8a519af520e6",
   "scopeCounts": {
     "root": 17,
     "functions": 67,
@@ -27,7 +27,7 @@
       "id": "AUTH-02",
       "phase": "12B",
       "status": "BLOCKED",
-      "finding": "Phase9 bank, draft management, publication and Phase10 result reads have locked proof-fenced pilots; remaining legacy endpoints, UI proof integration and transfer policy require completion; not a complete cutover.",
+      "finding": "Phase9 bank, drafts, publication, Phase10 results and DEMO schema preflight have locked proof-fenced pilots; older independently gated pilots, UI proof, transfer policy and full role matrix need integration verification; not a complete cutover.",
       "evidence": "functions/api/phase9/admin/exam-drafts.js",
       "exit": "role matrix, owner transfer/revocation and stale token denial across every route"
     },
@@ -97,5 +97,5 @@
     }
   ],
   "originalSourceInventoryBlob": "8172ba07d13b2724f258dccf96c8e0948364efc6",
-  "inventoryReviewedAtBase": "f757d1f15b02a8a7a7c6406a2cb4c53ee0b60a80"
+  "inventoryReviewedAtBase": "9d973de11f451acaea99ac6cf4d4a7a4b2218719"
 }

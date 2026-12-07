@@ -1,6 +1,8 @@
 // PHASE 4D — staging-only, read-only schema inspection for the DEMO quiz.
 // No DDL/DML, backups, Admin secrets, table rows or account identifiers are
 // returned. This is a PREPARED probe, not a staging deployment.
+import {readOwnerDirectoryRows} from './phase8b-owner-directory-results-read.mjs';
+import {ownerDraftFenceBindings} from './phase6-synthetic-admin-drafts.mjs';
 const REQUIRED={
   demo_students:['username','firebase_uid','password_salt','password_hash','active'],
   login_attempts:['username','failures','first_failed','locked_until'],
@@ -41,13 +43,33 @@ function safeCount(row){
   return n;
 }
 
-export async function inspectStagingDemoQuizSchema(db,{profile='canonical'}={}) {
+// Server-only optional context from verifyOwnerDraftWriteContext. No client SQL.
+const DENIED=Symbol('OWNER_DENIED');
+export async function inspectStagingDemoQuizSchema(db,{profile='canonical',fence}={}) {
+  if(fence!==undefined&&(!ownerDraftFenceBindings(fence)||profile!=='preview-demo'))return null;
+  try{return await inspect(db,profile,fence);}
+  catch(e){if(e===DENIED)return null;throw e;}
+}
+async function inspect(db,profile,fence) {
   // The isolated branch Preview uses only the two DEMO auth tables.
   // Canonical staging retains the stricter unit_accounts requirement.
   if(profile!=='canonical'&&profile!=='preview-demo')
     throw new Error('INVALID_PREFLIGHT_PROFILE');
   if(!db?.prepare)throw new Error('MISSING_STAGING_D1');
-  const objects=await all(db,
+  const guard=async(sql)=>{
+    const result=await readOwnerDirectoryRows(db,sql,[],'',fence);
+    if(result===null)throw DENIED;
+    return result;
+  };
+  const confirm=async()=>{const r=await guard('SELECT 1 AS confirmed');if(r.length!==1||r[0].confirmed!==1)throw DENIED;};
+  const inspectAll=async(sql)=>{
+    if(fence===undefined)return all(db,sql);
+    // PRAGMA exposes only fixed schema metadata, never table row contents.
+    // Bracket the metadata query with tuple/deadline checks and fence every SELECT.
+    if(sql.startsWith('PRAGMA ')){await confirm();const r=await all(db,sql);await confirm();return r;}
+    return guard(sql);
+  };
+  const objects=await inspectAll(
     "SELECT name,type,tbl_name,sql FROM sqlite_master "+
     "WHERE name IN ('demo_students','login_attempts','unit_accounts',"+
     "'synthetic_graded_attempts','synthetic_graded_attempts_by_date',"+
@@ -67,11 +89,11 @@ export async function inspectStagingDemoQuizSchema(db,{profile='canonical'}={}) 
     let fieldsValid=false;
     if(exists){
       fieldsValid=hasAll(columns(
-        await all(db,"PRAGMA table_info('"+name+"')")),
+        await inspectAll("PRAGMA table_info('"+name+"')")),
         REQUIRED[name],
       );
       if(fieldsValid){
-        const values=await all(db,countQuery[name]);
+        const values=await inspectAll(countQuery[name]);
         if(values.length!==1)throw new Error('INVALID_INSPECTION_COUNT');
         counts[name]=safeCount(values[0]);
       }
@@ -103,7 +125,7 @@ export async function inspectStagingDemoQuizSchema(db,{profile='canonical'}={}) 
   let scoreFieldsValid=false,foreignKeyValid=false,constraintsValid=false,scoreRows=null;
   if(newTable){
     scoreFieldsValid=hasAll(
-      columns(await all(db,"PRAGMA table_info('synthetic_graded_attempts')")),
+      columns(await inspectAll("PRAGMA table_info('synthetic_graded_attempts')")),
       SCORE_COLUMNS,
     );
     const schema=tableMeta.sql||'';
@@ -113,13 +135,13 @@ export async function inspectStagingDemoQuizSchema(db,{profile='canonical'}={}) 
       /CHECK\s*\(\s*marker\s*=\s*'SYNTHETIC_ONLY'\s*\)/i.test(schema)&&
       /answer_index\s*=\s*1\s+AND\s+score\s*=\s*10/i.test(schema)&&
       /answer_index\s*<>\s*1\s+AND\s+score\s*=\s*0/i.test(schema);
-    const fk=await all(db,
+    const fk=await inspectAll(
       "PRAGMA foreign_key_list('synthetic_graded_attempts')");
     foreignKeyValid=fk.some(row=>row?.table==='demo_students'&&
       row.from==='firebase_uid'&&row.to==='firebase_uid'&&
       row.on_delete==='CASCADE');
     if(scoreFieldsValid){
-      const count=await all(db,countQuery.synthetic_graded_attempts);
+      const count=await inspectAll(countQuery.synthetic_graded_attempts);
       if(count.length!==1)throw new Error('INVALID_INSPECTION_COUNT');
       scoreRows=safeCount(count[0]);
     }
@@ -132,6 +154,7 @@ export async function inspectStagingDemoQuizSchema(db,{profile='canonical'}={}) 
   const status= !baselineReady||collision||
       (newTable&&!syntheticSchemaComplete) ?
     'BLOCKED' : newTable?'SYNTHETIC_SCHEMA_PRESENT':'REVIEW_MIGRATION_ONLY';
+  if(fence!==undefined)await confirm();
   return {
     mode:'read-only-staging-preflight',
     profile,

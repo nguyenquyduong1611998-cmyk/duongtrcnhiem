@@ -1,7 +1,7 @@
 {
   "baseline": "e71041e759e571c2678d2a848d839d536711f1d5",
   "branch": "feature/staging-demo-quiz-pilot",
-  "sourceInventoryBlob": "1426350198acd3835544168228eaa8cbd097c171",
+  "sourceInventoryBlob": "478c5eb33ae4ac85142436abed5474b83971504c",
   "scopeCounts": {
     "root": 17,
     "functions": 67,
@@ -27,7 +27,7 @@
       "id": "AUTH-02",
       "phase": "12B",
       "status": "BLOCKED",
-      "finding": "Phase9 bank and draft management have locked proof-fenced pilots; fixed Google Admin UID remains in publication/results and UI; owner epoch pilot is not a complete cutover.",
+      "finding": "Phase9 bank, draft management, publication and Phase10 result reads have locked proof-fenced pilots; remaining legacy endpoints, UI proof integration and transfer policy require completion; not a complete cutover.",
       "evidence": "functions/api/phase9/admin/exam-drafts.js",
       "exit": "role matrix, owner transfer/revocation and stale token denial across every route"
     },
@@ -97,5 +97,5 @@
     }
   ],
   "originalSourceInventoryBlob": "8172ba07d13b2724f258dccf96c8e0948364efc6",
-  "inventoryReviewedAtBase": "79675de531b50f7999f5acbbb5509a2c9a199b1a"
+  "inventoryReviewedAtBase": "f757d1f15b02a8a7a7c6406a2cb4c53ee0b60a80"
 }

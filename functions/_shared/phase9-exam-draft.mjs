@@ -19,9 +19,9 @@ const notFound=()=>json({error:'NOT_FOUND'},404);
 const cols='exam_id,source_version,title,minutes,selection_mode,indices_json,questions_json,created_at';
 // Fixed server SQL only. A left join distinguishes authorized empty data from denied access.
 const DENIED=Symbol('OWNER_DENIED');
-const clause=scope=>scope?' AND '+OWNER_FENCE:'';
-const bindings=scope=>scope?scope.args:[];
-async function readRows(db,sql,params,scope,order=''){
+export const clause=scope=>scope?' AND '+OWNER_FENCE:'';
+export const bindings=scope=>scope?scope.args:[];
+export async function readRows(db,sql,params,scope,order=''){
  if(!scope){const s=db.prepare(sql);return (params.length?s.bind(...params):s).all();}
  const r=await db.prepare('SELECT q.* FROM (SELECT 1 AS allowed WHERE '+OWNER_FENCE+') a LEFT JOIN (SELECT x.*,1 AS owner_present FROM ('+sql+') x) q ON 1=1'+order).bind(...scope.args,...params).all();
  const t=Math.floor(Date.now()/1000);
@@ -31,7 +31,7 @@ async function readRows(db,sql,params,scope,order=''){
  if(r.results.some(x=>x.owner_present!==1))throw Error('READ_FAILED');
  return {...r,results:r.results.map(({owner_present,...x})=>x)};
 }
-async function first(db,sql,params,scope){
+export async function first(db,sql,params,scope){
  if(!scope){const s=db.prepare(sql);return (params.length?s.bind(...params):s).first();}
  const r=await readRows(db,sql,params,scope);
  if(r.results.length>1)throw Error('READ_FAILED');
@@ -61,12 +61,16 @@ function receipt(row,data){
  if(exam.sourceVersion!==data.sourceVersion||exam.title!==data.title||exam.minutes!==data.minutes||exam.mode!==data.mode||JSON.stringify(exam.indices)!==JSON.stringify(data.indices))return conflict('EXAM_ID_CONFLICT');
  return json({examId:exam.examId,sourceVersion:exam.sourceVersion,createdAt:exam.createdAt});
 }
-export async function handlePhase9ExamDraft(db,data,manageEnabled=false,fence){
+// Only server-verified proof contexts may be passed here; never take a client-supplied fence.
+export async function withOwnerDraftFence(fence,fn){
  const args=fence===undefined?null:ownerDraftFenceBindings(fence);
  if(fence!==undefined&&!args)return json({error:'ADMIN_AUTH_REQUIRED'},403);
  const scope=args?{args,fence}:null;
- try{return await handle(db,data,manageEnabled,scope);}
+ try{return await fn(scope);}
  catch(e){if(e===DENIED)return json({error:'ADMIN_AUTH_REQUIRED'},403);throw e;}
+}
+export async function handlePhase9ExamDraft(db,data,manageEnabled=false,fence){
+ return withOwnerDraftFence(fence,scope=>handle(db,data,manageEnabled,scope));
 }
 async function handle(db,data,manageEnabled,scope){
  if(['manage-get','edit','copy','delete'].includes(data?.action))return manageEnabled?manage(db,data,scope):invalid();

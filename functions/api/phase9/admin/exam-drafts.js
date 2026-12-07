@@ -33,23 +33,23 @@ export async function onRequestPost({request,env}){
   let data;
   try{data=await readBoundedDraftRequest(request);}
   catch(e){return e?.message==='BODY_TOO_LARGE'?json({error:'BODY_TOO_LARGE'},413):json({error:'INVALID_REQUEST'},400);}
+  let fence;
   if(pilot){
-   // Keep publication and result routes closed until independently fenced.
-   if(!['list','get','create','manage-get','edit','copy','delete'].includes(data?.action))return ownerMaintenanceResponse();
+   if(!['list','get','create','manage-get','edit','copy','delete','publication-list','publish','publish-configured','withdraw','results-list'].includes(data?.action))return ownerMaintenanceResponse();
    if(typeof data.proof!=='string')return json({error:'ADMIN_AUTH_REQUIRED'},403);
    const {proof,...draft}=data;
-   const fence=await verifyOwnerDraftWriteContext(request,env,proof);
+   fence=await verifyOwnerDraftWriteContext(request,env,proof);
    if(!fence)return json({error:'ADMIN_AUTH_REQUIRED'},403);
-   return await handlePhase9ExamDraft(bound.AUTH_DB,draft,env.PHASE9_EXAM_MANAGE_ENABLED==='true',fence);
+   data=draft;
   }
   if(data?.action==='results-list'){
    if(env.PHASE10_ADMIN_RESULTS_ENABLED!=='true'||env.PHASE10_EXAM_SESSION_ENABLED!=='true'||env.PHASE10_EXAM_SUBMISSION_ENABLED!=='true')return json({error:'NOT_FOUND'},404);
-   return await handlePhase10AdminResults(bound.AUTH_DB,data);
+   return await handlePhase10AdminResults(bound.AUTH_DB,data,fence);
   }
   if(['publication-list','publish','publish-configured','withdraw'].includes(data?.action)){
    if(env.PHASE9_EXAM_PUBLICATION_ENABLED!=='true')return json({error:'NOT_FOUND'},404);
-   return await handlePhase9Publication(bound.AUTH_DB,data,env.PHASE10_EXAM_POLICY_ENABLED==='true'&&env.PHASE10_EXAM_SESSION_ENABLED==='true'&&env.PHASE10_EXAM_SUBMISSION_ENABLED==='true');
+   return await handlePhase9Publication(bound.AUTH_DB,data,env.PHASE10_EXAM_POLICY_ENABLED==='true'&&env.PHASE10_EXAM_SESSION_ENABLED==='true'&&env.PHASE10_EXAM_SUBMISSION_ENABLED==='true',fence);
   }
-  return await handlePhase9ExamDraft(bound.AUTH_DB,data,env.PHASE9_EXAM_MANAGE_ENABLED==='true');
+  return await handlePhase9ExamDraft(bound.AUTH_DB,data,env.PHASE9_EXAM_MANAGE_ENABLED==='true',fence);
  }catch{return failSafe();}
 }

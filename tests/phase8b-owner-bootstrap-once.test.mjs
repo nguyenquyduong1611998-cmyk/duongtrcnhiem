@@ -250,3 +250,75 @@ test('PR126 exam write rechecks authority inside SQL after an authorized read',a
   assert.equal(r.status,409);assert.equal(db.prepare('SELECT revision FROM phase9_exam_drafts').get().revision,1);
  }finally{db.close()}
 });
+
+import {handlePhase9Publication,handlePhase9StudentCatalog} from '../functions/_shared/phase9-exam-publication.mjs';
+import {handlePhase10AdminResults} from '../functions/_shared/phase10-admin-results.mjs';
+function publicationFixture(db){
+ db.exec('PRAGMA foreign_keys=ON');
+ for(const p of ['d1-staging-schema','d1-phase8b-preview-owner-nominations','d1-phase9c-exam-drafts','d1-phase9c-exam-management','d1-phase9c-exam-publication','d1-phase10a-exam-sessions','d1-phase10b-exam-results','d1-phase10d-exam-policy'])db.exec(readFileSync('serverless/'+p+'.sql','utf8'));
+ installPast(db);
+ const examId='p9_exam_'+id(71),examId2='p9_exam_'+id(72),bank=JSON.stringify([{text:'Synthetic?',options:['A','B','C','D'],correctIndex:0,explanation:''}]);
+ for(const eid of [examId,examId2])db.prepare("INSERT INTO phase9_exam_drafts VALUES(?,1,'Synthetic',10,'manual','[0]',?,unixepoch(),1)").run(eid,bank);
+ const a=rows(db)[0],t=stamp(),f={uid:a.owner_uid,epoch:a.authority_epoch,changedAt:a.changed_at,notBefore:t,deadline:t+5};
+ return {examId,examId2,f};
+}
+function publicationAdapter(db,beforeWrite=()=>{}){
+ return {prepare(q){const s=db.prepare(q);const wrap=args=>({async first(){return s.get(...args)??null},async all(){return {success:true,results:s.all(...args)}},async run(){beforeWrite(q);return {success:true,meta:{changes:Number(s.run(...args).changes)}}}});return {...wrap([]),bind(...args){return wrap(args)}}}};
+}
+test('PR127 fenced publication and configured policy, withdrawal, read-only results and student isolation',async()=>{
+ const db=new DatabaseSync(':memory:');
+ try{
+  const {examId,examId2,f}=publicationFixture(db),adapter=publicationAdapter(db);
+  const publish={action:'publish',examId,revision:1,synthetic:true},publicationId=examId+':1';
+  const configured={action:'publish-configured',examId:examId2,revision:1,synthetic:true,policy:{count:1,shuffleQuestions:false,shuffleOptions:false}};
+  const list={action:'publication-list'},withdraw={action:'withdraw',publicationId,synthetic:true},report={action:'results-list'};
+  const pub=(data,fence=f,enabled=true)=>handlePhase9Publication(adapter,data,enabled,fence);
+  const reportCall=(fence=f)=>handlePhase10AdminResults(adapter,report,fence);
+  assert.deepEqual(await (await pub(list)).json(),{publications:[]});
+  assert.deepEqual((await (await reportCall()).json()).rows,[]);
+  for(const bad of [null,{...f,uid:next},{...f,epoch:2},{...f,notBefore:f.notBefore-10,deadline:f.notBefore-6}]){
+   for(const data of [list,publish,configured,withdraw])assert.equal((await pub(data,bad)).status,403);
+   assert.equal((await reportCall(bad)).status,403);
+  }
+  assert.equal(db.prepare('SELECT count(*) n FROM phase9_exam_publications').get().n,0);
+  assert.equal((await pub(publish)).status,200);
+  assert.equal((await pub(publish)).status,200);
+  assert.equal((await pub(configured,f,false)).status,404);
+  assert.equal((await pub(configured)).status,200);
+  assert.equal((await pub({...configured,policy:{...configured.policy,shuffleOptions:true}})).status,409);
+  const uid='student_'+'a'.repeat(32),sid='p10_session_'+id(74);
+  db.prepare("INSERT INTO demo_students(username,firebase_uid,password_salt,password_hash,created_at) VALUES('test_hv_aaaaaaaaaaaa',?,'fixture','fixture',1)").run(uid);
+  db.prepare("INSERT INTO phase10_exam_sessions VALUES(?,?,?,1,unixepoch(),unixepoch()+600,'[[0,0,1,2,3]]','[0]',1)").run(sid,uid,publicationId);
+  db.prepare("INSERT INTO phase10_exam_results VALUES(?,1,'[0]',1,1,1,100,'manual',unixepoch())").run(sid);
+  const before=db.prepare('SELECT * FROM phase10_exam_results').all();
+  const r=await reportCall();assert.equal(r.status,200);const row=(await r.json()).rows[0];assert.equal(row.result.score,10);assert.equal(row.username,'test_hv_aaaaaaaaaaaa');assert.equal(Object.hasOwn(row,'answers_json'),false);assert.equal(Object.hasOwn(row,'student_uid'),false);
+  assert.equal((await pub(withdraw)).status,200);
+  assert.equal((await pub(withdraw)).status,200);
+  const catalog=await (await handlePhase9StudentCatalog(adapter,{action:'list'})).json();
+  assert.equal(catalog.publications.length,1);assert.equal(catalog.publications[0].publicationId,examId2+':1');assert.equal(Object.hasOwn(catalog.publications[0],'policy'),false);
+  nominate(db);db.prepare(insertReceipt).run(...receiptArgs(db));
+  const snapshot=db.prepare('SELECT * FROM phase9_exam_publications').all();
+  for(const data of [list,publish,configured,{...withdraw,publicationId:examId2+':1'}])assert.equal((await pub(data)).status,403);
+  assert.equal((await reportCall()).status,403);
+  assert.deepEqual(db.prepare('SELECT * FROM phase9_exam_publications').all(),snapshot);
+  assert.deepEqual(db.prepare('SELECT * FROM phase10_exam_results').all(),before);
+  assert.equal((await handlePhase9StudentCatalog(adapter,{action:'list'})).status,200);
+ }finally{db.close()}
+});
+test('PR127 Owner transfer between read and publication write prevents insert or withdrawal',async()=>{
+ for(const action of ['publish','publish-configured','withdraw']){
+  const db=new DatabaseSync(':memory:');
+  try{
+   const {examId,f}=publicationFixture(db),base=publicationAdapter(db),publish={action:'publish',examId,revision:1,synthetic:true};
+   if(action==='withdraw')assert.equal((await handlePhase9Publication(base,publish,true,f)).status,200);
+   nominate(db);
+   const before=db.prepare('SELECT * FROM phase9_exam_publications').all();
+   let rotated=false;
+   const adapter=publicationAdapter(db,q=>{if(!rotated&&/^(INSERT INTO|UPDATE) phase9_exam_publications/.test(q)){db.prepare(insertReceipt).run(...receiptArgs(db));rotated=true;}});
+   const data=action==='withdraw'?{action,publicationId:examId+':1',synthetic:true}:action==='publish-configured'?{...publish,action,policy:{count:1,shuffleQuestions:false,shuffleOptions:true}}:publish;
+   assert.equal((await handlePhase9Publication(adapter,data,true,f)).status,403);
+   assert.equal(rotated,true);
+   assert.deepEqual(db.prepare('SELECT * FROM phase9_exam_publications').all(),before);
+  }finally{db.close()}
+ }
+});

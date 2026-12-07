@@ -281,7 +281,7 @@
     "functions/_shared/phase8b-owner-cutover-lock.mjs": "e4bbb0911fffeeef6f0e00b34d47abcee45edc65",
     "functions/_shared/phase8b-owner-directory-results-read.mjs": "544093ff8a9b88f8e5f0dbeaee4ea2396e3f7518",
     "functions/_shared/phase8b-owner-invite-tenure.mjs": "9bd8bac667f5f2bfd655da814d7c3bf913d836a6",
-    "functions/_shared/phase8b-owner-nomination-tenure.mjs": "0bd645e2c4a0a36054c2d85034b413dd916c12fc",
+    "functions/_shared/phase8b-owner-nomination-tenure.mjs": "5ce1ccc2d46292af337d1ef52144ffc5cf340446",
     "functions/_shared/phase8b-owner-nominations.mjs": "2cb977e9c919e1ff93ae17c77a4fa7b35ad50c35",
     "functions/_shared/phase8b-owner-observer-management.mjs": "06233d8666d9bbaa4bfa816572ecf5a11f2b5879",
     "functions/_shared/phase8b-owner-role-discovery.mjs": "5cc46d935d3b62866921b6b777ab8d7ffd6a6a71",

@@ -30,7 +30,7 @@ async function commitOwnerTransfer(request,env,db,data){
     env.PHASE8B_OWNER_CUTOVER_LOCK!=='locked'||
     typeof env.PHASE8B_OWNER_CUTOVER_CHECKPOINT!=='string'||
     !env.PHASE8B_OWNER_CUTOVER_CHECKPOINT||db!==env.AUTH_DB_PREVIEW)
-  return json({error:'NOT_FOUND'},404);
+  return ownerReadDenied(); // Preserve pre-PR130 denial contract, no SQL or auth.
  const fields=['action','nominationId','candidateUid','acceptedAt','operationId','confirmation'];
  if(!exact(data,[...fields,'proof'])||!validId(data.nominationId)||!validId(data.operationId)||
     !uidOK(data.candidateUid)||data.candidateUid===ADMIN_UID||!positive(data.acceptedAt)||

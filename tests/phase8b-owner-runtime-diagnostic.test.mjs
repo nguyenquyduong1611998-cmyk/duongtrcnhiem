@@ -499,8 +499,13 @@ test('retained cutover lock or checkpoint prevents legacy fallback at all 15 act
  test('PR130 locked transfer is default OFF; current Owner commits a fresh accepted nomination exactly once, then old checkpoint denies all Owner routes',async()=>{
    const f=await lockedFixture();try{
      const {body,candidate}=await acceptedNomination(f),before=f.snapshot();
-     dualLookup(f);assert.equal((await f.call(nominationRoute,root,body)).status,404);
-     dualLookup(f);assert.equal((await f.call(nominationRoute,root,body,{...transferFlag,PHASE8B_OWNER_CUTOVER_CHECKPOINT:undefined})).status,404);
+     const counts=f.counts();
+     for(const over of [{},{PHASE8B_OWNER_TRANSFER_PILOT_ENABLED:'false'},{...transferFlag,PHASE8B_OWNER_CUTOVER_CHECKPOINT:undefined},{...transferFlag,PHASE8B_OWNER_CUTOVER_LOCK:'off'}]){
+       dualLookup(f);const denial=await f.call(nominationRoute,root,body,over);
+       assert.equal(denial.status,403);assert.deepEqual(await denial.json(),{error:'ADMIN_AUTH_REQUIRED'});
+       assert.equal(lookupCalls.length,0);
+     }
+     assert.deepEqual(f.counts(),counts);
      assert.deepEqual(f.snapshot(),before);
      dualLookup(f);assert.equal((await f.call(nominationRoute,candidate,body,transferFlag)).status,403);
      assert.deepEqual(f.snapshot(),before);

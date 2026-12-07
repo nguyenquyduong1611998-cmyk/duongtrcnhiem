@@ -91,3 +91,85 @@ test('existing diagnostic rejects an empty row even after failed bootstrap repla
     assert.equal(await inspectBootstrapAuthorityDraft(adapter),null);
   }finally{db.close();}
 });
+
+const candidateSQL=readFileSync('serverless/d1-phase12b-preview-owner-authority.sql','utf8');
+const stamp=()=>Math.floor(Date.now()/1000);
+const id=n=>n.toString(16).padStart(32,'0');
+function schemaFixture(fn){return fixture(db=>{
+ db.exec('PRAGMA foreign_keys=ON');
+ for(const p of ['google-admin-roles','google-admin-invites','owner-nominations'])db.exec(readFileSync('serverless/d1-phase8b-preview-'+p+'.sql','utf8'));
+ db.exec(readFileSync('serverless/d1-staging-schema.sql','utf8'));
+ db.exec("INSERT INTO demo_students(username,firebase_uid,password_salt,password_hash,created_at) VALUES ('test_hv_aaaaaaaaaaaa','student_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa','fixture','fixture',1)");
+ return fn(db);
+});}
+function install(db){apply(db,candidateSQL);}
+function installPast(db){
+ // Shift only the bootstrap clock in this local fixture; all transfer guards unchanged.
+ const shifted=candidateSQL.replace('NEW.changed_at<>unixepoch()','NEW.changed_at<>unixepoch()-100').replace(/1,unixepoch\(\)\);\s*$/,'1,unixepoch()-100);');
+ assert.notEqual(shifted,candidateSQL);apply(db,shifted);
+}
+function nominate(db,n=1,patch={}){
+ const t=stamp(),r={owner:ADMIN_UID,candidate:next,state:'accepted',created:t-70,accepted:t-30,expires:t+1730,...patch};
+ db.prepare('INSERT INTO preview_owner_nominations VALUES (?,?,?,?,?,?,?,?,?)').run(id(n),id(n+100).padStart(64,'0'),id(n+200).padStart(64,'0'),r.owner,r.created,r.expires,r.state,r.candidate,r.accepted);
+}
+function receiptArgs(db,n=1,patch={}){
+ const a=rows(db)[0],r={op:id(n+1000),nom:id(n),old:a.owner_uid,new:next,oldEpoch:a.authority_epoch,newEpoch:a.authority_epoch+1,oldTime:a.changed_at,time:stamp(),allowed:1,...patch};
+ return Object.values(r);
+}
+const insertReceipt='INSERT INTO preview_owner_transfer_receipts VALUES (?,?,?,?,?,?,?,?,?)';
+const receiptRows=db=>db.prepare('SELECT * FROM preview_owner_transfer_receipts').all();
+test('PR124 installs one bootstrap and empty receipts, preserves existing data and rejects repeat',()=>schemaFixture(db=>{
+ const snapshot=()=>['demo_students','preview_owner_nominations','preview_google_admin_roles','preview_google_admin_invites'].map(p=>db.prepare('SELECT * FROM '+p).all());
+ nominate(db);const before=snapshot();install(db);
+ assert.equal(rows(db).length,1);assert.equal(rows(db)[0].owner_uid,ADMIN_UID);assert.equal(rows(db)[0].authority_epoch,1);
+ assert.deepEqual(receiptRows(db),[]);assert.deepEqual(snapshot(),before);
+ assert.equal(db.prepare("SELECT count(*) n FROM sqlite_master WHERE type='trigger' AND name LIKE 'phase12_owner_%'").get().n,10);
+ assert.throws(()=>install(db));assert.deepEqual(snapshot(),before);
+ assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(),[]);
+}));
+test('PR124 bootstrap cannot be replaced, removed or directly promoted',()=>schemaFixture(db=>{
+ install(db);const before=rows(db);
+ assert.throws(()=>db.prepare('INSERT OR REPLACE INTO preview_owner_authority VALUES (1,?,1,unixepoch())').run(ADMIN_UID));
+ assert.throws(()=>db.exec('DELETE FROM preview_owner_authority'));
+ assert.throws(()=>db.prepare('UPDATE preview_owner_authority SET owner_uid=?,authority_epoch=2,changed_at=changed_at+1').run(next));
+ assert.deepEqual(rows(db),before);
+}));
+test('PR124 requires nomination table and rolls back partial local migration',()=>fixture(db=>{
+ assert.throws(()=>apply(db,candidateSQL));
+ assert.equal(exists(db),0);
+ assert.equal(db.prepare("SELECT count(*) n FROM sqlite_master WHERE name='preview_owner_transfer_receipts'").get().n,0);
+}));
+test('PR124 valid receipt rotates authority and protects consumed history, including REPLACE',()=>schemaFixture(db=>{
+ installPast(db);nominate(db);nominate(db,2);const args=receiptArgs(db);db.prepare(insertReceipt).run(...args);
+ assert.equal(rows(db)[0].owner_uid,next);assert.equal(rows(db)[0].authority_epoch,2);
+ assert.equal(rows(db)[0].changed_at,receiptRows(db)[0].transferred_at);
+ assert.throws(()=>db.prepare(insertReceipt.replace('INSERT','INSERT OR REPLACE')).run(...args));
+ assert.throws(()=>db.exec('UPDATE preview_owner_transfer_receipts SET allowed=1'));
+ assert.throws(()=>db.exec('DELETE FROM preview_owner_transfer_receipts'));
+ assert.throws(()=>db.prepare("UPDATE preview_owner_nominations SET state='cancelled' WHERE nomination_id=?").run(id(1)));
+ assert.throws(()=>db.prepare('DELETE FROM preview_owner_nominations WHERE nomination_id=?').run(id(1)));
+ assert.throws(()=>db.prepare('INSERT OR REPLACE INTO preview_owner_nominations SELECT * FROM preview_owner_nominations WHERE nomination_id=?').run(id(1)));
+ assert.throws(()=>db.prepare('UPDATE OR REPLACE preview_owner_nominations SET nomination_id=? WHERE nomination_id=?').run(id(1),id(2)));
+ assert.throws(()=>db.prepare('UPDATE OR REPLACE preview_owner_nominations SET code_hash=? WHERE nomination_id=?').run(id(101).padStart(64,'0'),id(2)));
+ assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(),[]);
+ assert.throws(()=>install(db));assert.equal(rows(db)[0].owner_uid,next);assert.equal(receiptRows(db).length,1);
+}));
+test('PR124 rejects prior-tenure, pending, cancelled, expired, wrong candidate and stale epoch receipts',()=>schemaFixture(db=>{
+ installPast(db);const t=stamp();
+ nominate(db,1,{created:t-120,accepted:t-110,expires:t+1680});
+ nominate(db,2,{state:'pending',candidate:null,accepted:null});
+ nominate(db,3,{state:'cancelled'});
+ nominate(db,4,{created:t-1900,accepted:t-1850,expires:t-100});
+ nominate(db,5,{candidate:'syntheticOtherOwner'});nominate(db,6);
+ const before=rows(db);
+ for(const [n,p] of [[1,{}],[2,{}],[3,{}],[4,{}],[5,{}],[6,{oldEpoch:2,newEpoch:3}],[6,{time:t+100}],[6,{old:'wrong'}]])
+  assert.throws(()=>db.prepare(insertReceipt).run(...receiptArgs(db,n,p)));
+ assert.deepEqual(rows(db),before);assert.deepEqual(receiptRows(db),[]);
+ db.prepare(insertReceipt).run(...receiptArgs(db,6));assert.equal(rows(db)[0].authority_epoch,2);
+}));
+test('PR124 rejected authority update also rolls back receipt',()=>schemaFixture(db=>{
+ installPast(db);nominate(db);const before=rows(db);
+ db.exec("CREATE TRIGGER fixture_fail BEFORE UPDATE ON preview_owner_authority BEGIN SELECT RAISE(ABORT,'fixture'); END");
+ assert.throws(()=>db.prepare(insertReceipt).run(...receiptArgs(db)));
+ assert.deepEqual(rows(db),before);assert.deepEqual(receiptRows(db),[]);
+}));

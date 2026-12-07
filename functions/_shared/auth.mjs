@@ -171,7 +171,7 @@ export async function mintFirebaseToken(env,uid,credentialVersion) {
 
 let jwksCache=null, jwksExpiry=0;
 // Signature verification establishes Google identity, not Admin authorization.
-export async function verifiedGoogleIdentity(request,expectedUid) {
+async function verifiedFirebaseIdentity(request,expectedUid,provider,managedEmail) {
   const authorization=request.headers.get('authorization')||'';
   const match=/^Bearer ([A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)$/.exec(authorization);
   if (!match || match[1].length>8192) return null;
@@ -197,7 +197,9 @@ export async function verifiedGoogleIdentity(request,expectedUid) {
       // Preserve legacy test/identity compatibility when auth_time is absent.
       // This is not a fresh-auth or revocation check; those require separate proof.
       (payload.auth_time!==undefined&&(!Number.isSafeInteger(payload.auth_time)||payload.auth_time<=0||payload.auth_time>payload.iat))||
-      payload.firebase?.sign_in_provider!=='google.com') return null;
+      payload.firebase?.sign_in_provider!==provider ||
+      (provider==='password'&&(payload.email!==managedEmail||payload.firebase?.tenant!==undefined||
+        !Number.isSafeInteger(payload.auth_time)||payload.auth_time<=0||now-payload.auth_time>60))) return null;
   try{
     if(!jwksCache || Date.now()>=jwksExpiry){
       // Match the existing student verifier: never follow a signing-key redirect.
@@ -222,9 +224,65 @@ export async function verifiedGoogleIdentity(request,expectedUid) {
     return {uid:payload.sub,emailVerified,email:emailVerified?payload.email:null};
   }catch{return null;}
 }
+export async function verifiedGoogleIdentity(request,expectedUid) {
+  return verifiedFirebaseIdentity(request,expectedUid,'google.com');
+}
+// No password identity is accepted by the Google Admin or ordinary DEMO API verifier.
+export async function verifiedManagedPasswordIdentity(token,uid,email){
+  if(typeof token!=='string'||token.length>8192||!/^student_[a-f0-9]{32}$/.test(uid)||typeof email!=='string')return null;
+  try{return await verifiedFirebaseIdentity({headers:new Headers({authorization:'Bearer '+token})},uid,'password',email);}
+  catch{return null;}
+}
 // All existing Admin endpoints remain bootstrap-only.
 export async function verifiedGoogleAdmin(request) {
   return (await verifiedGoogleIdentity(request,ADMIN_UID))!==null;
+}
+// Existing salt/hash columns are versioned scheme fields; this marker contains
+// no password or hash and intentionally cannot be verified by the legacy KDF.
+// Only an explicitly approved operator may replace a disposable DEMO record's
+// credentials and increment its version. No code here performs that transition.
+export const MANAGED_PASSWORD_MARKER='firebase-password-v1';
+export function isManagedPasswordRow(row){
+  return row?.password_salt===MANAGED_PASSWORD_MARKER||row?.password_hash===MANAGED_PASSWORD_MARKER;
+}
+export async function verifyManagedDemoPassword(env,row,password){
+  const email=env?.PHASE12_MANAGED_DEMO_EMAIL,key=env?.PHASE12_MANAGED_DEMO_API_KEY;
+  if(env?.PHASE12_MANAGED_DEMO_ENABLED!=='true'||env.FIREBASE_PROJECT_ID!==PROJECT_ID||
+     row?.active!==1||row.username!==env.PHASE12_MANAGED_DEMO_USERNAME||
+     row.firebase_uid!==env.PHASE12_MANAGED_DEMO_UID||
+     !/^test_hv_[a-f0-9]{12}$/.test(row.username)||!/^student_[a-f0-9]{32}$/.test(row.firebase_uid)||
+     !Number.isSafeInteger(row.credential_version)||row.credential_version<1||row.credential_version>2147483647||
+     String(row.credential_version)!==env.PHASE12_MANAGED_DEMO_VERSION||
+     row.password_salt!==MANAGED_PASSWORD_MARKER||row.password_hash!==MANAGED_PASSWORD_MARKER||
+     typeof email!=='string'||email.length>254||! /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||
+     email!==email.toLowerCase()||typeof key!=='string'||! /^[A-Za-z0-9_-]{20,100}$/.test(key)||
+     typeof password!=='string'||password.length<1||password.length>128)return false;
+  const controller=new AbortController();
+  const timer=setTimeout(()=>controller.abort(),5000);
+  try{
+    const url='https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key='+encodeURIComponent(key);
+    const r=await fetch(url,{method:'POST',headers:{'content-type':'application/json'},
+      body:JSON.stringify({email,password,returnSecureToken:true}),redirect:'manual',cache:'no-store',signal:controller.signal});
+    if(r.status!==200||r.redirected||controller.signal.aborted||
+       (r.url&&r.url!==url)||!r.body||
+       (r.headers.get('content-type')||'').split(';')[0].trim().toLowerCase()!=='application/json')return false;
+    const reader=r.body.getReader(),bytes=new Uint8Array(32768);
+    let len=0,done=false;
+    try{
+      while(true){
+        const part=await reader.read();
+        if(part.done){done=true;break;}
+        if(!(part.value instanceof Uint8Array)||part.value.length>bytes.length-len)return false;
+        bytes.set(part.value,len);len+=part.value.length;
+      }
+    }finally{if(!done)void reader.cancel().catch(()=>{});reader.releaseLock();}
+    const data=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes.subarray(0,len)));
+    if(!data||Array.isArray(data)||data.localId!==row.firebase_uid||data.email!==email||
+       typeof data.idToken!=='string'||controller.signal.aborted)return false;
+    // Never return or persist the provider's ID token or refresh token.
+    const verified=await verifiedManagedPasswordIdentity(data.idToken,row.firebase_uid,email);
+    return !controller.signal.aborted&&verified?.uid===row.firebase_uid;
+  }catch{return false;}finally{clearTimeout(timer);controller.abort();}
 }
 export const noSecrets=()=>json({error:'SERVER_NOT_CONFIGURED'},503);
 export const failSafe=()=>json({error:'SERVER_UNAVAILABLE'},503);

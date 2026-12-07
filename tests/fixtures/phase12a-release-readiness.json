@@ -1,13 +1,13 @@
 {
   "baseline": "e71041e759e571c2678d2a848d839d536711f1d5",
   "branch": "feature/staging-demo-quiz-pilot",
-  "sourceInventoryBlob": "3e673a083cd33ef88bb5e260ca7f3b891f16b4e2",
+  "sourceInventoryBlob": "12293b00714a73965099a03ef6772bd142529b34",
   "scopeCounts": {
     "root": 17,
     "functions": 67,
     "public": 11,
     "scripts": 11,
-    "serverless": 24,
+    "serverless": 25,
     "src": 76
   },
   "endpointCount": 28,
@@ -97,5 +97,5 @@
     }
   ],
   "originalSourceInventoryBlob": "8172ba07d13b2724f258dccf96c8e0948364efc6",
-  "inventoryReviewedAtBase": "7fb63b361c6a93d8b1b9b30414347e8236d126ab"
+  "inventoryReviewedAtBase": "b5ad822e509710070b803afcfc1f4f8dd7ccffd0"
 }

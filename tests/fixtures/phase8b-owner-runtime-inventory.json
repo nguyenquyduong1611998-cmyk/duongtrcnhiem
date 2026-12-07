@@ -1,5 +1,5 @@
 {
-  "base": "7fb63b361c6a93d8b1b9b30414347e8236d126ab",
+  "base": "b5ad822e509710070b803afcfc1f4f8dd7ccffd0",
   "scope": "Tracked files under functions/, src/, serverless/, public/, scripts/ and repository root files; excludes tests/docs and workflow files.",
   "endpoints": [
     {
@@ -351,6 +351,7 @@
     "serverless/d1-phase10b-exam-results.sql": "bfc0e50609ad834d835e949da26f606df4de0de0",
     "serverless/d1-phase10d-exam-policy.sql": "2e993897df565fba0600387169515dbb4d1cbf8f",
     "serverless/d1-phase12b-managed-demo-directory.sql": "cdb84c6a73c2650acde09310410d8d18c038b58e",
+    "serverless/d1-phase12b-preview-owner-authority.sql": "2e31708ff1f9ec0e644f273dfd1a5b884b596b0d",
     "serverless/d1-phase2-staging-accounts.sql": "08056178f9efe1d8394cbdab4c641c504b7ef960",
     "serverless/d1-phase4-synthetic-graded-quiz.sql": "55d7fc7b782f1eb40f0fe494eb318655048d7db6",
     "serverless/d1-phase5-content-model-draft.sql": "325d59f6b02aafb70f3900c6dd00fad4eb2164df",

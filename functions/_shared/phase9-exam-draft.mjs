@@ -2,6 +2,7 @@
 // Client provides only source version and ordered indices, never answer content.
 // The INSERT atomically checks the exact bank snapshot and capacity.
 import {json,failSafe} from './auth.mjs';
+import {OWNER_FENCE,ownerDraftFenceBindings} from './phase6-synthetic-admin-drafts.mjs';
 import {validateQuestionBankRows,MAX_IMPORT_BYTES} from '../../src/utils/phase9QuestionBankImport.mjs';
 import {buildPhase9ExamPreview} from '../../src/utils/phase9ExamPreview.mjs';
 export const MAX_EXAM_DRAFTS=100;
@@ -16,7 +17,27 @@ const invalid=()=>json({error:'INVALID_REQUEST'},400);
 const conflict=error=>json({error},409);
 const notFound=()=>json({error:'NOT_FOUND'},404);
 const cols='exam_id,source_version,title,minutes,selection_mode,indices_json,questions_json,created_at';
-const read=(db,id)=>db.prepare('SELECT '+cols+' FROM phase9_exam_drafts WHERE exam_id=?').bind(id).first();
+// Fixed server SQL only. A left join distinguishes authorized empty data from denied access.
+const DENIED=Symbol('OWNER_DENIED');
+const clause=scope=>scope?' AND '+OWNER_FENCE:'';
+const bindings=scope=>scope?scope.args:[];
+async function readRows(db,sql,params,scope,order=''){
+ if(!scope){const s=db.prepare(sql);return (params.length?s.bind(...params):s).all();}
+ const r=await db.prepare('SELECT q.* FROM (SELECT 1 AS allowed WHERE '+OWNER_FENCE+') a LEFT JOIN (SELECT x.*,1 AS owner_present FROM ('+sql+') x) q ON 1=1'+order).bind(...scope.args,...params).all();
+ const t=Math.floor(Date.now()/1000);
+ if(r?.success!==true||!Array.isArray(r.results))throw Error('READ_FAILED');
+ if(!r.results.length||t<scope.fence.notBefore||t>scope.fence.deadline)throw DENIED;
+ if(r.results.length===1&&r.results[0].owner_present===null)return {...r,results:[]};
+ if(r.results.some(x=>x.owner_present!==1))throw Error('READ_FAILED');
+ return {...r,results:r.results.map(({owner_present,...x})=>x)};
+}
+async function first(db,sql,params,scope){
+ if(!scope){const s=db.prepare(sql);return (params.length?s.bind(...params):s).first();}
+ const r=await readRows(db,sql,params,scope);
+ if(r.results.length>1)throw Error('READ_FAILED');
+ return r.results[0]??null;
+}
+const read=(db,id,scope)=>first(db,'SELECT '+cols+' FROM phase9_exam_drafts WHERE exam_id=?',[id],scope);
 function canonical(s,allowEmpty=false){
  if(typeof s!=='string'||bytes(s)>MAX_IMPORT_BYTES)return null;
  const checked=validateQuestionBankRows(JSON.parse(s),0,allowEmpty);
@@ -40,16 +61,23 @@ function receipt(row,data){
  if(exam.sourceVersion!==data.sourceVersion||exam.title!==data.title||exam.minutes!==data.minutes||exam.mode!==data.mode||JSON.stringify(exam.indices)!==JSON.stringify(data.indices))return conflict('EXAM_ID_CONFLICT');
  return json({examId:exam.examId,sourceVersion:exam.sourceVersion,createdAt:exam.createdAt});
 }
-export async function handlePhase9ExamDraft(db,data,manageEnabled=false){
- if(['manage-get','edit','copy','delete'].includes(data?.action))return manageEnabled?manage(db,data):invalid();
+export async function handlePhase9ExamDraft(db,data,manageEnabled=false,fence){
+ const args=fence===undefined?null:ownerDraftFenceBindings(fence);
+ if(fence!==undefined&&!args)return json({error:'ADMIN_AUTH_REQUIRED'},403);
+ const scope=args?{args,fence}:null;
+ try{return await handle(db,data,manageEnabled,scope);}
+ catch(e){if(e===DENIED)return json({error:'ADMIN_AUTH_REQUIRED'},403);throw e;}
+}
+async function handle(db,data,manageEnabled,scope){
+ if(['manage-get','edit','copy','delete'].includes(data?.action))return manageEnabled?manage(db,data,scope):invalid();
  if(exact(data,'action')&&data.action==='list'){
-  const r=await db.prepare('SELECT exam_id,source_version,title,minutes,selection_mode,created_at,json_array_length(questions_json) AS question_count FROM phase9_exam_drafts ORDER BY created_at DESC,exam_id ASC LIMIT 101').all();
+  const r=await readRows(db,'SELECT exam_id,source_version,title,minutes,selection_mode,created_at,json_array_length(questions_json) AS question_count FROM phase9_exam_drafts ORDER BY created_at DESC,exam_id ASC LIMIT 101',[],scope,' ORDER BY q.created_at DESC,q.exam_id ASC');
   if(r?.success!==true||!Array.isArray(r.results)||r.results.length>MAX_EXAM_DRAFTS)return failSafe();
   const exams=r.results.map(row=>{const m=metadata(row);return m&&Number.isInteger(row.question_count)&&row.question_count>=1&&row.question_count<=500?{...m,questionCount:row.question_count}:null;});
   return exams.some(x=>!x)?failSafe():json({exams});
  }
  if(exact(data,'action,examId')&&data.action==='get'&&validId(data.examId)){
-  const row=await read(db,data.examId);
+  const row=await read(db,data.examId,scope);
   if(row===null)return notFound();
   const exam=decodePhase9SavedExam(row);
   return exam?json({exam}):failSafe();
@@ -57,9 +85,9 @@ export async function handlePhase9ExamDraft(db,data,manageEnabled=false){
  if(!exact(data,'action,examId,indices,minutes,mode,sourceVersion,synthetic,title')||data.action!=='create'||data.synthetic!==true||
   !validId(data.examId)||!versionOK(data.sourceVersion)||!titleOK(data.title)||!timeOK(data.minutes)||!validIndices(data.indices,data.mode))return invalid();
  // A repeated identical request resolves the original result even if the bank changed.
- const prior=await read(db,data.examId);
+ const prior=await read(db,data.examId,scope);
  if(prior!==null)return receipt(prior,data);
- const bank=await db.prepare('SELECT version,questions_json FROM phase9_question_bank_draft WHERE singleton_id=1').first();
+ const bank=await first(db,'SELECT version,questions_json FROM phase9_question_bank_draft WHERE singleton_id=1',[],scope);
  if(bank===null)return conflict('SOURCE_VERSION_CONFLICT');
  if(!bank||!versionOK(bank.version))return failSafe();
  if(bank.version!==data.sourceVersion)return conflict('SOURCE_VERSION_CONFLICT');
@@ -74,33 +102,33 @@ export async function handlePhase9ExamDraft(db,data,manageEnabled=false){
  const result=await db.prepare(`INSERT INTO phase9_exam_drafts(exam_id,source_version,title,minutes,selection_mode,indices_json,questions_json,created_at)
  SELECT ?,?,?,?,?,?,?,unixepoch() FROM phase9_question_bank_draft
  WHERE singleton_id=1 AND version=? AND questions_json=?
- AND (SELECT COUNT(*) FROM phase9_exam_drafts)<100
- ON CONFLICT(exam_id) DO NOTHING`).bind(data.examId,data.sourceVersion,data.title,data.minutes,data.mode,JSON.stringify(data.indices),snapshot,data.sourceVersion,bank.questions_json).run();
+ AND (SELECT COUNT(*) FROM phase9_exam_drafts)<100${clause(scope)}
+ ON CONFLICT(exam_id) DO NOTHING`).bind(data.examId,data.sourceVersion,data.title,data.minutes,data.mode,JSON.stringify(data.indices),snapshot,data.sourceVersion,bank.questions_json,...bindings(scope)).run();
  if(result?.success!==true||![0,1].includes(result.meta?.changes))return failSafe();
- const saved=await read(db,data.examId);
+ const saved=await read(db,data.examId,scope);
  if(saved!==null)return receipt(saved,data);
  if(result.meta.changes===1)return failSafe();
  // No insert: distinguish capacity only if source still matches.
- const latest=await db.prepare('SELECT version,questions_json FROM phase9_question_bank_draft WHERE singleton_id=1').first();
+ const latest=await first(db,'SELECT version,questions_json FROM phase9_question_bank_draft WHERE singleton_id=1',[],scope);
  if(!latest||latest.version!==bank.version||latest.questions_json!==bank.questions_json)return conflict('SOURCE_VERSION_CONFLICT');
- const count=await db.prepare('SELECT COUNT(*) AS n FROM phase9_exam_drafts').first();
+ const count=await first(db,'SELECT COUNT(*) AS n FROM phase9_exam_drafts',[],scope);
  return Number.isInteger(count?.n)&&count.n>=MAX_EXAM_DRAFTS?conflict('EXAM_LIMIT_REACHED'):failSafe();
 }
 
 // Revision is separate from source version. All mutations use an atomic CAS.
 // Deleted IDs remain retired by SQL triggers, including when management is OFF.
 const revisionOK=x=>Number.isInteger(x)&&x>=1&&x<=2147483647;
-const readManaged=(db,id)=>db.prepare('SELECT '+cols+',revision FROM phase9_exam_drafts WHERE exam_id=?').bind(id).first();
+const readManaged=(db,id,scope)=>first(db,'SELECT '+cols+',revision FROM phase9_exam_drafts WHERE exam_id=?',[id],scope);
 const stale=()=>conflict('EXAM_REVISION_CONFLICT');
-const retired=async(db,id)=>!!await db.prepare('SELECT exam_id FROM phase9_exam_retired_ids WHERE exam_id=?').bind(id).first();
-async function manage(db,data){
+const retired=async(db,id,scope)=>!!await first(db,'SELECT exam_id FROM phase9_exam_retired_ids WHERE exam_id=?',[id],scope);
+async function manage(db,data,scope){
  const action=data.action;
  const keys=action==='manage-get'?'action,examId':action==='edit'?'action,examId,minutes,revision,synthetic,title':action==='copy'?'action,examId,newExamId,revision,synthetic,title':action==='delete'?'action,examId,revision,synthetic':'';
  if(!exact(data,keys)||!validId(data.examId))return invalid();
  if(action!=='manage-get'&&(data.synthetic!==true||!revisionOK(data.revision)))return invalid();
  if(action==='edit'&&(!titleOK(data.title)||!timeOK(data.minutes)))return invalid();
  if(action==='copy'&&(!titleOK(data.title)||!validId(data.newExamId)||data.newExamId===data.examId))return invalid();
- const row=await readManaged(db,data.examId);
+ const row=await readManaged(db,data.examId,scope);
  if(row===null)return notFound();
  const exam=decodePhase9SavedExam(row);
  if(!exam||!revisionOK(row.revision))return failSafe();
@@ -108,23 +136,23 @@ async function manage(db,data){
  if(row.revision!==data.revision)return stale();
  if(action==='edit'){
   if(row.revision===2147483647)return conflict('EXAM_REVISION_LIMIT');
-  const r=await db.prepare('UPDATE phase9_exam_drafts SET title=?,minutes=?,revision=revision+1 WHERE exam_id=? AND revision=?').bind(data.title,data.minutes,data.examId,data.revision).run();
+  const r=await db.prepare('UPDATE phase9_exam_drafts SET title=?,minutes=?,revision=revision+1 WHERE exam_id=? AND revision=?'+clause(scope)).bind(data.title,data.minutes,data.examId,data.revision,...bindings(scope)).run();
   if(r?.success!==true||![0,1].includes(r.meta?.changes))return failSafe();
   return r.meta.changes===1?json({examId:data.examId,revision:data.revision+1}):stale();
  }
  if(action==='delete'){
   // Trigger records the retired ID in the same transaction. No private content in tombstone.
-  const r=await db.prepare('DELETE FROM phase9_exam_drafts WHERE exam_id=? AND revision=? RETURNING exam_id').bind(data.examId,data.revision).all();
+  const r=await db.prepare('DELETE FROM phase9_exam_drafts WHERE exam_id=? AND revision=?'+clause(scope)+' RETURNING exam_id').bind(data.examId,data.revision,...bindings(scope)).all();
   if(r?.success!==true||!Array.isArray(r.results)||r.results.length>1)return failSafe();
   return r.results.length===1&&r.results[0].exam_id===data.examId?json({examId:data.examId,deleted:true}):stale();
  }
- if(await readManaged(db,data.newExamId)||await retired(db,data.newExamId))return conflict('EXAM_ID_CONFLICT');
- const r=await db.prepare('INSERT INTO phase9_exam_drafts(exam_id,source_version,title,minutes,selection_mode,indices_json,questions_json,created_at) SELECT ?,source_version,?,minutes,selection_mode,indices_json,questions_json,unixepoch() FROM phase9_exam_drafts WHERE exam_id=? AND revision=? AND (SELECT COUNT(*) FROM phase9_exam_drafts)<100 AND NOT EXISTS(SELECT 1 FROM phase9_exam_retired_ids WHERE exam_id=?) ON CONFLICT(exam_id) DO NOTHING').bind(data.newExamId,data.title,data.examId,data.revision,data.newExamId).run();
+ if(await readManaged(db,data.newExamId,scope)||await retired(db,data.newExamId,scope))return conflict('EXAM_ID_CONFLICT');
+ const r=await db.prepare('INSERT INTO phase9_exam_drafts(exam_id,source_version,title,minutes,selection_mode,indices_json,questions_json,created_at) SELECT ?,source_version,?,minutes,selection_mode,indices_json,questions_json,unixepoch() FROM phase9_exam_drafts WHERE exam_id=? AND revision=? AND (SELECT COUNT(*) FROM phase9_exam_drafts)<100 AND NOT EXISTS(SELECT 1 FROM phase9_exam_retired_ids WHERE exam_id=?)'+clause(scope)+' ON CONFLICT(exam_id) DO NOTHING').bind(data.newExamId,data.title,data.examId,data.revision,data.newExamId,...bindings(scope)).run();
  if(r?.success!==true||![0,1].includes(r.meta?.changes))return failSafe();
  if(r.meta.changes===1)return json({examId:data.newExamId,copied:true});
- if(await readManaged(db,data.newExamId)||await retired(db,data.newExamId))return conflict('EXAM_ID_CONFLICT');
- const latest=await readManaged(db,data.examId);
+ if(await readManaged(db,data.newExamId,scope)||await retired(db,data.newExamId,scope))return conflict('EXAM_ID_CONFLICT');
+ const latest=await readManaged(db,data.examId,scope);
  if(!latest||latest.revision!==data.revision)return stale();
- const count=await db.prepare('SELECT COUNT(*) AS n FROM phase9_exam_drafts').first();
+ const count=await first(db,'SELECT COUNT(*) AS n FROM phase9_exam_drafts',[],scope);
  return count?.n>=MAX_EXAM_DRAFTS?conflict('EXAM_LIMIT_REACHED'):failSafe();
 }

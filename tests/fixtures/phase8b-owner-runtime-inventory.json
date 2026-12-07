@@ -1,5 +1,5 @@
 {
-  "base": "027e8be26e34c2db63313b77c929947d96b2d61a",
+  "base": "7fb63b361c6a93d8b1b9b30414347e8236d126ab",
   "scope": "Tracked files under functions/, src/, serverless/, public/, scripts/ and repository root files; excludes tests/docs and workflow files.",
   "endpoints": [
     {
@@ -254,7 +254,7 @@
     "firestore.rules": "83623b4adcc5271d2d0f39b644c6f9b558ab54b3",
     "firestore.rules.test.ts": "7b9c86ca1b953ceaeab9cebda58624631339ff9b",
     "firestore.staging.rules": "efe1cbc3113bb1f0f149537cf9da4717569107bd",
-    "functions/_shared/auth.mjs": "951ec8fac6073b4010b4c50584afb92bea036fcf",
+    "functions/_shared/auth.mjs": "7c012ed44c557abcde07dc70a46bbba6138a0999",
     "functions/_shared/demo-quiz-token.mjs": "3ac02d2b633c8e417e357e595e054c0e4c78e8a7",
     "functions/_shared/login-failure-counter.mjs": "3d65d551d11a2c09b2d4154216b190cacbda7b10",
     "functions/_shared/phase10-admin-results.mjs": "366ad385d2a7bf0040596211ca6cfcc49b505ea2",
@@ -300,7 +300,7 @@
     "functions/api/auth/admin/preview-role.js": "22a4f070cb091db891048f2628df354968692689",
     "functions/api/auth/admin/unit-accounts.js": "8c12de2dcd75ed4f98af701015bd5c0dcd773310",
     "functions/api/auth/status.js": "0b72761e44e60ee51c3da04ec0b39fe857b1f25b",
-    "functions/api/auth/student/login.js": "b29a3f51e364696ae9590a970a7c30dacac721ca",
+    "functions/api/auth/student/login.js": "85e59105ae12050444d4e7afbc620b6cbf53c63d",
     "functions/api/auth/student/session.js": "39b46ee6f8bb5027e3f2b03a8f37d54f962a56b1",
     "functions/api/auth/student/unit-change-password.js": "306764707c427cc2ed61ff3a4497b1ca7be87897",
     "functions/api/auth/student/unit-verify.js": "80dd0f8db7e9d0a1a2dcf683b4f5d8022a3d7350",
@@ -350,6 +350,7 @@
     "serverless/d1-phase10a-exam-sessions.sql": "9d514cb2fe9a901d2943890446f6023a774bc68b",
     "serverless/d1-phase10b-exam-results.sql": "bfc0e50609ad834d835e949da26f606df4de0de0",
     "serverless/d1-phase10d-exam-policy.sql": "2e993897df565fba0600387169515dbb4d1cbf8f",
+    "serverless/d1-phase12b-managed-demo-directory.sql": "cdb84c6a73c2650acde09310410d8d18c038b58e",
     "serverless/d1-phase2-staging-accounts.sql": "08056178f9efe1d8394cbdab4c641c504b7ef960",
     "serverless/d1-phase4-synthetic-graded-quiz.sql": "55d7fc7b782f1eb40f0fe494eb318655048d7db6",
     "serverless/d1-phase5-content-model-draft.sql": "325d59f6b02aafb70f3900c6dd00fad4eb2164df",

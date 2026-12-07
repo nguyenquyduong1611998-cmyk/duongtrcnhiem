@@ -35,6 +35,11 @@ async function commitOwnerTransfer(request,env,db,data){
  if(!exact(data,[...fields,'proof'])||!validId(data.nominationId)||!validId(data.operationId)||
     !uidOK(data.candidateUid)||data.candidateUid===ADMIN_UID||!positive(data.acceptedAt)||
     data.confirmation!=='TRANSFER_OWNER')return invalid();
+ // Independently retained operator reservation, never supplied by the browser
+ // or inferred from D1. The exact prior checkpoint and consent are bound.
+ const reservation=JSON.stringify(['preview-owner-transfer-reservation-v1',
+   env.PHASE8B_OWNER_CUTOVER_CHECKPOINT,data.operationId,data.nominationId,data.candidateUid,data.acceptedAt]);
+ if(env.PHASE8B_OWNER_TRANSFER_RESERVATION!==reservation)return ownerReadDenied();
  const v=await verifyOwnerDirectoryRead(request,env,data,{transfer:fields});
  if(!v)return ownerReadDenied();
  const {payload:p,fence}=v,args=ownerDraftFenceBindings(fence);

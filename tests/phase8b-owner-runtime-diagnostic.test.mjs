@@ -470,3 +470,94 @@ test('retained cutover lock or checkpoint prevents legacy fallback at all 15 act
    assert.deepEqual(f.snapshot(),before);assert.equal(f.counts().wrong,0);assert.equal(f.counts().writes,0);
   }finally{lookupMock=null;f.sqlite.close();}
  });
+
+ // PR130: actual nomination create/accept and transfer HTTP; use only the
+ // local PR124 schema and synthetic account transport. Never set live flags.
+ const nominationRoute='functions/api/auth/admin/preview-owner-nomination.js';
+ const transferFlag={PHASE8B_OWNER_TRANSFER_PILOT_ENABLED:'true'};
+ const candidateEmail='candidate@example.invalid';
+ function dualLookup(f,over={}){
+   f.account(ADMIN_UID);const ownerLookup=lookupMock;
+   f.account(next,{email:candidateEmail,...over});const candidateLookup=lookupMock;
+   lookupMock=(url,init)=>url===lookupUrl&&JSON.parse(init.body).localId[0]===next?
+     candidateLookup(url,init):ownerLookup(url,init);
+ }
+ async function acceptedNomination(f){
+   const proof=await f.mint(root,ADMIN_UID);
+   f.account(ADMIN_UID);
+   const created=await f.call(nominationRoute,root,{action:'create',email:candidateEmail,proof});
+   assert.equal(created.status,200);const n=await created.json();
+   const candidate=await token(next,{email:candidateEmail});
+   const accept={action:'accept',nominationId:n.nominationId,code:n.code,tenure:n.tenure};
+   f.account(next,{email:candidateEmail});
+   assert.equal((await f.call(nominationRoute,candidate,accept)).status,200);
+   const row=f.sqlite.prepare('SELECT * FROM preview_owner_nominations WHERE nomination_id=?').get(n.nominationId);
+   assert.equal(row.state,'accepted');assert.equal(row.candidate_uid,next);
+   return {candidate,body:{action:'transfer',nominationId:n.nominationId,candidateUid:next,
+     acceptedAt:row.accepted_at,operationId:'f'.repeat(32),confirmation:'TRANSFER_OWNER',proof}};
+ }
+ test('PR130 locked transfer is default OFF; current Owner commits a fresh accepted nomination exactly once, then old checkpoint denies all Owner routes',async()=>{
+   const f=await lockedFixture();try{
+     const {body,candidate}=await acceptedNomination(f),before=f.snapshot();
+     dualLookup(f);assert.equal((await f.call(nominationRoute,root,body)).status,404);
+     dualLookup(f);assert.equal((await f.call(nominationRoute,root,body,{...transferFlag,PHASE8B_OWNER_CUTOVER_CHECKPOINT:undefined})).status,404);
+     assert.deepEqual(f.snapshot(),before);
+     dualLookup(f);assert.equal((await f.call(nominationRoute,candidate,body,transferFlag)).status,403);
+     assert.deepEqual(f.snapshot(),before);
+     dualLookup(f);const result=await f.call(nominationRoute,root,body,transferFlag);
+     assert.equal(result.status,200);assert.deepEqual(await result.json(),{
+       mode:'preview-owner-nomination-tenure-pilot',authorityGranted:false,operationId:body.operationId,
+       nominationId:body.nominationId,receiptRecorded:true,authorityEpoch:2,checkpointUpdateRequired:true});
+     const receipt=f.sqlite.prepare('SELECT * FROM preview_owner_transfer_receipts').get();
+     const owner=f.sqlite.prepare('SELECT * FROM preview_owner_authority').get();
+     assert.equal(receipt.operation_id,body.operationId);assert.equal(receipt.new_uid,next);
+     assert.equal(owner.owner_uid,next);assert.equal(owner.authority_epoch,2);
+     assert.equal(owner.changed_at,receipt.transferred_at);
+     assert.deepEqual(f.sqlite.prepare('PRAGMA foreign_key_check').all(),[]);
+     const after=f.snapshot();
+     for(const [path,action,usesProof] of matrixActions){
+       f.account(ADMIN_UID);assert.equal((await f.call(path,root,withProof(action,usesProof,body.proof))).status,403,path);
+     }
+     dualLookup(f);assert.equal((await f.call(nominationRoute,root,body,transferFlag)).status,403);
+     f.account(next,{email:candidateEmail});assert.equal((await f.call(phase7Route,candidate,issueBody)).status,403);
+     assert.deepEqual(f.snapshot(),after);assert.equal(f.counts().wrong,0);
+   }finally{lookupMock=null;f.sqlite.close();}
+ });
+ test('PR130 transfer rejects malformed confirmation, wrong recipient, revoked candidate and changed verified email without receipt or authority mutation',async()=>{
+   const f=await lockedFixture();try{
+     const {body}=await acceptedNomination(f),before=f.snapshot();
+     for(const [payload,status] of [[{...body,confirmation:'no'},400],[{...body,acceptedAt:body.acceptedAt-1},409],
+         [{...body,candidateUid:observer},409],[{...body,proof:body.proof+'='},403]]){
+       dualLookup(f);assert.equal((await f.call(nominationRoute,root,payload,transferFlag)).status,status);
+     }
+     for(const over of [{disabled:true},{email:'changed@example.invalid'},{emailVerified:false},{validSince:String(body.acceptedAt)}]){
+       dualLookup(f,over);assert.equal((await f.call(nominationRoute,root,body,transferFlag)).status,403);
+     }
+     assert.deepEqual(f.snapshot(),before);
+     assert.equal(f.sqlite.prepare('SELECT count(*) n FROM preview_owner_transfer_receipts').get().n,0);
+     assert.equal(f.counts().wrong,0);
+   }finally{lookupMock=null;f.sqlite.close();}
+ });
+ test('PR130 transfer final SQL denies cancelled nomination and expired write fence after candidate lookup',async()=>{
+   for(const race of ['cancel','expire','trigger']){
+     const f=await lockedFixture();try{
+       const {body}=await acceptedNomination(f);
+       const owner=f.sqlite.prepare('SELECT * FROM preview_owner_authority').get();
+       if(race==='trigger')f.sqlite.exec("CREATE TRIGGER fixture_transfer_fail BEFORE UPDATE ON preview_owner_authority BEGIN SELECT RAISE(ABORT,'fixture'); END");
+       dualLookup(f);const original=lookupMock;
+       lookupMock=async(url,init)=>{
+         const r=await original(url,init);
+         if(url===lookupUrl&&JSON.parse(init.body).localId[0]===next){
+           if(race==='cancel')f.sqlite.prepare("UPDATE preview_owner_nominations SET state='cancelled' WHERE nomination_id=?").run(body.nominationId);
+           if(race==='expire')f.sqlite.function('unixepoch',()=>Math.floor(Date.now()/1000)+100);
+         }
+         return r;
+       };
+       const result=await f.call(nominationRoute,root,body,transferFlag);
+       assert.equal(result.status,race==='trigger'?503:409,race);
+       assert.deepEqual(f.sqlite.prepare('SELECT * FROM preview_owner_authority').get(),owner);
+       assert.equal(f.sqlite.prepare('SELECT count(*) n FROM preview_owner_transfer_receipts').get().n,0);
+       assert.equal(f.counts().wrong,0);
+     }finally{lookupMock=null;f.sqlite.close();}
+   }
+ });

@@ -1,5 +1,5 @@
 {
-  "base": "9d973de11f451acaea99ac6cf4d4a7a4b2218719",
+  "base": "d1c11c8d214f442761682e5f8a99181996b3e6e1",
   "scope": "Tracked files under functions/, src/, serverless/, public/, scripts/ and repository root files; excludes tests/docs and workflow files.",
   "endpoints": [
     {
@@ -34,9 +34,9 @@
       "method": "POST",
       "principal": "fixed-owner-or-candidate",
       "effect": "mixed",
-      "actions": "create/status/cancel/accept",
+      "actions": "create/status/cancel/accept/transfer (independently default-OFF, explicit confirmation)",
       "gate": "fence create/cancel and bind acceptance/consumption to tenure",
-      "diagnosticMode": "Independent current-tenure nomination create, accept, status and cancel; candidate current account/email and domain-separated hashes; no transfer or authority writes"
+      "diagnosticMode": "Current-tenure nomination consent and separate locked transfer pilot; current Owner proof, fresh candidate Firebase lookup, exact nomination snapshot and atomic PR124 receipt/authority CAS; old checkpoint intentionally denies subsequent Owner requests until independently reviewed checkpoint update."
     },
     {
       "path": "functions/api/auth/admin/preview-role.js",
@@ -281,7 +281,7 @@
     "functions/_shared/phase8b-owner-cutover-lock.mjs": "e4bbb0911fffeeef6f0e00b34d47abcee45edc65",
     "functions/_shared/phase8b-owner-directory-results-read.mjs": "544093ff8a9b88f8e5f0dbeaee4ea2396e3f7518",
     "functions/_shared/phase8b-owner-invite-tenure.mjs": "9bd8bac667f5f2bfd655da814d7c3bf913d836a6",
-    "functions/_shared/phase8b-owner-nomination-tenure.mjs": "5e0c6dc93d815ab6cb223b9f95de5a3165b7cec9",
+    "functions/_shared/phase8b-owner-nomination-tenure.mjs": "0bd645e2c4a0a36054c2d85034b413dd916c12fc",
     "functions/_shared/phase8b-owner-nominations.mjs": "2cb977e9c919e1ff93ae17c77a4fa7b35ad50c35",
     "functions/_shared/phase8b-owner-observer-management.mjs": "06233d8666d9bbaa4bfa816572ecf5a11f2b5879",
     "functions/_shared/phase8b-owner-role-discovery.mjs": "5cc46d935d3b62866921b6b777ab8d7ffd6a6a71",

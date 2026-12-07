@@ -1,7 +1,7 @@
 {
   "baseline": "e71041e759e571c2678d2a848d839d536711f1d5",
   "branch": "feature/staging-demo-quiz-pilot",
-  "sourceInventoryBlob": "3ee2aaa224fec4741885002b8e5b8a519af520e6",
+  "sourceInventoryBlob": "efdeb47f621f44b6962a2e39406fb6052b0b7e24",
   "scopeCounts": {
     "root": 17,
     "functions": 67,
@@ -27,7 +27,7 @@
       "id": "AUTH-02",
       "phase": "12B",
       "status": "BLOCKED",
-      "finding": "PR129 adds locked checkpoint denial matrix across 15 actual Owner HTTP endpoints and Phase9/10 positive read/rotation regressions with signed local identities and actual receipt schema. All mutation/candidate/Observer success paths, remote verification, UI proof and transfer operation policy remain incomplete; no cutover.",
+      "finding": "PR130 adds separately default-OFF locked transfer commit on existing nomination endpoint, rechecks candidate account and exact consent, atomic receipt/authority SQL, old checkpoint fails closed. Independent checkpoint transition/recovery workflow, return-to-original and epoch-cap policy, role/mutation success matrix, UI proof and remote verification remain blocked. No live activation.",
       "evidence": "functions/api/phase9/admin/exam-drafts.js",
       "exit": "role matrix, owner transfer/revocation and stale token denial across every route"
     },
@@ -97,5 +97,5 @@
     }
   ],
   "originalSourceInventoryBlob": "8172ba07d13b2724f258dccf96c8e0948364efc6",
-  "inventoryReviewedAtBase": "9d973de11f451acaea99ac6cf4d4a7a4b2218719"
+  "inventoryReviewedAtBase": "d1c11c8d214f442761682e5f8a99181996b3e6e1"
 }

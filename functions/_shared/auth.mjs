@@ -245,14 +245,34 @@ export const MANAGED_PASSWORD_MARKER='firebase-password-v1';
 export function isManagedPasswordRow(row){
   return row?.password_salt===MANAGED_PASSWORD_MARKER||row?.password_hash===MANAGED_PASSWORD_MARKER;
 }
+// PR122: stay within the Workers Free variable limit. Exactly one compact
+// text configuration; no legacy-field fallback or mixing configurations.
+function readManagedDemoConfig(env){
+  const raw=env?.PHASE12_MANAGED_DEMO_CONFIG;
+  if(typeof raw!=='string'||raw.length===0||raw.length>1024||
+     ['USERNAME','UID','EMAIL','VERSION'].some(k=>env['PHASE12_MANAGED_DEMO_'+k]!==undefined))return null;
+  try{
+    const config=JSON.parse(raw);
+    if(!config||typeof config!=='object'||Array.isArray(config)||
+       Object.keys(config).sort().join(',')!=='email,uid,username,version'||
+       typeof config.username!=='string'||!/^test_hv_[a-f0-9]{12}$/.test(config.username)||
+       typeof config.uid!=='string'||!/^student_[a-f0-9]{32}$/.test(config.uid)||
+       typeof config.email!=='string'||config.email.length>254||
+       !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(config.email)||config.email!==config.email.toLowerCase()||
+       !Number.isSafeInteger(config.version)||config.version<1||config.version>2147483647)return null;
+    return config;
+  }catch{return null;}
+}
 export async function verifyManagedDemoPassword(env,row,password){
-  const email=env?.PHASE12_MANAGED_DEMO_EMAIL,key=env?.PHASE12_MANAGED_DEMO_API_KEY;
+  const config=readManagedDemoConfig(env);
+  if(!config)return false;
+  const email=config.email,key=env?.PHASE12_MANAGED_DEMO_API_KEY;
   if(env?.PHASE12_MANAGED_DEMO_ENABLED!=='true'||env.FIREBASE_PROJECT_ID!==PROJECT_ID||
-     row?.active!==1||row.username!==env.PHASE12_MANAGED_DEMO_USERNAME||
-     row.firebase_uid!==env.PHASE12_MANAGED_DEMO_UID||
+     row?.active!==1||row.username!==config.username||
+     row.firebase_uid!==config.uid||
      !/^test_hv_[a-f0-9]{12}$/.test(row.username)||!/^student_[a-f0-9]{32}$/.test(row.firebase_uid)||
      !Number.isSafeInteger(row.credential_version)||row.credential_version<1||row.credential_version>2147483647||
-     String(row.credential_version)!==env.PHASE12_MANAGED_DEMO_VERSION||
+     row.credential_version!==config.version||
      row.password_salt!==MANAGED_PASSWORD_MARKER||row.password_hash!==MANAGED_PASSWORD_MARKER||
      typeof email!=='string'||email.length>254||! /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||
      email!==email.toLowerCase()||typeof key!=='string'||! /^[A-Za-z0-9_-]{20,100}$/.test(key)||

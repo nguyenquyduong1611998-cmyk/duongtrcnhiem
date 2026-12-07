@@ -173,3 +173,30 @@ test('PR124 rejected authority update also rolls back receipt',()=>schemaFixture
  assert.throws(()=>db.prepare(insertReceipt).run(...receiptArgs(db)));
  assert.deepEqual(rows(db),before);assert.deepEqual(receiptRows(db),[]);
 }));
+
+import {handlePhase9QuestionBankDraft} from '../functions/_shared/phase9-question-bank-draft.mjs';
+test('PR125 bank read/create/update checks current Owner tuple, deadline and CAS, including after transfer',async()=>{
+ const db=new DatabaseSync(':memory:');
+ try{
+  db.exec('PRAGMA foreign_keys=ON');
+  db.exec(readFileSync('serverless/d1-phase8b-preview-owner-nominations.sql','utf8'));
+  db.exec(readFileSync('serverless/d1-phase9b-question-bank-draft.sql','utf8'));
+  installPast(db);
+  const adapter={prepare(q){const s=db.prepare(q);const wrap=(args)=>({async first(){return s.get(...args)??null},async run(){return {success:true,meta:{changes:Number(s.run(...args).changes)}}}});return {...wrap([]),bind(...args){return wrap(args)}}}};
+  const t=stamp(),a=rows(db)[0],f={uid:a.owner_uid,epoch:a.authority_epoch,changedAt:a.changed_at,notBefore:t,deadline:t+5};
+  const load={action:'load'},save={action:'save',synthetic:true,version:0,questions:[]};
+  assert.equal((await handlePhase9QuestionBankDraft(adapter,load,f)).status,200);
+  for(const bad of [null,{...f,uid:next},{...f,epoch:2},{...f,notBefore:t-10,deadline:t-6}]){
+   assert.equal((await handlePhase9QuestionBankDraft(adapter,load,bad)).status,403);
+   assert.ok([403,409].includes((await handlePhase9QuestionBankDraft(adapter,save,bad)).status));
+  }
+  assert.equal(db.prepare('SELECT count(*) n FROM phase9_question_bank_draft').get().n,0);
+  assert.equal((await handlePhase9QuestionBankDraft(adapter,save,f)).status,200);
+  assert.equal((await handlePhase9QuestionBankDraft(adapter,save,f)).status,409);
+  assert.equal((await handlePhase9QuestionBankDraft(adapter,{...save,version:1},f)).status,200);
+  nominate(db);db.prepare(insertReceipt).run(...receiptArgs(db));
+  assert.equal((await handlePhase9QuestionBankDraft(adapter,load,f)).status,403);
+  assert.equal((await handlePhase9QuestionBankDraft(adapter,{...save,version:2},f)).status,409);
+  assert.equal(db.prepare('SELECT version FROM phase9_question_bank_draft').get().version,2);
+ }finally{db.close()}
+});

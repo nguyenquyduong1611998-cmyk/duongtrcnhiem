@@ -1,7 +1,7 @@
 {
   "baseline": "e71041e759e571c2678d2a848d839d536711f1d5",
   "branch": "feature/staging-demo-quiz-pilot",
-  "sourceInventoryBlob": "12293b00714a73965099a03ef6772bd142529b34",
+  "sourceInventoryBlob": "16f1f9fd8e83eca8f92b7637627c3b200255ea71",
   "scopeCounts": {
     "root": 17,
     "functions": 67,
@@ -27,7 +27,7 @@
       "id": "AUTH-02",
       "phase": "12B",
       "status": "BLOCKED",
-      "finding": "Fixed Google Admin UID remains in Phase 9/10 Admin routes and UI; owner epoch pilot is not a complete cutover.",
+      "finding": "Phase9 bank has a locked proof-fenced pilot; fixed Google Admin UID remains in Phase9/10 Admin routes and UI; owner epoch pilot is not a complete cutover.",
       "evidence": "functions/api/phase9/admin/exam-drafts.js",
       "exit": "role matrix, owner transfer/revocation and stale token denial across every route"
     },
@@ -97,5 +97,5 @@
     }
   ],
   "originalSourceInventoryBlob": "8172ba07d13b2724f258dccf96c8e0948364efc6",
-  "inventoryReviewedAtBase": "b5ad822e509710070b803afcfc1f4f8dd7ccffd0"
+  "inventoryReviewedAtBase": "c526b1a3165dbd397874935f14a55a6d84bcfad2"
 }

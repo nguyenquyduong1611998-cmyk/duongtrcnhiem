@@ -1,9 +1,9 @@
-import {PHASE4_PILOT_PREVIEW_HOST} from '../../../_shared/phase4-host-guard.mjs';
+import {PHASE4_PILOT_PREVIEW_HOST,isApprovedPhase4StagingHost} from '../../../_shared/phase4-host-guard.mjs';
 import {recordLoginFailure} from '../../../_shared/login-failure-counter.mjs';
 import {bindStagingDatabaseForRequest} from '../../../_shared/staging-db-binding.mjs';
 import {
   requireStaging,json,checkRequest,smallJson,usernameKey,pbkdf2,equalSecret,
-  mintFirebaseToken,GENERIC_LOGIN_ERROR, noSecrets,failSafe
+  mintFirebaseToken,GENERIC_LOGIN_ERROR, noSecrets,failSafe,isManagedPasswordRow,verifyManagedDemoPassword
 } from '../../../_shared/auth.mjs';
 // Dummy record uses the same versioned KDF path as a real demo record.
 const DUMMY_SALT='cf-chain-v1.AAAAAAAAAAAAAAAAAAAAAA';
@@ -39,8 +39,15 @@ export async function onRequestPost({request,env}){
       typeof user.firebase_uid==='string'&&/^student_[a-f0-9]{32}$/.test(user.firebase_uid)&&
       Number.isSafeInteger(user.credential_version)&&user.credential_version>=0&&user.credential_version<=2147483647);
     const candidate=eligible?user:null;
-    const hash=await pbkdf2(password,candidate?.password_salt||DUMMY_SALT,candidate?.kdf_iterations||310000);
-    if(!candidate || candidate.active!==1 || !equalSecret(hash,candidate.password_hash)){
+    const managed=isManagedPasswordRow(user);
+    // Never fall back to the custom KDF for a marked row, including OFF,
+    // partial marker, non-Preview or mismatched operator configuration.
+    if(managed&&(!preview||!isApprovedPhase4StagingHost(request,env)||!candidate||
+      env.PHASE12_MANAGED_DEMO_ENABLED!=='true'))return json({error:GENERIC_LOGIN_ERROR},401);
+    const passwordOK=managed
+      ?await verifyManagedDemoPassword(env,candidate,password)
+      :equalSecret(await pbkdf2(password,candidate?.password_salt||DUMMY_SALT,candidate?.kdf_iterations||310000),candidate?.password_hash);
+    if(!candidate || candidate.active!==1 || !passwordOK){
       // Unknown Preview names must not grow the login_attempts table.
       // Atomic snapshot fence also prevents a deleted/reset account from
       // being charged a failure from an old in-flight credential check.

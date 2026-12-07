@@ -1,6 +1,6 @@
 import {OWNER_FENCE,ownerDraftFenceBindings} from './phase6-synthetic-admin-drafts.mjs';
 import {readOwnerDirectoryRows,ownerReadDenied} from './phase8b-owner-directory-results-read.mjs';
-import {json,hashPassword,randomPassword} from './auth.mjs';
+import {json,hashPassword,randomPassword,MANAGED_PASSWORD_MARKER} from './auth.mjs';
 // Exact lowercase synthetic identity only; never disclose UID, hash or salt.
 const name=/^test_hv_[a-f0-9]{12}$/;
 const synthetic="length(username)=20 AND username GLOB 'test_hv_*' AND substr(username,9) NOT GLOB '*[^a-f0-9]*' AND length(firebase_uid)=40 AND firebase_uid GLOB 'student_*' AND substr(firebase_uid,9) NOT GLOB '*[^a-f0-9]*'";
@@ -10,7 +10,9 @@ const noExams=[
   ['phase6_exam_sessions','student_uid'],
   ['phase6_exam_submissions','student_uid'],
 ].map(([table,col])=>`NOT EXISTS (SELECT 1 FROM ${table} WHERE ${col}=demo_students.firebase_uid)`).join(' AND ');
-const eligible=`username=? AND ${synthetic} AND ${noExams}`;
+// Managed pilot credentials are never replaced or deleted by the legacy directory.
+const legacyCredential=`password_salt<>'${MANAGED_PASSWORD_MARKER}' AND password_hash<>'${MANAGED_PASSWORD_MARKER}'`;
+const eligible=`username=? AND ${synthetic} AND ${legacyCredential} AND ${noExams}`;
 export async function listPreviewDemoAccounts(db,fence){
   const sql=`SELECT username,active,created_at,credential_version,(${noExams}) AS no_exams FROM demo_students WHERE ${synthetic} ORDER BY created_at DESC,username DESC LIMIT 51`;
   const guarded=fence?await readOwnerDirectoryRows(db,sql,[],'created_at DESC,username DESC',fence):null;
@@ -41,7 +43,7 @@ export async function deleteUnusedPreviewDemoAccount(db,username){
    if(typeof username!=='string'||!name.test(username)||typeof active!=='boolean')
      return json({error:'INVALID_DEMO_STATUS'},400);
    // Compare-and-set prevents a stale list from changing an already changed row.
-   const result=await db.prepare(`UPDATE demo_students SET active=? WHERE username=? AND ${synthetic} AND active=?`)
+   const result=await db.prepare(`UPDATE demo_students SET active=? WHERE username=? AND ${synthetic} AND ${legacyCredential} AND active=?`)
      .bind(active?1:0,username,active?0:1).run();
    if(result.success!==true)throw Error('DEMO_STATUS_WRITE_FAILED');
    if(result.meta?.changes!==1)return json({error:'DEMO_STATUS_CHANGED'},409);
@@ -59,7 +61,7 @@ const noRunningExam="NOT EXISTS (SELECT 1 FROM phase6_exam_sessions s WHERE s.st
 export async function resetPreviewDemoAccountPassword(db,username,expectedVersion){
   if(typeof username!=='string'||!name.test(username)||!Number.isSafeInteger(expectedVersion)||expectedVersion<0||expectedVersion>=2147483647)
     return json({error:'INVALID_DEMO_RESET'},400);
-  const eligibleReset=`username=? AND ${synthetic} AND active=1 AND credential_version=? AND ${noRunningExam}`;
+  const eligibleReset=`username=? AND ${synthetic} AND ${legacyCredential} AND active=1 AND credential_version=? AND ${noRunningExam}`;
   const candidate=await db.prepare(`SELECT username FROM demo_students WHERE ${eligibleReset}`).bind(username,expectedVersion).first();
   if(candidate?.username!==username)return json({error:'DEMO_RESET_BLOCKED'},409);
   const password=randomPassword();
@@ -101,7 +103,7 @@ export async function mutateOwnerFencedDemoAccount(db,data,fence){
     !name.test(data.username)||!validVersion(data.expectedVersion))
     return json({error:'INVALID_REQUEST'},400);
   const {username,expectedVersion}=data;
-  const versioned=`username=? AND ${synthetic} AND credential_version=?`;
+  const versioned=`username=? AND ${synthetic} AND ${legacyCredential} AND credential_version=?`;
   if(action==='lock'||action==='unlock'){
     const active=action==='unlock'?1:0;
     // Invalidate previously issued student sessions even after unlocking.

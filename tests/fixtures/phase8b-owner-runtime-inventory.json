@@ -1,5 +1,5 @@
 {
-  "base": "b1bbf3d6036933ae50873ac2d915b24bd587637f",
+  "base": "0fd52360e703055ac4fd4d7ef1e30d8c164d944a",
   "scope": "Tracked files under functions/, src/, serverless/, public/, scripts/ and repository root files; excludes tests/docs and workflow files.",
   "endpoints": [
     {
@@ -254,7 +254,7 @@
     "firestore.rules": "83623b4adcc5271d2d0f39b644c6f9b558ab54b3",
     "firestore.rules.test.ts": "7b9c86ca1b953ceaeab9cebda58624631339ff9b",
     "firestore.staging.rules": "efe1cbc3113bb1f0f149537cf9da4717569107bd",
-    "functions/_shared/auth.mjs": "6384d70c88b6efc2db013f555eea6b38d015f05a",
+    "functions/_shared/auth.mjs": "f3188ae429de3ec797efe531ec19a6b12b135a44",
     "functions/_shared/demo-quiz-token.mjs": "3ac02d2b633c8e417e357e595e054c0e4c78e8a7",
     "functions/_shared/login-failure-counter.mjs": "3d65d551d11a2c09b2d4154216b190cacbda7b10",
     "functions/_shared/phase10-admin-results.mjs": "366ad385d2a7bf0040596211ca6cfcc49b505ea2",
@@ -272,7 +272,7 @@
     "functions/_shared/phase6-synthetic-publication.mjs": "0872ed03d32c194a04de88a9226c5aa0191aa2eb",
     "functions/_shared/phase6-timed-exam.mjs": "624a628ae8320e1dce54b936d37b4fa6f90b3b9c",
     "functions/_shared/phase7-preview-d1-schema-preflight.mjs": "06c2519d6ee4fad62c1461678866451f2ad750d7",
-    "functions/_shared/phase8b-demo-directory.mjs": "9e419fb8984c28ff3423559c06483f6a73d02faf",
+    "functions/_shared/phase8b-demo-directory.mjs": "db3fa712f2a154631ae76e18b3f34246b82a0b48",
     "functions/_shared/phase8b-google-admin-invites.mjs": "0b1ab460249010ddfb52365599f090b43dac5200",
     "functions/_shared/phase8b-google-admin-roles.mjs": "d2381026cac10e6dbfd13863d67b0ea3a5af189f",
     "functions/_shared/phase8b-google-observer-management.mjs": "2834cb79fd0d04c12572abfcfdbd560fe4fe4a8d",
@@ -300,7 +300,7 @@
     "functions/api/auth/admin/preview-role.js": "22a4f070cb091db891048f2628df354968692689",
     "functions/api/auth/admin/unit-accounts.js": "8c12de2dcd75ed4f98af701015bd5c0dcd773310",
     "functions/api/auth/status.js": "0b72761e44e60ee51c3da04ec0b39fe857b1f25b",
-    "functions/api/auth/student/login.js": "3c3c5e8a4f15541bee6a0fe68942da976e9289a9",
+    "functions/api/auth/student/login.js": "b29a3f51e364696ae9590a970a7c30dacac721ca",
     "functions/api/auth/student/session.js": "39b46ee6f8bb5027e3f2b03a8f37d54f962a56b1",
     "functions/api/auth/student/unit-change-password.js": "306764707c427cc2ed61ff3a4497b1ca7be87897",
     "functions/api/auth/student/unit-verify.js": "80dd0f8db7e9d0a1a2dcf683b4f5d8022a3d7350",

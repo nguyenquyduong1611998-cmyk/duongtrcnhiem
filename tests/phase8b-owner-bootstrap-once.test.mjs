@@ -200,3 +200,53 @@ test('PR125 bank read/create/update checks current Owner tuple, deadline and CAS
   assert.equal(db.prepare('SELECT version FROM phase9_question_bank_draft').get().version,2);
  }finally{db.close()}
 });
+
+import {handlePhase9ExamDraft} from '../functions/_shared/phase9-exam-draft.mjs';
+test('PR126 exam CRUD, CAS, retired IDs, read fence and stale Owner denial after transfer',async()=>{
+ const db=new DatabaseSync(':memory:');
+ try{
+  db.exec('PRAGMA foreign_keys=ON');
+  for(const p of ['d1-phase8b-preview-owner-nominations','d1-phase9b-question-bank-draft','d1-phase9c-exam-drafts','d1-phase9c-exam-management'])db.exec(readFileSync('serverless/'+p+'.sql','utf8'));
+  installPast(db);
+  const bank=JSON.stringify([{text:'Synthetic question?',options:['A','B','C','D'],correctIndex:0,explanation:''}]);
+  db.prepare('INSERT INTO phase9_question_bank_draft VALUES(1,1,?,unixepoch())').run(bank);
+  const adapter={prepare(q){const s=db.prepare(q);const wrap=args=>({async first(){return s.get(...args)??null},async all(){return {success:true,results:s.all(...args)}},async run(){return {success:true,meta:{changes:Number(s.run(...args).changes)}}}});return {...wrap([]),bind(...args){return wrap(args)}}}};
+  const f=()=>{const a=rows(db)[0],t=stamp();return {uid:a.owner_uid,epoch:a.authority_epoch,changedAt:a.changed_at,notBefore:t,deadline:t+5}};
+  const old=f(),examId='p9_exam_'+id(51),newExamId='p9_exam_'+id(52),create={action:'create',examId,sourceVersion:1,title:'Synthetic',minutes:10,mode:'manual',indices:[0],synthetic:true};
+  const call=(data,fence=old,enabled=true)=>handlePhase9ExamDraft(adapter,data,enabled,fence);
+  assert.deepEqual(await (await call({action:'list'})).json(),{exams:[]});
+  for(const bad of [null,{...old,uid:next},{...old,epoch:2},{...old,notBefore:old.notBefore-10,deadline:old.notBefore-6}]){
+   assert.equal((await call({action:'list'},bad)).status,403);
+   assert.equal((await call(create,bad)).status,403);
+  }
+  assert.equal((await call(create)).status,200);
+  assert.equal((await call(create)).status,200);
+  assert.equal((await call({action:'get',examId})).status,200);
+  assert.equal((await call({action:'manage-get',examId},old,false)).status,400);
+  const edit={action:'edit',examId,revision:1,minutes:11,title:'Updated',synthetic:true};
+  assert.equal((await call(edit)).status,200);
+  assert.equal((await call(edit)).status,409);
+  assert.equal((await call({action:'copy',examId,newExamId,revision:2,title:'Copy',synthetic:true})).status,200);
+  assert.equal((await call({action:'delete',examId:newExamId,revision:1,synthetic:true})).status,200);
+  assert.equal(db.prepare('SELECT exam_id FROM phase9_exam_retired_ids').get().exam_id,newExamId);
+  const before=db.prepare('SELECT * FROM phase9_exam_drafts').all();
+  nominate(db);db.prepare(insertReceipt).run(...receiptArgs(db));
+  for(const data of [{action:'list'},{action:'get',examId},{action:'manage-get',examId},create,{...edit,revision:2},{action:'copy',examId,newExamId:'p9_exam_'+id(53),revision:2,title:'Denied',synthetic:true},{action:'delete',examId,revision:2,synthetic:true}])assert.equal((await call(data)).status,403);
+  assert.deepEqual(db.prepare('SELECT * FROM phase9_exam_drafts').all(),before);
+  // Clock must advance past transfer timestamp for a fresh tenure fence.
+  const a=rows(db)[0];assert.equal(a.owner_uid,next);assert.equal(a.authority_epoch,2);
+ }finally{db.close()}
+});
+test('PR126 exam write rechecks authority inside SQL after an authorized read',async()=>{
+ const db=new DatabaseSync(':memory:');
+ try{
+  for(const p of ['d1-phase8b-preview-owner-nominations','d1-phase9b-question-bank-draft','d1-phase9c-exam-drafts','d1-phase9c-exam-management'])db.exec(readFileSync('serverless/'+p+'.sql','utf8'));
+  installPast(db);nominate(db);
+  const examId='p9_exam_'+id(61),bank=JSON.stringify([{text:'Synthetic?',options:['A','B','C','D'],correctIndex:0,explanation:''}]);
+  db.prepare("INSERT INTO phase9_exam_drafts VALUES(?,1,'Before',10,'manual','[0]',?,unixepoch(),1)").run(examId,bank);
+  const a=rows(db)[0],t=stamp(),f={uid:a.owner_uid,epoch:a.authority_epoch,changedAt:a.changed_at,notBefore:t,deadline:t+5};
+  const adapter={prepare(q){const s=db.prepare(q);return {bind(...args){return {async all(){return {success:true,results:s.all(...args)}},async run(){db.prepare(insertReceipt).run(...receiptArgs(db));return {success:true,meta:{changes:Number(s.run(...args).changes)}}}}}}}};
+  const r=await handlePhase9ExamDraft(adapter,{action:'edit',examId,revision:1,minutes:11,title:'Denied',synthetic:true},true,f);
+  assert.equal(r.status,409);assert.equal(db.prepare('SELECT revision FROM phase9_exam_drafts').get().revision,1);
+ }finally{db.close()}
+});

@@ -1,5 +1,5 @@
 {
-  "base": "f757d1f15b02a8a7a7c6406a2cb4c53ee0b60a80",
+  "base": "9d973de11f451acaea99ac6cf4d4a7a4b2218719",
   "scope": "Tracked files under functions/, src/, serverless/, public/, scripts/ and repository root files; excludes tests/docs and workflow files.",
   "endpoints": [
     {
@@ -112,7 +112,7 @@
       "effect": "read",
       "actions": "schema inspect",
       "gate": "replace read gate; do not expose schema to observers by default",
-      "diagnosticMode": "blocked before identity/SQL"
+      "diagnosticMode": "locked checkpoint proof-only Preview schema preflight; fixed SELECTs fenced, fixed metadata PRAGMAs bracketed and final tuple/deadline check; no grant or migration"
     },
     {
       "path": "functions/api/demo-quiz/student.js",
@@ -261,7 +261,7 @@
     "functions/_shared/phase10-exam-policy.mjs": "5a60501195e40c070e37654499d11ae21e03559f",
     "functions/_shared/phase10-exam-session.mjs": "031f516d8d24199331330139121672b6f8c288b7",
     "functions/_shared/phase4-host-guard.mjs": "72d31e6c77fae2a4bab1beb6eff6eefb36ed533b",
-    "functions/_shared/phase4-staging-preflight.mjs": "99d7842eda16727ca6f045de510873bac971aa73",
+    "functions/_shared/phase4-staging-preflight.mjs": "e0b834c245a80860a15ed0411dbe20aa54352c27",
     "functions/_shared/phase5-public-content.mjs": "820785ee0741555a6136bf23110f296dd9031fab",
     "functions/_shared/phase5-readonly-topics.mjs": "f17bf3421ea4b40d3efe0fe07c8f7bfd0032d5d1",
     "functions/_shared/phase5-synthetic-admin.mjs": "e51fb2fd17d6721e823f6c2abd5900cd2e69ec54",
@@ -305,7 +305,7 @@
     "functions/api/auth/student/unit-change-password.js": "306764707c427cc2ed61ff3a4497b1ca7be87897",
     "functions/api/auth/student/unit-verify.js": "80dd0f8db7e9d0a1a2dcf683b4f5d8022a3d7350",
     "functions/api/demo-quiz/admin.js": "44612f693fb78318309ed221eb33f9c4e83206c8",
-    "functions/api/demo-quiz/preflight.js": "e05a73c77593320d3384c42562368c878eee8f15",
+    "functions/api/demo-quiz/preflight.js": "bd6d9f464f037eb3381bf55e935acf0dd09aa7d6",
     "functions/api/demo-quiz/student.js": "261615ce9e1517ab5c97c520e4416c2e600bf502",
     "functions/api/phase10/session.js": "8f5449792db3b8d8232651e3f58c3f6b9ba71fee",
     "functions/api/phase5/attempts/admin.js": "62104a8da8a40335c64d3a5857903284c6729c31",

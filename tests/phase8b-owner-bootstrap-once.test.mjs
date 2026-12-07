@@ -322,3 +322,27 @@ test('PR127 Owner transfer between read and publication write prevents insert or
   }finally{db.close()}
  }
 });
+
+import {inspectStagingDemoQuizSchema} from '../functions/_shared/phase4-staging-preflight.mjs';
+test('PR128 proof-scoped preflight preserves legacy report, denies stale Owner and cannot authorize migration',async()=>{
+ const db=new DatabaseSync(':memory:');
+ try{
+  for(const p of ['d1-staging-schema','d1-phase2-staging-accounts','d1-phase4-synthetic-graded-quiz','d1-phase8b-preview-owner-nominations'])db.exec(readFileSync('serverless/'+p+'.sql','utf8'));
+  installPast(db);
+  const adapter=publicationAdapter(db),a=rows(db)[0],t=stamp(),f={uid:a.owner_uid,epoch:a.authority_epoch,changedAt:a.changed_at,notBefore:t,deadline:t+5};
+  const snapshot=()=>db.prepare("SELECT name,sql FROM sqlite_master ORDER BY name").all();
+  const before=snapshot();
+  const legacy=await inspectStagingDemoQuizSchema(adapter,{profile:'preview-demo'});
+  assert.deepEqual(await inspectStagingDemoQuizSchema(adapter,{profile:'preview-demo',fence:f}),legacy);
+  assert.equal(legacy.deploymentAuthorized,false);assert.equal(legacy.canExecuteMigrationAutomatically,false);
+  for(const bad of [null,{...f,uid:next},{...f,epoch:2},{...f,notBefore:t-10,deadline:t-6}])assert.equal(await inspectStagingDemoQuizSchema(adapter,{profile:'preview-demo',fence:bad}),null);
+  assert.equal(await inspectStagingDemoQuizSchema(adapter,{profile:'canonical',fence:f}),null);
+  nominate(db);
+  // Rotate between fixed metadata reads; no stale report can escape.
+  let rotated=false;
+  const racing={prepare(q){const s=db.prepare(q);const wrap=args=>({async all(){const result=s.all(...args);if(!rotated&&q.startsWith('PRAGMA table_info')){db.prepare(insertReceipt).run(...receiptArgs(db));rotated=true;}return {success:true,results:result}}});return {...wrap([]),bind(...args){return wrap(args)}}}};
+  assert.equal(await inspectStagingDemoQuizSchema(racing,{profile:'preview-demo',fence:f}),null);
+  assert.equal(rotated,true);assert.equal(await inspectStagingDemoQuizSchema(adapter,{profile:'preview-demo',fence:f}),null);
+  assert.deepEqual(snapshot(),before);
+ }finally{db.close()}
+});

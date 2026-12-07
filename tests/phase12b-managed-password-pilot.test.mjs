@@ -24,9 +24,9 @@ function setup(){
  globalThis.fetch=async(url,init)=>{
   if(url.startsWith('https://www.googleapis.com/service_accounts/'))return Response.json({keys:[jwk]},{headers:{'cache-control':'max-age=0'}});
   calls++;assert.equal(url,'https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key='+env.PHASE12_MANAGED_DEMO_API_KEY);
-  assert.equal(init.redirect,'manual');assert.deepEqual(JSON.parse(init.body),{email,password,returnSecureToken:true});return reply();
+  assert.equal(init.redirect,'manual');const body=JSON.parse(init.body);assert.deepEqual(Object.keys(body).sort(),['email','password','returnSecureToken']);assert.equal(body.password,password);assert.equal(body.returnSecureToken,true);return reply(body);
  };
- const send=(patch={},hostname=host)=>login({request:new Request('https://'+hostname+'/api/auth/student/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({username:name,password})}),env:{...env,...patch}});
+ const send=(patch={},hostname=host,username=name)=>login({request:new Request('https://'+hostname+'/api/auth/student/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({username,password})}),env:{...env,...patch}});
  return {sqlite,db,send,env,calls:()=>calls,reply:f=>reply=f,close(){globalThis.fetch=original;sqlite.close()}};
 }
 test('actual managed login exchanges a fresh signed provider identity for the existing versioned custom token',async()=>{
@@ -77,5 +77,65 @@ test('legacy four-field environment and mixed configurations cannot authorize ma
   assert.equal(f.calls(),0);
   assert.equal((await f.send()).status,200);
   assert.equal(f.calls(),1);
+ }finally{f.close()}
+});
+
+const directoryPatch={PHASE12_MANAGED_DEMO_CONFIG:JSON.stringify({mode:'directory'})};
+const name2='test_hv_'+'b'.repeat(12),uid2='student_'+'b'.repeat(32),email2='fixture2@example.invalid';
+function migrate(f){
+ f.sqlite.exec(readFileSync('serverless/d1-phase12b-managed-demo-directory.sql','utf8'));
+}
+function mapFirst(f){
+ f.sqlite.exec("UPDATE demo_students SET active=0,credential_version=2");
+ f.sqlite.prepare('UPDATE demo_students SET managed_email=?,credential_version=3 WHERE username=?').run(email,name);
+ f.sqlite.prepare('UPDATE demo_students SET active=1 WHERE username=?').run(name);
+}
+function addSecond(f){
+ f.sqlite.prepare('INSERT INTO demo_students(username,firebase_uid,password_salt,password_hash,kdf_iterations,active,created_at,credential_version,managed_email) VALUES (?,?,?,?,?,0,?,?,?)').run(name2,uid2,marker,marker,310000,1700000000,1,email2);
+ f.sqlite.prepare('UPDATE demo_students SET active=1 WHERE username=?').run(name2);
+}
+test('directory mode authenticates two independent D1 identities using one configuration',async()=>{
+ const f=setup();try{migrate(f);mapFirst(f);addSecond(f);
+ f.reply(body=>{assert.ok([email,email2].includes(body.email));const second=body.email===email2;const u=second?uid2:uid;return Response.json({localId:u,email:body.email,idToken:token({sub:u,user_id:u,email:body.email})})});
+ for(const [n,u,v] of [[name,uid,3],[name2,uid2,1]]){const r=await f.send(directoryPatch,host,n);assert.equal(r.status,200);const b=await r.json();assert.deepEqual(Object.keys(b).sort(),['account','customToken']);assert.equal(b.account.id,u);assert.equal(decodeSegment(b.customToken.split('.')[1]).claims.demo_credential_version,v);}
+ assert.equal(f.calls(),2);
+ }finally{f.close()}
+});
+test('additive migration preserves old pilot and refuses unbound or mixed directory modes',async()=>{
+ const f=setup();try{migrate(f);assert.equal(f.sqlite.prepare('SELECT managed_email FROM demo_students').get().managed_email,null);
+ assert.equal((await f.send(directoryPatch)).status,401);assert.equal(f.calls(),0);
+ assert.equal((await f.send({...directoryPatch,PHASE12_MANAGED_DEMO_EMAIL:email})).status,401);assert.equal(f.calls(),0);
+ assert.equal((await f.send()).status,200);assert.equal(f.calls(),1);
+ }finally{f.close()}
+});
+test('directory mode without migration fails closed and does not contact provider',async()=>{
+ const f=setup();try{assert.equal((await f.send(directoryPatch)).status,503);assert.equal(f.calls(),0);}finally{f.close()}
+});
+test('directory mapping cannot duplicate email, bind active account, downgrade marker, erase identity or roll back version',()=>{
+ const f=setup();try{migrate(f);
+ assert.throws(()=>f.sqlite.prepare('UPDATE demo_students SET managed_email=?,credential_version=2').run(email));
+ mapFirst(f);
+ assert.throws(()=>f.sqlite.prepare('INSERT INTO demo_students(username,firebase_uid,password_salt,password_hash,kdf_iterations,active,created_at,credential_version,managed_email) VALUES (?,?,?,?,?,0,?,?,?)').run(name2,uid2,marker,marker,310000,1700000000,1,email));
+ assert.throws(()=>f.sqlite.exec("UPDATE demo_students SET password_hash='legacy'"));
+ assert.throws(()=>f.sqlite.exec('UPDATE demo_students SET managed_email=NULL,active=0,credential_version=4'));
+ assert.throws(()=>f.sqlite.exec('UPDATE demo_students SET credential_version=2'));
+ assert.throws(()=>f.sqlite.exec('UPDATE demo_students SET active=0'));
+ assert.equal(f.sqlite.prepare('SELECT active FROM demo_students').get().active,1);
+ }finally{f.close()}
+});
+test('directory cross-account provider response and D1 revocation during exchange deny',async()=>{
+ const f=setup();try{migrate(f);mapFirst(f);addSecond(f);
+ f.reply(body=>{assert.equal(body.email,email2);return Response.json({localId:uid,email,idToken:token()})});
+ assert.equal((await f.send(directoryPatch,host,name2)).status,401);
+ f.reply(body=>{assert.equal(body.email,email);f.sqlite.prepare('UPDATE demo_students SET active=0,credential_version=4 WHERE username=?').run(name);return Response.json({localId:uid,email,idToken:token()})});
+ assert.equal((await f.send(directoryPatch)).status,401);
+ assert.equal(f.sqlite.prepare('SELECT active FROM demo_students WHERE username=?').get(name2).active,1);
+ }finally{f.close()}
+});
+test('directory mode OFF, wrong host and invalid config never exchange password',async()=>{
+ const f=setup();try{migrate(f);mapFirst(f);
+ for(const p of [{...directoryPatch,PHASE12_MANAGED_DEMO_ENABLED:'false'},{...directoryPatch,PHASE4_PREVIEW_HOST_OPT_IN:'false'},{PHASE12_MANAGED_DEMO_CONFIG:'{"mode":"directory","extra":true}'}])assert.equal((await f.send(p)).status,401);
+ assert.equal((await f.send(directoryPatch,'duongtrcnhiem-test.pages.dev')).status,401);
+ assert.equal(f.calls(),0);
  }finally{f.close()}
 });

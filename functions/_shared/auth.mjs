@@ -247,24 +247,35 @@ export function isManagedPasswordRow(row){
 }
 // PR122: stay within the Workers Free variable limit. Exactly one compact
 // text configuration; no legacy-field fallback or mixing configurations.
-function readManagedDemoConfig(env){
+function parseManagedDemoConfig(env){
   const raw=env?.PHASE12_MANAGED_DEMO_CONFIG;
   if(typeof raw!=='string'||raw.length===0||raw.length>1024||
      ['USERNAME','UID','EMAIL','VERSION'].some(k=>env['PHASE12_MANAGED_DEMO_'+k]!==undefined))return null;
   try{
     const config=JSON.parse(raw);
-    if(!config||typeof config!=='object'||Array.isArray(config)||
-       Object.keys(config).sort().join(',')!=='email,uid,username,version'||
+    return config&&typeof config==='object'&&!Array.isArray(config)?config:null;
+  }catch{return null;}
+}
+export function managedDemoDirectoryMode(env){
+  const config=parseManagedDemoConfig(env);
+  return !!config&&Object.keys(config).join(',')==='mode'&&config.mode==='directory';
+}
+function readManagedDemoConfig(env){
+    const config=parseManagedDemoConfig(env);
+    if(!config||Object.keys(config).sort().join(',')!=='email,uid,username,version'||
        typeof config.username!=='string'||!/^test_hv_[a-f0-9]{12}$/.test(config.username)||
        typeof config.uid!=='string'||!/^student_[a-f0-9]{32}$/.test(config.uid)||
        typeof config.email!=='string'||config.email.length>254||
        !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(config.email)||config.email!==config.email.toLowerCase()||
        !Number.isSafeInteger(config.version)||config.version<1||config.version>2147483647)return null;
     return config;
-  }catch{return null;}
 }
 export async function verifyManagedDemoPassword(env,row,password){
-  const config=readManagedDemoConfig(env);
+  // Directory identity comes exclusively from the server-side D1 snapshot.
+  // The legacy single-account config remains independent and default-compatible.
+  const config=managedDemoDirectoryMode(env)
+    ?{username:row?.username,uid:row?.firebase_uid,email:row?.managed_email,version:row?.credential_version}
+    :readManagedDemoConfig(env);
   if(!config)return false;
   const email=config.email,key=env?.PHASE12_MANAGED_DEMO_API_KEY;
   if(env?.PHASE12_MANAGED_DEMO_ENABLED!=='true'||env.FIREBASE_PROJECT_ID!==PROJECT_ID||

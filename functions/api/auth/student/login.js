@@ -3,7 +3,7 @@ import {recordLoginFailure} from '../../../_shared/login-failure-counter.mjs';
 import {bindStagingDatabaseForRequest} from '../../../_shared/staging-db-binding.mjs';
 import {
   requireStaging,json,checkRequest,smallJson,usernameKey,pbkdf2,equalSecret,
-  mintFirebaseToken,GENERIC_LOGIN_ERROR, noSecrets,failSafe,isManagedPasswordRow,verifyManagedDemoPassword
+  mintFirebaseToken,GENERIC_LOGIN_ERROR, noSecrets,failSafe,isManagedPasswordRow,verifyManagedDemoPassword,managedDemoDirectoryMode
 } from '../../../_shared/auth.mjs';
 // Dummy record uses the same versioned KDF path as a real demo record.
 const DUMMY_SALT='cf-chain-v1.AAAAAAAAAAAAAAAAAAAAAA';
@@ -44,6 +44,14 @@ export async function onRequestPost({request,env}){
     // partial marker, non-Preview or mismatched operator configuration.
     if(managed&&(!preview||!isApprovedPhase4StagingHost(request,env)||!candidate||
       env.PHASE12_MANAGED_DEMO_ENABLED!=='true'))return json({error:GENERIC_LOGIN_ERROR},401);
+    const directory=managed&&managedDemoDirectoryMode(env);
+    if(directory){
+      // Only marked accounts opt into the additional column; older schema and
+      // legacy accounts continue to use their original queries.
+      const mapping=await env.AUTH_DB.prepare('SELECT managed_email FROM demo_students WHERE username=? AND firebase_uid=? AND active=1 AND credential_version=? AND password_salt=? AND password_hash=?')
+        .bind(username,candidate.firebase_uid,candidate.credential_version,candidate.password_salt,candidate.password_hash).first();
+      candidate.managed_email=mapping?.managed_email;
+    }
     const passwordOK=managed
       ?await verifyManagedDemoPassword(env,candidate,password)
       :equalSecret(await pbkdf2(password,candidate?.password_salt||DUMMY_SALT,candidate?.kdf_iterations||310000),candidate?.password_hash);
@@ -61,8 +69,8 @@ export async function onRequestPost({request,env}){
       // after this check cannot grant a current-version token to an old password.
       if(!Number.isSafeInteger(user.credential_version)||user.credential_version<0||user.credential_version>2147483647)
         return failSafe();
-      const current=await env.AUTH_DB.prepare('SELECT firebase_uid FROM demo_students WHERE username=? AND firebase_uid=? AND active=1 AND credential_version=? AND password_hash=? AND password_salt=?')
-        .bind(username,user.firebase_uid,user.credential_version,user.password_hash,user.password_salt).first();
+      const current=await env.AUTH_DB.prepare('SELECT firebase_uid FROM demo_students WHERE username=? AND firebase_uid=? AND active=1 AND credential_version=? AND password_hash=? AND password_salt=?'+(directory?' AND managed_email=?':''))
+        .bind(username,user.firebase_uid,user.credential_version,user.password_hash,user.password_salt,...(directory?[candidate.managed_email]:[])).first();
       if(current?.firebase_uid!==user.firebase_uid)return json({error:GENERIC_LOGIN_ERROR},401);
       await env.AUTH_DB.prepare('DELETE FROM login_attempts WHERE username=? AND EXISTS (SELECT 1 FROM demo_students WHERE username=? AND firebase_uid=? AND active=1 AND credential_version=?)')
         .bind(username,username,user.firebase_uid,user.credential_version).run();

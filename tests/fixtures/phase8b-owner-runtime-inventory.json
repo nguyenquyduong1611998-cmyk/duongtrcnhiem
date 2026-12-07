@@ -1,5 +1,5 @@
 {
-  "base": "b5ad822e509710070b803afcfc1f4f8dd7ccffd0",
+  "base": "c526b1a3165dbd397874935f14a55a6d84bcfad2",
   "scope": "Tracked files under functions/, src/, serverless/, public/, scripts/ and repository root files; excludes tests/docs and workflow files.",
   "endpoints": [
     {
@@ -231,7 +231,7 @@
       "effect": "mixed",
       "actions": "load/save",
       "gate": "exact opted-in Preview host, explicit default-OFF Phase9 flag, isolated D1 binding, fixed verified Google Admin, bounded JSON, full validation and atomic version CAS",
-      "diagnosticMode": "blocked in every non-legacy mode or configured cutover; synthetic pilot only"
+      "diagnosticMode": "locked checkpoint-bound draft-write pilot; fresh proof and SQL Owner tuple/deadline fence for load/create/update; legacy unchanged; no UI activation"
     },
     {
       "path": "functions/api/phase9/catalog.js",
@@ -290,7 +290,7 @@
     "functions/_shared/phase8b-owner-runtime-proof.mjs": "41caae81de955acee58ad91c91a57f161d6297e9",
     "functions/_shared/phase9-exam-draft.mjs": "ef9c97f8e19b6268f28656ac6c4d44390e9ed91a",
     "functions/_shared/phase9-exam-publication.mjs": "a47604ec189ff10aad50ef4f0697d22150a56f35",
-    "functions/_shared/phase9-question-bank-draft.mjs": "0f999ab44d89c96e95c8f43be2fdd9516c0dca32",
+    "functions/_shared/phase9-question-bank-draft.mjs": "8a26b8c1dce3d4be60ab36b2a33879bf21bc9242",
     "functions/_shared/staging-db-binding.mjs": "2fe938628f44d3cb556126d84d701def59e30193",
     "functions/_shared/synthetic-quiz.mjs": "3a99ff3a02d82709f182ddbfea7dea56602e35ad",
     "functions/api/auth/admin/demo.js": "01e8819824900c68e2a0a7f2b4f81f8e684a3540",
@@ -319,7 +319,7 @@
     "functions/api/phase6/results/student.js": "b0d7e541b0fab774bce58f4af7414de67ef89272",
     "functions/api/phase7/preflight.js": "54e6a5e99de735210b28f75cce70c9b94b3d9784",
     "functions/api/phase9/admin/exam-drafts.js": "88033a2075903bafea23a5daeb59b4c8fbd2bcde",
-    "functions/api/phase9/admin/question-bank.js": "136726623e625d9fd2a4aae31c4a9a2d964f518e",
+    "functions/api/phase9/admin/question-bank.js": "348bada2d315d1af6f014bcee64be639c1af382a",
     "functions/api/phase9/catalog.js": "41ddcae5bebed81232a9ae1610dab223f86ec3aa",
     "index.html": "699d4f4355f9daf66be5ebb7ce1171384c21abc8",
     "metadata.json": "c0d4fbbcae1285f87d46341cf44713ec8b698a15",

@@ -46,11 +46,33 @@ export function checkRequest(request) {
   return null;
 }
 export async function smallJson(request) {
-  const raw = await request.text();
-  if (raw.length > 4096) throw new Error('BODY_TOO_LARGE');
-  const data = JSON.parse(raw);
-  if (!data || Array.isArray(data) || typeof data !== 'object') throw new Error('INVALID_JSON');
-  return data;
+  // Count actual UTF-8 bytes, not JS characters or an untrusted length header.
+  // Keep at most 4096 bytes of application-owned storage and stop on overflow.
+  if (!request.body) throw new Error('INVALID_JSON');
+  const reader = request.body.getReader();
+  const bytes = new Uint8Array(4096);
+  let length = 0;
+  let complete = false;
+  try {
+    while (true) {
+      const {done, value} = await reader.read();
+      if (done) { complete = true; break; }
+      if (!(value instanceof Uint8Array)) throw new Error('INVALID_JSON');
+      if (value.byteLength > bytes.length - length) throw new Error('BODY_TOO_LARGE');
+      bytes.set(value, length);
+      length += value.byteLength;
+    }
+    // Reject malformed UTF-8 rather than silently substituting characters.
+    const raw = new TextDecoder('utf-8', {fatal:true}).decode(bytes.subarray(0,length));
+    const data = JSON.parse(raw);
+    if (!data || Array.isArray(data) || typeof data !== 'object') throw new Error('INVALID_JSON');
+    return data;
+  } finally {
+    // A cancelled tee/transport can delay settlement: do not wait on it.
+    // Never continue draining an oversized or failed request.
+    if (!complete) void reader.cancel().catch(()=>{});
+    reader.releaseLock();
+  }
 }
 function bytesFromB64(s) {
   const cleaned = s.replace(/-/g,'+').replace(/_/g,'/');
@@ -135,44 +157,163 @@ export async function signJwt(env,body) {
   const sig=await crypto.subtle.sign('RSASSA-PKCS1-v1_5',await rsaKey(env.FIREBASE_PRIVATE_KEY),te.encode(input));
   return input+'.'+encodeB64(new Uint8Array(sig));
 }
-export async function mintFirebaseToken(env,uid) {
+export async function mintFirebaseToken(env,uid,credentialVersion) {
+  if(credentialVersion!==undefined&&(!Number.isSafeInteger(credentialVersion)||credentialVersion<0||credentialVersion>2147483647))
+    throw Error('INVALID_CREDENTIAL_VERSION');
   const now=Math.floor(Date.now()/1000);
   return signJwt(env,{
     iss:env.FIREBASE_SERVICE_ACCOUNT_EMAIL,sub:env.FIREBASE_SERVICE_ACCOUNT_EMAIL,
     aud:'https://identitytoolkit.googleapis.com/google.identity.identitytoolkit.v1.IdentityToolkit',
     iat:now,exp:now+3600,uid,
+    ...(credentialVersion===undefined?{}:{claims:{demo_credential_version:credentialVersion}}),
   });
 }
 
 let jwksCache=null, jwksExpiry=0;
-export async function verifiedGoogleAdmin(request) {
+// Signature verification establishes Google identity, not Admin authorization.
+async function verifiedFirebaseIdentity(request,expectedUid,provider,managedEmail) {
   const authorization=request.headers.get('authorization')||'';
-  const match=/^Bearer ([A-Za-z0-9_.-]+)$/.exec(authorization);
-  if (!match || match[1].length>8192) return false;
+  const match=/^Bearer ([A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)$/.exec(authorization);
+  if (!match || match[1].length>8192) return null;
   const parts=match[1].split('.');
-  if(parts.length!==3) return false;
+  if(parts.length!==3) return null;
   let header,payload;
-  try{header=decodeSegment(parts[0]);payload=decodeSegment(parts[1]);}catch{return false;}
+  try{header=decodeSegment(parts[0]);payload=decodeSegment(parts[1]);}catch{return null;}
+  if(!header||Array.isArray(header)||typeof header!=='object'||!payload||Array.isArray(payload)||typeof payload!=='object')return null;
   const now=Math.floor(Date.now()/1000);
-  if (header.alg!=='RS256' || typeof header.kid!=='string' ||
+  if (!Number.isSafeInteger(now)||now<=0||header.alg!=='RS256' || typeof header.kid!=='string' ||
+      !/^[A-Za-z0-9_-]{1,128}$/.test(header.kid) ||
+      Object.keys(header).some(k=>!['alg','kid','typ'].includes(k)) ||
+      (header.typ!==undefined&&header.typ!=='JWT') ||
       payload.iss!=='https://securetoken.google.com/'+PROJECT_ID ||
-      payload.aud!==PROJECT_ID || payload.sub!==ADMIN_UID ||
-      payload.user_id!==undefined && payload.user_id!==ADMIN_UID ||
-      !Number.isFinite(payload.exp)||payload.exp<=now||
-      !Number.isFinite(payload.iat)||payload.iat>now ||
-      payload.firebase?.sign_in_provider!=='google.com') return false;
+      payload.aud!==PROJECT_ID || typeof payload.sub!=='string' ||
+      !/^[A-Za-z0-9_-]{1,128}$/.test(payload.sub) ||
+      (expectedUid!==undefined && payload.sub!==expectedUid) ||
+      (payload.user_id!==undefined && payload.user_id!==payload.sub) ||
+      !Number.isSafeInteger(payload.exp)||payload.exp<=now||
+      !Number.isSafeInteger(payload.iat)||payload.iat<=0||payload.iat>now ||
+      payload.exp<=payload.iat||payload.exp-payload.iat>3900||
+      (payload.nbf!==undefined&&(!Number.isSafeInteger(payload.nbf)||payload.nbf<=0||payload.nbf>now))||
+      // Preserve legacy test/identity compatibility when auth_time is absent.
+      // This is not a fresh-auth or revocation check; those require separate proof.
+      (payload.auth_time!==undefined&&(!Number.isSafeInteger(payload.auth_time)||payload.auth_time<=0||payload.auth_time>payload.iat))||
+      payload.firebase?.sign_in_provider!==provider ||
+      (provider==='password'&&(payload.email!==managedEmail||payload.firebase?.tenant!==undefined||
+        !Number.isSafeInteger(payload.auth_time)||payload.auth_time<=0||now-payload.auth_time>60))) return null;
   try{
-    if(!jwksCache || Date.now()>jwksExpiry){
-      const r=await fetch('https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com');
-      if(!r.ok) return false;
-      jwksCache=await r.json();
-      jwksExpiry=Date.now()+Math.min(300000,60*1000);
+    if(!jwksCache || Date.now()>=jwksExpiry){
+      // Match the existing student verifier: never follow a signing-key redirect.
+      const r=await fetch('https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com',{method:'GET',redirect:'manual'});
+      if(!r.ok || (r.status>=300&&r.status<400)) return null;
+      const data=await r.json();
+      if(!data||!Array.isArray(data.keys)||data.keys.length<1||data.keys.length>30)return null;
+      const maxAge=/(?:^|,)\s*max-age=(\d+)(?:,|$)/i.exec(r.headers?.get('cache-control')||'');
+      const seconds=maxAge?Number(maxAge[1]):60;
+      jwksCache=data;
+      jwksExpiry=Date.now()+Math.min(60,Math.max(0,seconds))*1000;
     }
-    const jwk=jwksCache.keys?.find(x=>x.kid===header.kid&&x.kty==='RSA');
-    if(!jwk)return false;
+    const matches=jwksCache.keys.filter(x=>x?.kid===header.kid);
+    if(matches.length!==1)return null;
+    const jwk=matches[0];
+    if(jwk.kty!=='RSA'||typeof jwk.n!=='string'||typeof jwk.e!=='string'||
+      (jwk.use!==undefined&&jwk.use!=='sig')||(jwk.alg!==undefined&&jwk.alg!=='RS256'))return null;
     const key=await crypto.subtle.importKey('jwk',jwk,{name:'RSASSA-PKCS1-v1_5',hash:'SHA-256'},false,['verify']);
-    return crypto.subtle.verify('RSASSA-PKCS1-v1_5',key,bytesFromB64(parts[2]),te.encode(parts[0]+'.'+parts[1]));
-  }catch{return false;}
+    const verified=await crypto.subtle.verify('RSASSA-PKCS1-v1_5',key,bytesFromB64(parts[2]),te.encode(parts[0]+'.'+parts[1]));
+    if(!verified)return null;
+    const emailVerified=payload.email_verified===true&&typeof payload.email==='string'&&payload.email.length>0&&payload.email.length<=320;
+    return {uid:payload.sub,emailVerified,email:emailVerified?payload.email:null};
+  }catch{return null;}
+}
+export async function verifiedGoogleIdentity(request,expectedUid) {
+  return verifiedFirebaseIdentity(request,expectedUid,'google.com');
+}
+// No password identity is accepted by the Google Admin or ordinary DEMO API verifier.
+export async function verifiedManagedPasswordIdentity(token,uid,email){
+  if(typeof token!=='string'||token.length>8192||!/^student_[a-f0-9]{32}$/.test(uid)||typeof email!=='string')return null;
+  try{return await verifiedFirebaseIdentity({headers:new Headers({authorization:'Bearer '+token})},uid,'password',email);}
+  catch{return null;}
+}
+// All existing Admin endpoints remain bootstrap-only.
+export async function verifiedGoogleAdmin(request) {
+  return (await verifiedGoogleIdentity(request,ADMIN_UID))!==null;
+}
+// Existing salt/hash columns are versioned scheme fields; this marker contains
+// no password or hash and intentionally cannot be verified by the legacy KDF.
+// Only an explicitly approved operator may replace a disposable DEMO record's
+// credentials and increment its version. No code here performs that transition.
+export const MANAGED_PASSWORD_MARKER='firebase-password-v1';
+export function isManagedPasswordRow(row){
+  return row?.password_salt===MANAGED_PASSWORD_MARKER||row?.password_hash===MANAGED_PASSWORD_MARKER;
+}
+// PR122: stay within the Workers Free variable limit. Exactly one compact
+// text configuration; no legacy-field fallback or mixing configurations.
+function parseManagedDemoConfig(env){
+  const raw=env?.PHASE12_MANAGED_DEMO_CONFIG;
+  if(typeof raw!=='string'||raw.length===0||raw.length>1024||
+     ['USERNAME','UID','EMAIL','VERSION'].some(k=>env['PHASE12_MANAGED_DEMO_'+k]!==undefined))return null;
+  try{
+    const config=JSON.parse(raw);
+    return config&&typeof config==='object'&&!Array.isArray(config)?config:null;
+  }catch{return null;}
+}
+export function managedDemoDirectoryMode(env){
+  const config=parseManagedDemoConfig(env);
+  return !!config&&Object.keys(config).join(',')==='mode'&&config.mode==='directory';
+}
+function readManagedDemoConfig(env){
+    const config=parseManagedDemoConfig(env);
+    if(!config||Object.keys(config).sort().join(',')!=='email,uid,username,version'||
+       typeof config.username!=='string'||!/^test_hv_[a-f0-9]{12}$/.test(config.username)||
+       typeof config.uid!=='string'||!/^student_[a-f0-9]{32}$/.test(config.uid)||
+       typeof config.email!=='string'||config.email.length>254||
+       !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(config.email)||config.email!==config.email.toLowerCase()||
+       !Number.isSafeInteger(config.version)||config.version<1||config.version>2147483647)return null;
+    return config;
+}
+export async function verifyManagedDemoPassword(env,row,password){
+  // Directory identity comes exclusively from the server-side D1 snapshot.
+  // The legacy single-account config remains independent and default-compatible.
+  const config=managedDemoDirectoryMode(env)
+    ?{username:row?.username,uid:row?.firebase_uid,email:row?.managed_email,version:row?.credential_version}
+    :readManagedDemoConfig(env);
+  if(!config)return false;
+  const email=config.email,key=env?.PHASE12_MANAGED_DEMO_API_KEY;
+  if(env?.PHASE12_MANAGED_DEMO_ENABLED!=='true'||env.FIREBASE_PROJECT_ID!==PROJECT_ID||
+     row?.active!==1||row.username!==config.username||
+     row.firebase_uid!==config.uid||
+     !/^test_hv_[a-f0-9]{12}$/.test(row.username)||!/^student_[a-f0-9]{32}$/.test(row.firebase_uid)||
+     !Number.isSafeInteger(row.credential_version)||row.credential_version<1||row.credential_version>2147483647||
+     row.credential_version!==config.version||
+     row.password_salt!==MANAGED_PASSWORD_MARKER||row.password_hash!==MANAGED_PASSWORD_MARKER||
+     typeof email!=='string'||email.length>254||! /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||
+     email!==email.toLowerCase()||typeof key!=='string'||! /^[A-Za-z0-9_-]{20,100}$/.test(key)||
+     typeof password!=='string'||password.length<1||password.length>128)return false;
+  const controller=new AbortController();
+  const timer=setTimeout(()=>controller.abort(),5000);
+  try{
+    const url='https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key='+encodeURIComponent(key);
+    const r=await fetch(url,{method:'POST',headers:{'content-type':'application/json'},
+      body:JSON.stringify({email,password,returnSecureToken:true}),redirect:'manual',cache:'no-store',signal:controller.signal});
+    if(r.status!==200||r.redirected||controller.signal.aborted||
+       (r.url&&r.url!==url)||!r.body||
+       (r.headers.get('content-type')||'').split(';')[0].trim().toLowerCase()!=='application/json')return false;
+    const reader=r.body.getReader(),bytes=new Uint8Array(32768);
+    let len=0,done=false;
+    try{
+      while(true){
+        const part=await reader.read();
+        if(part.done){done=true;break;}
+        if(!(part.value instanceof Uint8Array)||part.value.length>bytes.length-len)return false;
+        bytes.set(part.value,len);len+=part.value.length;
+      }
+    }finally{if(!done)void reader.cancel().catch(()=>{});reader.releaseLock();}
+    const data=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes.subarray(0,len)));
+    if(!data||Array.isArray(data)||data.localId!==row.firebase_uid||data.email!==email||
+       typeof data.idToken!=='string'||controller.signal.aborted)return false;
+    // Never return or persist the provider's ID token or refresh token.
+    const verified=await verifiedManagedPasswordIdentity(data.idToken,row.firebase_uid,email);
+    return !controller.signal.aborted&&verified?.uid===row.firebase_uid;
+  }catch{return false;}finally{clearTimeout(timer);controller.abort();}
 }
 export const noSecrets=()=>json({error:'SERVER_NOT_CONFIGURED'},503);
 export const failSafe=()=>json({error:'SERVER_UNAVAILABLE'},503);

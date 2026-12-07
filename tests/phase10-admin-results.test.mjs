@@ -1,0 +1,41 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {decodeAdminResults,filterAdminResults,summarizeAdminResults,makeAdminResultsCsv,requestPhase10AdminResults,isPhase10AdminResultsUiEnabled} from '../src/utils/phase10AdminResultsClient.mjs';
+const p='p9_exam_'+'a'.repeat(32)+':1',sid=n=>'p10_session_'+String(n).padStart(32,'0');
+const base={sessionId:sid(1),publicationId:p,title:'Đề DEMO',username:'test_hv_000000000001',studentActive:true,withdrawn:true,questionCount:2,startedAt:1000,expiresAt:1060,status:'submitted',result:{answeredCount:2,correctCount:2,score:10,reason:'manual',submittedAt:1040}};
+const pending={...base,sessionId:sid(2),username:null,studentActive:null,status:'expired-pending',result:null};
+const active={...base,sessionId:sid(3),startedAt:1070,expiresAt:1130,status:'active',result:null};
+const zero={...base,sessionId:sid(4),result:{...base.result,correctCount:0,score:0}};
+const report={serverNow:1100,rows:[base,pending,active,zero]};
+test('strict bounded metadata and aggregate stats only count scored sessions, including zero',()=>{
+ assert.deepEqual(decodeAdminResults(report),report);
+ assert.deepEqual(summarizeAdminResults(report.rows),{total:4,submitted:2,active:1,pending:1,average:5,min:0,max:10});
+ assert.deepEqual(summarizeAdminResults([pending]),{total:1,submitted:0,active:0,pending:1,average:null,min:null,max:null});
+ assert.deepEqual(filterAdminResults(report.rows,{publicationId:p,query:'đỀ demo',status:'submitted'}),[base,zero]);
+ assert.deepEqual(filterAdminResults(report.rows,{publicationId:'none',query:'',status:''}),[]);
+ for(const row of [{...base,answers:[]},{...base,username:'real-person'},{...base,result:{...base.result,score:9}},{...base,result:{...base.result,correctIndex:0}},{...pending,status:'active'},{...active,status:'submitted'}])assert.throws(()=>decodeAdminResults({serverNow:1100,rows:[row]}),/BAD_RESPONSE/);
+ assert.throws(()=>decodeAdminResults({serverNow:1100,rows:[base,base]}),/BAD_RESPONSE/);
+ assert.throws(()=>decodeAdminResults({serverNow:1100,rows:Array(2001).fill(base)}),/BAD_RESPONSE/);
+});
+test('CSV UTF-8 BOM, quoted cells, formula neutralization, empty pending scores',()=>{
+ const csv=makeAdminResultsCsv([{...base,title:'=HYPERLINK("evil")'},pending,{...base,title:'  +123'},{...base,title:'a,"b"\nline'}]);
+ assert.equal(csv.charCodeAt(0),0xfeff);
+ assert.ok(csv.includes('"\'=HYPERLINK(""evil"")"'));
+ assert.ok(csv.includes('"\'  +123"'));
+ assert.ok(csv.includes('"\'a,""b""\nline"'));
+ assert.ok(csv.includes('"Hết giờ chưa chốt","2","","","",""'));
+ assert.ok(!csv.includes('correctIndex'));
+});
+test('only exact Preview UI and fixed Admin current session; explicit no-store transport',async()=>{
+ const host='feature-staging-demo-quiz-pi.duongtrcnhiem-test.pages.dev';
+ assert.equal(isPhase10AdminResultsUiEnabled(host,'true',true),true);
+ assert.equal(isPhase10AdminResultsUiEnabled(host,'false',true),false);
+ assert.equal(isPhase10AdminResultsUiEnabled(host+'.evil','true',true),false);
+ let current=true,calls=0;
+ const opt={getToken:async()=> 'token',isCurrent:()=>current,send:async(path,init)=>{calls++;assert.equal(path,'/api/phase9/admin/exam-drafts');assert.deepEqual(JSON.parse(init.body),{action:'results-list'});assert.equal(init.credentials,'same-origin');assert.equal(init.cache,'no-store');assert.equal(init.redirect,'error');return new Response(JSON.stringify(report),{headers:{'content-type':'application/json'}});}};
+ assert.deepEqual(await requestPhase10AdminResults(opt),report);current=false;await assert.rejects(requestPhase10AdminResults(opt),/SESSION_CHANGED/);assert.equal(calls,1);
+ const app=readFileSync('src/App.tsx','utf8'),ui=readFileSync('src/components/Phase10AdminResultsPanel.tsx','utf8');
+ assert.match(app,/firebaseUser\.uid===BOOTSTRAPPED_ADMIN_UID && isPhase10AdminResultsUiEnabled/);assert.match(app,/VITE_PHASE10_ADMIN_RESULTS_UI/);assert.match(ui,/window\.confirm/);assert.match(ui,/auth\.currentUser===user/);assert.match(ui,/lock\.current\?\.abort/);
+ assert.doesNotMatch(ui,/\b(?:localStorage|sessionStorage|indexedDB|dangerouslySetInnerHTML|correctIndex)\b/);
+});

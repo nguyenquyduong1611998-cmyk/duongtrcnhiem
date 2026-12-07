@@ -1,0 +1,48 @@
+import {isPhase9ImportPreviewEnabled} from './phase9QuestionBankImport.mjs';
+export const isPhase10AdminResultsUiEnabled=isPhase9ImportPreviewEnabled;
+const exact=(x,k)=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).sort().join(',')===k;
+const int=(x,a,b)=>Number.isSafeInteger(x)&&x>=a&&x<=b;
+const stamp=x=>int(x,1,253402300799);
+const bad=()=>{throw Error('BAD_RESPONSE');};
+/** @typedef {{answeredCount:number,correctCount:number,score:number,reason:'manual'|'expired',submittedAt:number}} Result */
+/** @typedef {{sessionId:string,publicationId:string,title:string,username:string|null,studentActive:boolean|null,withdrawn:boolean,questionCount:number,startedAt:number,expiresAt:number,status:'active'|'expired-pending'|'submitted',result:Result|null}} ReportRow */
+/** @typedef {{serverNow:number,rows:ReportRow[]}} Report */
+/** @returns {Report} */
+export function decodeAdminResults(x){
+ if(!exact(x,'rows,serverNow')||!stamp(x.serverNow)||!Array.isArray(x.rows)||x.rows.length>2000)return bad();
+ const seen=new Set();
+ for(const r of x.rows){
+  if(!exact(r,'expiresAt,publicationId,questionCount,result,sessionId,startedAt,status,studentActive,title,username,withdrawn')||typeof r.sessionId!=='string'||!/^p10_session_[0-9a-f]{32}$/.test(r.sessionId)||seen.has(r.sessionId)||typeof r.publicationId!=='string'||!/^p9_exam_[0-9a-f]{32}:[1-9][0-9]{0,9}$/.test(r.publicationId)||Number(r.publicationId.split(':')[1])>2147483647||typeof r.title!=='string'||r.title.length<1||r.title.length>120||r.title!==r.title.trim().normalize('NFC')||!(r.username===null&&r.studentActive===null||typeof r.username==='string'&&/^test_hv_[a-f0-9]{12}$/.test(r.username)&&typeof r.studentActive==='boolean')||typeof r.withdrawn!=='boolean'||!int(r.questionCount,1,500)||!stamp(r.startedAt)||!stamp(r.expiresAt)||r.startedAt>x.serverNow||!int(r.expiresAt-r.startedAt,60,14400)||(r.expiresAt-r.startedAt)%60!==0)return bad();
+  seen.add(r.sessionId);
+  if(r.result===null){if(r.status!==(x.serverNow>=r.expiresAt?'expired-pending':'active'))return bad();continue;}
+  const g=r.result;
+  if(r.status!=='submitted'||!exact(g,'answeredCount,correctCount,reason,score,submittedAt')||!int(g.answeredCount,0,r.questionCount)||!int(g.correctCount,0,g.answeredCount)||g.score!==Math.round(g.correctCount*100/r.questionCount)/10||!stamp(g.submittedAt)||g.submittedAt>x.serverNow||!(g.reason==='manual'&&g.submittedAt>=r.startedAt&&g.submittedAt<r.expiresAt||g.reason==='expired'&&g.submittedAt===r.expiresAt))return bad();
+ }
+ return x;
+}
+/** @param {ReportRow[]} rows @param {{publicationId:string,query:string,status:string}} filter @returns {ReportRow[]} */
+export function filterAdminResults(rows,{publicationId,query,status}){
+ const q=query.trim().normalize('NFC').toLocaleLowerCase('vi');
+ return rows.filter(r=>(!publicationId||r.publicationId===publicationId)&&(!q||(r.username??'').toLowerCase().includes(q)||r.title.toLocaleLowerCase('vi').includes(q))&&(!status||r.status===status));
+}
+/** @param {ReportRow[]} rows */
+export function summarizeAdminResults(rows){
+ const scored=rows.filter(r=>r.result!==null).map(r=>Math.round(r.result.score*10));
+ return {total:rows.length,submitted:scored.length,active:rows.filter(r=>r.status==='active').length,pending:rows.filter(r=>r.status==='expired-pending').length,average:scored.length?Math.round(scored.reduce((a,b)=>a+b,0)/scored.length)/10:null,min:scored.length?Math.min(...scored)/10:null,max:scored.length?Math.max(...scored)/10:null};
+}
+const cell=v=>{let s=String(v??'');if(/^[\s\uFEFF]*[=+\-@]|\t|\r|\n/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"';};
+const iso=x=>new Date(x*1000).toISOString();
+/** @param {ReportRow[]} rows */
+export function makeAdminResultsCsv(rows){
+ const header=['Học viên DEMO','Trạng thái tài khoản','Đề thi','Mã công bố','Mã phiên','Đã thu hồi','Trạng thái phiên','Số câu','Đã trả lời','Số đúng','Điểm / 10','Lý do nộp','Bắt đầu (UTC)','Hết hạn (UTC)','Nộp (UTC)'];
+ return '\uFEFF'+[header,...rows.map(r=>[r.username??'Không còn tài khoản',r.studentActive===null?'Không rõ':r.studentActive?'Hoạt động':'Đã khóa',r.title,r.publicationId,r.sessionId,r.withdrawn?'Có':'Không',r.status==='submitted'?'Đã nộp':r.status==='active'?'Đang thi':'Hết giờ chưa chốt',r.questionCount,r.result?.answeredCount??'',r.result?.correctCount??'',r.result?.score.toFixed(1)??'',r.result?.reason??'',iso(r.startedAt),iso(r.expiresAt),r.result?iso(r.result.submittedAt):''])].map(row=>row.map(cell).join(',')).join('\r\n')+'\r\n';
+}
+export async function requestPhase10AdminResults({getToken,isCurrent,signal,send=globalThis.fetch}){
+ const check=()=>{if(!isCurrent()||signal?.aborted)throw Error('SESSION_CHANGED');};
+ check();const token=await getToken();check();
+ if(typeof token!=='string'||!token||token.length>8192)throw Error('SESSION_CHANGED');
+ const r=await send('/api/phase9/admin/exam-drafts',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+token},body:JSON.stringify({action:'results-list'}),credentials:'same-origin',cache:'no-store',redirect:'error',signal});check();
+ if(!r.ok||r.redirected||!(r.headers.get('content-type')||'').toLowerCase().startsWith('application/json'))throw Error('REQUEST_FAILED');
+ const raw=await r.text();check();if(new TextEncoder().encode(raw).byteLength>4194304)return bad();
+ let data;try{data=JSON.parse(raw);}catch{return bad();}return decodeAdminResults(data);
+}

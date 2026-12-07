@@ -1,5 +1,6 @@
 // PR103: bounded, read-only Admin snapshot. Never finalize expired sessions here.
 import {json,failSafe} from './auth.mjs';
+import {withOwnerDraftFence,readRows} from './phase9-exam-draft.mjs';
 const integer=(x,a,b)=>Number.isSafeInteger(x)&&x>=a&&x<=b;
 const stamp=x=>integer(x,1,253402300799);
 const pubOK=x=>typeof x==='string'&&/^p9_exam_[0-9a-f]{32}:[1-9][0-9]{0,9}$/.test(x)&&Number(x.split(':')[1])<=2147483647;
@@ -16,9 +17,12 @@ function project(x,now){
  }
  return {sessionId:x.session_id,publicationId:x.publication_id,title:x.title,username:x.username,studentActive:x.active===null?null:x.active===1,withdrawn:x.withdrawn_at!==null,questionCount:x.question_count,startedAt:x.started_at,expiresAt:x.expires_at,status:result?'submitted':now>=x.expires_at?'expired-pending':'active',result};
 }
-export async function handlePhase10AdminResults(db,data){
+export async function handlePhase10AdminResults(db,data,fence){
+ return withOwnerDraftFence(fence,scope=>handle(db,data,scope));
+}
+async function handle(db,data,scope){
  if(!data||typeof data!=='object'||Array.isArray(data)||Object.keys(data).join(',')!=='action'||data.action!=='results-list')return json({error:'INVALID_REQUEST'},400);
- const r=await db.prepare(SQL).all();
+ const r=await readRows(db,SQL,[],scope,' ORDER BY q.started_at DESC,q.session_id ASC');
  if(r?.success!==true||!Array.isArray(r.results)||r.results.length<1||r.results.length>2000)return failSafe();
  const now=r.results[0].now;
  if(!stamp(now)||r.results.some(x=>x.now!==now))return failSafe();

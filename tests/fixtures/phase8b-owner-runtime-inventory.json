@@ -1,5 +1,5 @@
 {
-  "base": "79675de531b50f7999f5acbbb5509a2c9a199b1a",
+  "base": "f757d1f15b02a8a7a7c6406a2cb4c53ee0b60a80",
   "scope": "Tracked files under functions/, src/, serverless/, public/, scripts/ and repository root files; excludes tests/docs and workflow files.",
   "endpoints": [
     {
@@ -222,7 +222,7 @@
       "effect": "mixed",
       "actions": "list/get/create/manage-get/edit/copy/delete/publication-list/publish/withdraw/results-list (read-only DEMO session and result metadata)/publish-configured",
       "gate": "exact opted-in Preview host, default-OFF independent draft/management/publication flags, isolated D1 binding, verified fixed Google Admin, bounded JSON, revision CAS, immutable publication snapshot and one-way withdrawal; separate default-OFF Admin results flag and session/submission prerequisites; bounded read-only snapshot, no private answers or automatic finalization; default-OFF immutable policy creation, exact count and independent shuffle booleans, publication CAS and replay",
-      "diagnosticMode": "locked checkpoint proof pilot for draft list/get/create/manage-get/edit/copy/delete; SQL tuple/deadline fence on every draft read/write; publication and results denied"
+      "diagnosticMode": "locked checkpoint proof pilot for all allowlisted draft/publication/results actions; atomic SQL tuple/deadline on data reads and publication writes; legacy unchanged"
     },
     {
       "path": "functions/api/phase9/admin/question-bank.js",
@@ -257,7 +257,7 @@
     "functions/_shared/auth.mjs": "7c012ed44c557abcde07dc70a46bbba6138a0999",
     "functions/_shared/demo-quiz-token.mjs": "3ac02d2b633c8e417e357e595e054c0e4c78e8a7",
     "functions/_shared/login-failure-counter.mjs": "3d65d551d11a2c09b2d4154216b190cacbda7b10",
-    "functions/_shared/phase10-admin-results.mjs": "366ad385d2a7bf0040596211ca6cfcc49b505ea2",
+    "functions/_shared/phase10-admin-results.mjs": "a380efa5cee742ce073f465ddda94f137d857f3a",
     "functions/_shared/phase10-exam-policy.mjs": "5a60501195e40c070e37654499d11ae21e03559f",
     "functions/_shared/phase10-exam-session.mjs": "031f516d8d24199331330139121672b6f8c288b7",
     "functions/_shared/phase4-host-guard.mjs": "72d31e6c77fae2a4bab1beb6eff6eefb36ed533b",
@@ -288,8 +288,8 @@
     "functions/_shared/phase8b-owner-runtime-account.mjs": "3bdef8667848685e450b91e98b298a5e100172dd",
     "functions/_shared/phase8b-owner-runtime-diagnostic.mjs": "2eabf6f26777520fe2c53f42d17f770304211d91",
     "functions/_shared/phase8b-owner-runtime-proof.mjs": "41caae81de955acee58ad91c91a57f161d6297e9",
-    "functions/_shared/phase9-exam-draft.mjs": "25304f9b1f7c65d2f77f2a806c5c8bb087507c43",
-    "functions/_shared/phase9-exam-publication.mjs": "a47604ec189ff10aad50ef4f0697d22150a56f35",
+    "functions/_shared/phase9-exam-draft.mjs": "0c8958d5b1e60ee0bc3b255808269510a2e867bd",
+    "functions/_shared/phase9-exam-publication.mjs": "887214575b427ad5dd7d43c7fa26034c91a030e6",
     "functions/_shared/phase9-question-bank-draft.mjs": "8a26b8c1dce3d4be60ab36b2a33879bf21bc9242",
     "functions/_shared/staging-db-binding.mjs": "2fe938628f44d3cb556126d84d701def59e30193",
     "functions/_shared/synthetic-quiz.mjs": "3a99ff3a02d82709f182ddbfea7dea56602e35ad",
@@ -318,7 +318,7 @@
     "functions/api/phase6/results/admin.js": "e3e2198df8dd2416423ed71d04d7cf0a7100423c",
     "functions/api/phase6/results/student.js": "b0d7e541b0fab774bce58f4af7414de67ef89272",
     "functions/api/phase7/preflight.js": "54e6a5e99de735210b28f75cce70c9b94b3d9784",
-    "functions/api/phase9/admin/exam-drafts.js": "de71b38cc8a7910cc92c3c2b2c13219ba7d720a8",
+    "functions/api/phase9/admin/exam-drafts.js": "c574ba56551b553ee241dbd13cf17f9734de692a",
     "functions/api/phase9/admin/question-bank.js": "348bada2d315d1af6f014bcee64be639c1af382a",
     "functions/api/phase9/catalog.js": "41ddcae5bebed81232a9ae1610dab223f86ec3aa",
     "index.html": "699d4f4355f9daf66be5ebb7ce1171384c21abc8",

@@ -1,5 +1,5 @@
 {
-  "base": "d1c11c8d214f442761682e5f8a99181996b3e6e1",
+  "base": "e49ce78e673ae598a7642ab9864919e3de55607f",
   "scope": "Tracked files under functions/, src/, serverless/, public/, scripts/ and repository root files; excludes tests/docs and workflow files.",
   "endpoints": [
     {
@@ -36,7 +36,7 @@
       "effect": "mixed",
       "actions": "create/status/cancel/accept/transfer (independently default-OFF, explicit confirmation)",
       "gate": "fence create/cancel and bind acceptance/consumption to tenure",
-      "diagnosticMode": "Current-tenure nomination consent and separate locked transfer pilot; current Owner proof, fresh candidate Firebase lookup, exact nomination snapshot and atomic PR124 receipt/authority CAS; old checkpoint intentionally denies subsequent Owner requests until independently reviewed checkpoint update."
+      "diagnosticMode": "Current-tenure nomination consent and separate locked transfer pilot; current Owner proof, fresh candidate Firebase lookup, exact nomination snapshot and atomic PR124 receipt/authority CAS; old checkpoint intentionally denies subsequent Owner requests until independently reviewed checkpoint update. PR131 requires exact independently retained operator reservation bound to prior checkpoint, operation, nomination, candidate and acceptance timestamp; offline recovery only."
     },
     {
       "path": "functions/api/auth/admin/preview-role.js",
@@ -281,7 +281,7 @@
     "functions/_shared/phase8b-owner-cutover-lock.mjs": "e4bbb0911fffeeef6f0e00b34d47abcee45edc65",
     "functions/_shared/phase8b-owner-directory-results-read.mjs": "544093ff8a9b88f8e5f0dbeaee4ea2396e3f7518",
     "functions/_shared/phase8b-owner-invite-tenure.mjs": "9bd8bac667f5f2bfd655da814d7c3bf913d836a6",
-    "functions/_shared/phase8b-owner-nomination-tenure.mjs": "5ce1ccc2d46292af337d1ef52144ffc5cf340446",
+    "functions/_shared/phase8b-owner-nomination-tenure.mjs": "64a155c49aa3e64350b68f0f81adaf0620e1e67d",
     "functions/_shared/phase8b-owner-nominations.mjs": "2cb977e9c919e1ff93ae17c77a4fa7b35ad50c35",
     "functions/_shared/phase8b-owner-observer-management.mjs": "06233d8666d9bbaa4bfa816572ecf5a11f2b5879",
     "functions/_shared/phase8b-owner-role-discovery.mjs": "5cc46d935d3b62866921b6b777ab8d7ffd6a6a71",
@@ -449,6 +449,8 @@
     "src/utils/syntheticGradedQuiz.ts": "f14858c17775f14de324f8ae85d9658c43c2dafa",
     "src/utils/syntheticQuizSubmissionRecovery.ts": "682d15ebc4b793a060d0eff0c3be07812f048fdd",
     "tsconfig.json": "fca23493e5d16909e0185dde78d031c7edc0180f",
-    "vite.config.ts": "ea3a6cfb9216bea95783a8594cdd72f20284fecf"
+    "vite.config.ts": "ea3a6cfb9216bea95783a8594cdd72f20284fecf",
+    "scripts/phase12b-owner-checkpoint-history.mjs": "a18501cd960c7e40d0a23dbf8bd2119eddb5dd4d",
+    "scripts/phase12b-owner-checkpoint-recovery.mjs": "06ed7345c12e34c1995a6e359277df597f2d2ebe"
   }
 }

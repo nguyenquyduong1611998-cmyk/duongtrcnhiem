@@ -474,7 +474,20 @@ test('retained cutover lock or checkpoint prevents legacy fallback at all 15 act
  // PR130: actual nomination create/accept and transfer HTTP; use only the
  // local PR124 schema and synthetic account transport. Never set live flags.
  const nominationRoute='functions/api/auth/admin/preview-owner-nomination.js';
+ import {reserveCheckpoint131,recoverCheckpoint131} from '../scripts/phase12b-owner-checkpoint-recovery.mjs';
  const transferFlag={PHASE8B_OWNER_TRANSFER_PILOT_ENABLED:'true'};
+ const history131=f=>f.sqlite.prepare(`SELECT a.singleton_id,a.owner_uid,a.authority_epoch,a.changed_at,
+   r.operation_id,r.nomination_id,r.old_uid,r.new_uid,r.old_epoch,r.new_epoch,r.old_changed_at,r.transferred_at,r.allowed,
+   n.nominated_by,n.candidate_uid,n.created_at,n.accepted_at,n.expires_at,n.state,n.code_hash,n.email_hash
+   FROM preview_owner_authority a LEFT JOIN preview_owner_transfer_receipts r ON 1=1
+   LEFT JOIN preview_owner_nominations n ON n.nomination_id=r.nomination_id ORDER BY r.new_epoch LIMIT 101`).all();
+ const intent131=(f,body)=>({checkpoint:f.env.PHASE8B_OWNER_CUTOVER_CHECKPOINT,operationId:body.operationId,
+   nominationId:body.nominationId,candidateUid:body.candidateUid,acceptedAt:body.acceptedAt});
+ const reservation131=async(f,body)=>{
+   const value=await reserveCheckpoint131(intent131(f,body),history131(f));
+   assert.ok(value);return value;
+ };
+ const config131=async(f,body)=>({...transferFlag,PHASE8B_OWNER_TRANSFER_RESERVATION:JSON.stringify(await reservation131(f,body))});
  const candidateEmail='candidate@example.invalid';
  function dualLookup(f,over={}){
    f.account(ADMIN_UID);const ownerLookup=lookupMock;
@@ -499,17 +512,23 @@ test('retained cutover lock or checkpoint prevents legacy fallback at all 15 act
  test('PR130 locked transfer is default OFF; current Owner commits a fresh accepted nomination exactly once, then old checkpoint denies all Owner routes',async()=>{
    const f=await lockedFixture();try{
      const {body,candidate}=await acceptedNomination(f),before=f.snapshot();
+     const reservation=await reservation131(f,body),config=await config131(f,body);
+     const beforeHistory=history131(f);
+     assert.equal(await recoverCheckpoint131(reservation,beforeHistory),null);
      const counts=f.counts();
-     for(const over of [{},{PHASE8B_OWNER_TRANSFER_PILOT_ENABLED:'false'},{...transferFlag,PHASE8B_OWNER_CUTOVER_CHECKPOINT:undefined},{...transferFlag,PHASE8B_OWNER_CUTOVER_LOCK:'off'}]){
+     for(const over of [{},transferFlag,{...config,PHASE8B_OWNER_TRANSFER_PILOT_ENABLED:'false'},
+       {...config,PHASE8B_OWNER_CUTOVER_CHECKPOINT:undefined},{...config,PHASE8B_OWNER_CUTOVER_LOCK:'off'},
+       {...config,PHASE8B_OWNER_TRANSFER_RESERVATION:JSON.stringify([...reservation.slice(0,2),'a'.repeat(32),...reservation.slice(3)])},
+       {...config,PHASE8B_OWNER_TRANSFER_RESERVATION:JSON.stringify([...reservation.slice(0,5),body.acceptedAt-1])}]){
        dualLookup(f);const denial=await f.call(nominationRoute,root,body,over);
        assert.equal(denial.status,403);assert.deepEqual(await denial.json(),{error:'ADMIN_AUTH_REQUIRED'});
        assert.equal(lookupCalls.length,0);
      }
      assert.deepEqual(f.counts(),counts);
      assert.deepEqual(f.snapshot(),before);
-     dualLookup(f);assert.equal((await f.call(nominationRoute,candidate,body,transferFlag)).status,403);
+     dualLookup(f);assert.equal((await f.call(nominationRoute,candidate,body,config)).status,403);
      assert.deepEqual(f.snapshot(),before);
-     dualLookup(f);const result=await f.call(nominationRoute,root,body,transferFlag);
+     dualLookup(f);const result=await f.call(nominationRoute,root,body,config);
      assert.equal(result.status,200);assert.deepEqual(await result.json(),{
        mode:'preview-owner-nomination-tenure-pilot',authorityGranted:false,operationId:body.operationId,
        nominationId:body.nominationId,receiptRecorded:true,authorityEpoch:2,checkpointUpdateRequired:true});
@@ -523,20 +542,37 @@ test('retained cutover lock or checkpoint prevents legacy fallback at all 15 act
      for(const [path,action,usesProof] of matrixActions){
        f.account(ADMIN_UID);assert.equal((await f.call(path,root,withProof(action,usesProof,body.proof))).status,403,path);
      }
-     dualLookup(f);assert.equal((await f.call(nominationRoute,root,body,transferFlag)).status,403);
+     dualLookup(f);assert.equal((await f.call(nominationRoute,root,body,config)).status,403);
      f.account(next,{email:candidateEmail});assert.equal((await f.call(phase7Route,candidate,issueBody)).status,403);
      assert.deepEqual(f.snapshot(),after);assert.equal(f.counts().wrong,0);
+     // Recovery from the exact committed receipt, even if response was lost.
+     const history=history131(f),recovered=await recoverCheckpoint131(reservation,history);
+     assert.ok(recovered);assert.equal(recovered.epoch,2);
+     assert.equal(recovered.previousCheckpoint,f.env.PHASE8B_OWNER_CUTOVER_CHECKPOINT);
+     assert.equal(recovered.configurationChanged,false);assert.equal(recovered.authorityGranted,false);
+     assert.equal(recovered.nextCheckpoint,await (async()=>{
+       const r=history[0],chain=[[r.operation_id,r.nomination_id,r.old_uid,r.new_uid,r.old_epoch,r.new_epoch,
+         r.old_changed_at,r.transferred_at,r.created_at,r.accepted_at,r.expires_at,r.code_hash,r.email_hash]];
+       const bytes=new TextEncoder().encode(JSON.stringify(['preview-owner-cutover-checkpoint-v1',PROJECT_ID,HOST,next,2,r.transferred_at,chain]));
+       return [2,next,r.transferred_at,Buffer.from(await crypto.subtle.digest('SHA-256',bytes)).toString('hex')].join(':');
+     })());
+     for(const bad of [null,[],[...reservation.slice(0,2),'a'.repeat(32),...reservation.slice(3)],
+       [...reservation.slice(0,5),body.acceptedAt+1]])assert.equal(await recoverCheckpoint131(bad,history),null);
+     for(const bad of [beforeHistory,[],[{...history[0],old_changed_at:history[0].old_changed_at-1}],
+       [{...history[0],state:'cancelled'}],[{...history[0],operation_id:'a'.repeat(32)}]])
+       assert.equal(await recoverCheckpoint131(reservation,bad),null);
+     assert.deepEqual(f.snapshot(),after);
    }finally{lookupMock=null;f.sqlite.close();}
  });
  test('PR130 transfer rejects malformed confirmation, wrong recipient, revoked candidate and changed verified email without receipt or authority mutation',async()=>{
    const f=await lockedFixture();try{
-     const {body}=await acceptedNomination(f),before=f.snapshot();
-     for(const [payload,status] of [[{...body,confirmation:'no'},400],[{...body,acceptedAt:body.acceptedAt-1},409],
-         [{...body,candidateUid:observer},409],[{...body,proof:body.proof+'='},403]]){
-       dualLookup(f);assert.equal((await f.call(nominationRoute,root,payload,transferFlag)).status,status);
+     const {body}=await acceptedNomination(f),before=f.snapshot(),config=await config131(f,body);
+     for(const [payload,status] of [[{...body,confirmation:'no'},400],[{...body,acceptedAt:body.acceptedAt-1},403],
+         [{...body,candidateUid:observer},403],[{...body,proof:body.proof+'='},403]]){
+       dualLookup(f);assert.equal((await f.call(nominationRoute,root,payload,config)).status,status);
      }
      for(const over of [{disabled:true},{email:'changed@example.invalid'},{emailVerified:false},{validSince:String(body.acceptedAt)}]){
-       dualLookup(f,over);assert.equal((await f.call(nominationRoute,root,body,transferFlag)).status,403);
+       dualLookup(f,over);assert.equal((await f.call(nominationRoute,root,body,config)).status,403);
      }
      assert.deepEqual(f.snapshot(),before);
      assert.equal(f.sqlite.prepare('SELECT count(*) n FROM preview_owner_transfer_receipts').get().n,0);
@@ -546,7 +582,7 @@ test('retained cutover lock or checkpoint prevents legacy fallback at all 15 act
  test('PR130 transfer final SQL denies cancelled nomination and expired write fence after candidate lookup',async()=>{
    for(const race of ['cancel','expire','trigger']){
      const f=await lockedFixture();try{
-       const {body}=await acceptedNomination(f);
+       const {body}=await acceptedNomination(f),config=await config131(f,body);
        const owner=f.sqlite.prepare('SELECT * FROM preview_owner_authority').get();
        if(race==='trigger')f.sqlite.exec("CREATE TRIGGER fixture_transfer_fail BEFORE UPDATE ON preview_owner_authority BEGIN SELECT RAISE(ABORT,'fixture'); END");
        dualLookup(f);const original=lookupMock;
@@ -558,7 +594,7 @@ test('retained cutover lock or checkpoint prevents legacy fallback at all 15 act
          }
          return r;
        };
-       const result=await f.call(nominationRoute,root,body,transferFlag);
+       const result=await f.call(nominationRoute,root,body,config);
        assert.equal(result.status,race==='trigger'?503:409,race);
        assert.deepEqual(f.sqlite.prepare('SELECT * FROM preview_owner_authority').get(),owner);
        assert.equal(f.sqlite.prepare('SELECT count(*) n FROM preview_owner_transfer_receipts').get().n,0);

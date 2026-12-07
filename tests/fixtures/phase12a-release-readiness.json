@@ -1,12 +1,12 @@
 {
   "baseline": "e71041e759e571c2678d2a848d839d536711f1d5",
   "branch": "feature/staging-demo-quiz-pilot",
-  "sourceInventoryBlob": "efdeb47f621f44b6962a2e39406fb6052b0b7e24",
+  "sourceInventoryBlob": "873453ff59df471317f04333bacc576a9228b8b9",
   "scopeCounts": {
     "root": 17,
     "functions": 67,
     "public": 11,
-    "scripts": 11,
+    "scripts": 13,
     "serverless": 25,
     "src": 76
   },
@@ -27,7 +27,7 @@
       "id": "AUTH-02",
       "phase": "12B",
       "status": "BLOCKED",
-      "finding": "PR130 adds separately default-OFF locked transfer commit on existing nomination endpoint, rechecks candidate account and exact consent, atomic receipt/authority SQL, old checkpoint fails closed. Independent checkpoint transition/recovery workflow, return-to-original and epoch-cap policy, role/mutation success matrix, UI proof and remote verification remain blocked. No live activation.",
+      "finding": "PR131 adds exact independent transfer reservation gate and offline operator checkpoint evidence generation/recovery, reusing PR86 history validation. Durable independent retention, live control-plane rollout, policy for original UID/epoch cap, UI proof, full role/mutation matrix and remote verification remain blocked. No live activation.",
       "evidence": "functions/api/phase9/admin/exam-drafts.js",
       "exit": "role matrix, owner transfer/revocation and stale token denial across every route"
     },
@@ -97,5 +97,5 @@
     }
   ],
   "originalSourceInventoryBlob": "8172ba07d13b2724f258dccf96c8e0948364efc6",
-  "inventoryReviewedAtBase": "d1c11c8d214f442761682e5f8a99181996b3e6e1"
+  "inventoryReviewedAtBase": "e49ce78e673ae598a7642ab9864919e3de55607f"
 }

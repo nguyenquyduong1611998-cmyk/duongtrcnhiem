@@ -27,7 +27,7 @@
       "id": "AUTH-02",
       "phase": "12B",
       "status": "BLOCKED",
-      "finding": "Phase9 bank, drafts, publication, Phase10 results and DEMO schema preflight have locked proof-fenced pilots; older independently gated pilots, UI proof, transfer policy and full role matrix need integration verification; not a complete cutover.",
+      "finding": "PR129 adds locked checkpoint denial matrix across 15 actual Owner HTTP endpoints and Phase9/10 positive read/rotation regressions with signed local identities and actual receipt schema. All mutation/candidate/Observer success paths, remote verification, UI proof and transfer operation policy remain incomplete; no cutover.",
       "evidence": "functions/api/phase9/admin/exam-drafts.js",
       "exit": "role matrix, owner transfer/revocation and stale token denial across every route"
     },

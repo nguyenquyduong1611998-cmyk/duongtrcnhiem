@@ -339,3 +339,134 @@ test('retained cutover lock or checkpoint prevents legacy fallback at all 15 act
   assert.deepEqual(f.counts(),{queries:0,wrong:0});assert.equal(jwksReads,before);
  }finally{f.sqlite.close();}
 });
+
+ // PR129: real HTTP handlers, real local SQLite schema/receipt triggers,
+ // signed synthetic Firebase identity and HMAC proof. No remote transport.
+ const matrix=[
+ ['functions/api/auth/admin/demo.js',{action:'list'}],
+ ['functions/api/auth/admin/preview-invite.js',{action:'status',inviteId:'a'.repeat(32)}],
+ ['functions/api/auth/admin/preview-observers.js',{action:'list',afterUid:''}],
+ ['functions/api/auth/admin/preview-owner-nomination.js',{action:'status',nominationId:'b'.repeat(32)}],
+ ['functions/api/auth/admin/preview-role.js',{action:'inspect-role'},false],
+ ['functions/api/auth/admin/unit-accounts.js',{action:'list'}],
+ ['functions/api/demo-quiz/admin.js',{action:'list'}],
+ ['functions/api/demo-quiz/preflight.js',{action:'inspect'}],
+ ['functions/api/phase5/attempts/admin.js',{action:'list'}],
+ ['functions/api/phase6/admin/drafts.js',{action:'list'}],
+ ['functions/api/phase6/admin/publish.js',{action:'publish',confirmation:'SYNTHETIC_ONLY',draftId,version:1}],
+ ['functions/api/phase6/results/admin.js',{action:'summary'}],
+ ['functions/api/phase7/preflight.js',{action:'verify-owner-proof'}],
+ ['functions/api/phase9/admin/exam-drafts.js',{action:'list'}],
+ ['functions/api/phase9/admin/question-bank.js',{action:'load'}]
+ ];
+ assert.deepEqual(matrix.map(x=>x[0]).sort(),handlers.map(x=>x.path).sort());
+ const examRoute='functions/api/phase9/admin/exam-drafts.js';
+ const bankRoute='functions/api/phase9/admin/question-bank.js';
+ const roleRoute='functions/api/auth/admin/preview-role.js';
+ const phase7Route='functions/api/phase7/preflight.js';
+ const preflightRoute='functions/api/demo-quiz/preflight.js';
+ const matrixActions=[...matrix,...['publication-list','results-list'].map(action=>[examRoute,{action}])];
+ const matrixFlags=Object.fromEntries([
+ 'PHASE8B_OWNER_DIRECTORY_RESULTS_ENABLED','PHASE8B_OWNER_DEMO_MUTATIONS_ENABLED','PHASE8B_OWNER_UNIT_MUTATIONS_ENABLED',
+ 'PHASE8B_OWNER_OBSERVER_MANAGEMENT_PILOT_ENABLED','PHASE8B_OWNER_INVITE_TENURE_PILOT_ENABLED','PHASE8B_OWNER_ROLE_DISCOVERY_PILOT_ENABLED','PHASE8B_OWNER_NOMINATION_TENURE_PILOT_ENABLED',
+ 'PHASE8B_GOOGLE_ADMIN_INVITE_ENABLED','PHASE8B_GOOGLE_ADMIN_ROLE_ENABLED','PHASE8B_GOOGLE_OBSERVER_MANAGEMENT_ENABLED','PHASE8B_OWNER_NOMINATION_ENABLED',
+ 'PHASE4_SYNTHETIC_QUIZ_ENABLED','PHASE4_STAGING_PREFLIGHT_ENABLED','PHASE5_ADMIN_RESULTS_ENABLED','PHASE5_READONLY_TOPICS_ENABLED',
+ 'PHASE6_ADMIN_RESULTS_ENABLED','PHASE6_RESULTS_READONLY_ENABLED','PHASE6_ADMIN_PUBLISH_ENABLED','PHASE8B_OWNER_PUBLISH_ENABLED',
+ 'PHASE9_QUESTION_BANK_DRAFT_ENABLED','PHASE9_EXAM_DRAFT_ENABLED','PHASE9_EXAM_MANAGE_ENABLED','PHASE9_EXAM_PUBLICATION_ENABLED',
+ 'PHASE10_EXAM_SESSION_ENABLED','PHASE10_EXAM_SUBMISSION_ENABLED','PHASE10_ADMIN_RESULTS_ENABLED','PHASE10_EXAM_POLICY_ENABLED'
+ ].map(k=>[k,'true']));
+ async function lockedFixture(){
+  const sqlite=new DatabaseSync(':memory:');
+  sqlite.exec('PRAGMA foreign_keys=ON');
+  for(const p of ['d1-staging-schema','d1-phase2-staging-accounts','d1-phase4-synthetic-graded-quiz','d1-phase8b-preview-google-admin-roles','d1-phase8b-preview-google-admin-invites','d1-phase8b-preview-owner-nominations','d1-phase9b-question-bank-draft','d1-phase9c-exam-drafts','d1-phase9c-exam-management','d1-phase9c-exam-publication','d1-phase10a-exam-sessions','d1-phase10b-exam-results','d1-phase10d-exam-policy'])
+   sqlite.exec(readFileSync('serverless/'+p+'.sql','utf8'));
+  sqlite.function('unixepoch',()=>now-100);
+  sqlite.exec(readFileSync('serverless/d1-phase12b-preview-owner-authority.sql','utf8'));
+  sqlite.function('unixepoch',()=>Math.floor(Date.now()/1000));
+  let wrong=0,business=0,writes=0;
+  const db={prepare(q){
+   if(!q.includes('FROM preview_owner_authority a LEFT JOIN preview_owner_transfer_receipts r'))business++;
+   const stmt=sqlite.prepare(q),wrap=args=>({
+    async all(){return {success:true,results:stmt.all(...args)};},
+    async first(){return stmt.get(...args)??null;},
+    async run(){writes++;return {success:true,meta:{changes:Number(stmt.run(...args).changes)}};}
+   });return {...wrap([]),bind(...args){return wrap(args)}};
+  }};
+  const env={...pilotEnv,...matrixFlags,AUTH_DB_PREVIEW:db,AUTH_DB:{prepare(){wrong++;throw Error('WRONG_DB');}},
+   STAGING_AUTH_ENABLED:'true',FIREBASE_PROJECT_ID:PROJECT_ID,FIREBASE_SERVICE_ACCOUNT_EMAIL:'fake@example.invalid',FIREBASE_PRIVATE_KEY:'FAKE',
+   PHASE4_STAGING_HOSTNAME:HOST,PHASE4_PREVIEW_HOST_OPT_IN:'true',PHASE7_PREVIEW_SCHEMA_PREFLIGHT_ENABLED:'true',PHASE8B_OWNER_CUTOVER_LOCK:'locked'};
+  const checkpoint=async(uid,epoch,changed,history)=>{
+   const bytes=new TextEncoder().encode(JSON.stringify(['preview-owner-cutover-checkpoint-v1',PROJECT_ID,HOST,uid,epoch,changed,history]));
+   const hash=Buffer.from(await crypto.subtle.digest('SHA-256',bytes)).toString('hex');
+   return [epoch,uid,changed,hash].join(':');
+  };
+  env.PHASE8B_OWNER_CUTOVER_CHECKPOINT=await checkpoint(ADMIN_UID,1,now-100,[]);
+  const call=(path,jwt,body,over={},host=HOST)=>handlers.find(x=>x.path===path).handler({
+    request:request(jwt,body,'https://'+host+'/'+path.replace(/^functions\//,'').replace(/\.js$/,'')),env:{...env,...over}
+  });
+  const account=(uid,over={})=>mockAccount(uid,{email:'demo@example.invalid',emailVerified:true,...over});
+  const mint=async(jwt,uid)=>{account(uid);const r=await call(phase7Route,jwt,issueBody);assert.equal(r.status,200);const data=await r.json();assert.equal(data.authorityGranted,false);return data.proof;};
+  const rotate=async()=>{
+   const op='c'.repeat(32),nom='b'.repeat(32),code='d'.repeat(64),email='e'.repeat(64),changed=now-40;
+   sqlite.prepare('INSERT INTO preview_owner_nominations VALUES (?,?,?,?,?,?,?,?,?)').run(nom,code,email,ADMIN_UID,now-70,now+1730,'accepted',next,now-50);
+   sqlite.function('unixepoch',()=>changed);
+   sqlite.prepare('INSERT INTO preview_owner_transfer_receipts VALUES (?,?,?,?,?,?,?,?,?)').run(op,nom,ADMIN_UID,next,1,2,now-100,changed,1);
+   sqlite.function('unixepoch',()=>Math.floor(Date.now()/1000));
+   env.PHASE8B_OWNER_CUTOVER_CHECKPOINT=await checkpoint(next,2,changed,[[op,nom,ADMIN_UID,next,1,2,now-100,changed,now-70,now-50,now+1730,code,email]]);
+   assert.deepEqual(sqlite.prepare('PRAGMA foreign_key_check').all(),[]);
+  };
+  const snapshot=()=>sqlite.prepare("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name").all().map(({name})=>[name,sqlite.prepare('SELECT * FROM "'+name+'"').all()]);
+  return {sqlite,env,call,account,mint,rotate,snapshot,counts:()=>({wrong,business,writes})};
+ }
+ function withProof(body,usesProof,proof){return usesProof===false?body:{...body,proof};}
+ test('PR129 all 15 actual Owner endpoints deny a corrupt locked checkpoint before business SQL, even with valid token and proof',async()=>{
+  const f=await lockedFixture();try{
+   const proof=await f.mint(root,ADMIN_UID),before=f.snapshot(),counts=f.counts();
+   for(const [path,body,usesProof] of matrixActions){
+    f.account(ADMIN_UID);
+    const r=await f.call(path,root,withProof(body,usesProof,proof),{PHASE8B_OWNER_CUTOVER_CHECKPOINT:'1:'+ADMIN_UID+':'+(now-100)+':'+ '0'.repeat(64)});
+    assert.equal(r.status,403,path+' '+body.action);
+    assert.deepEqual(await r.json(),{error:'ADMIN_AUTH_REQUIRED'},path);
+   }
+   assert.deepEqual(f.counts(),counts);assert.deepEqual(f.snapshot(),before);
+  }finally{lookupMock=null;f.sqlite.close();}
+ });
+ test('PR129 actual locked HTTP Phase9/10 and preflight accept current Owner only; proof is not a permission grant',async()=>{
+  const f=await lockedFixture();try{
+   const proof=await f.mint(root,ADMIN_UID),before=f.snapshot();
+   const reads=[[bankRoute,{action:'load'}],[examRoute,{action:'list'}],[examRoute,{action:'publication-list'}],[examRoute,{action:'results-list'}],[preflightRoute,{action:'inspect'}],[roleRoute,{action:'inspect-role'},false],[phase7Route,{action:'verify-owner-proof'}]];
+   for(const [path,body,usesProof] of reads){
+    f.account(ADMIN_UID);const r=await f.call(path,root,withProof(body,usesProof,proof));
+    assert.equal(r.status,200,path+' '+body.action);
+    const data=await r.json();assert.match(r.headers.get('cache-control'),/no-store/);
+    if(path===roleRoute||path===phase7Route)assert.equal(data.authorityGranted,false);
+    if(path===preflightRoute)assert.equal(data.deploymentAuthorized,false);
+    if(path===bankRoute)assert.deepEqual(data,{version:0,questions:[],updatedAt:null});
+    if(body.action==='results-list')assert.deepEqual(data.rows,[]);
+    for(const [jwt,uid] of [[obs,observer],[stu,student],[future,next],[null,ADMIN_UID]]){
+     f.account(uid);assert.equal((await f.call(path,jwt,withProof(body,usesProof,proof))).status,403,path+' non-owner');
+    }
+    f.account(ADMIN_UID,{disabled:true});assert.equal((await f.call(path,root,withProof(body,usesProof,proof))).status,403,path+' disabled');
+    if(usesProof!==false){
+     f.account(ADMIN_UID);assert.equal((await f.call(path,root,withProof(body,usesProof,proof+'='))).status,403,path+' malformed proof');
+    }
+   }
+   assert.deepEqual(f.snapshot(),before);assert.equal(f.counts().wrong,0);assert.equal(f.counts().writes,0);
+  }finally{lookupMock=null;f.sqlite.close();}
+ });
+ test('PR129 after real local receipt rotation all 15 Owner routes deny prior Owner; new signed Owner needs new proof',async()=>{
+  const f=await lockedFixture();try{
+   const oldProof=await f.mint(root,ADMIN_UID);await f.rotate();
+   const before=f.snapshot(),counts=f.counts();
+   for(const [path,body,usesProof] of matrixActions){
+    f.account(ADMIN_UID);assert.equal((await f.call(path,root,withProof(body,usesProof,oldProof))).status,403,path+' stale Owner');
+   }
+   assert.deepEqual(f.counts(),counts);assert.deepEqual(f.snapshot(),before);
+   f.account(next);assert.equal((await f.call(bankRoute,future,{action:'load',proof:oldProof})).status,403);
+   const newProof=await f.mint(future,next);
+   for(const [path,body] of [[bankRoute,{action:'load'}],[examRoute,{action:'list'}],[examRoute,{action:'publication-list'}],[examRoute,{action:'results-list'}],[preflightRoute,{action:'inspect'}]]){
+    f.account(next);assert.equal((await f.call(path,future,{...body,proof:newProof})).status,200,path);
+   }
+   assert.deepEqual(f.snapshot(),before);assert.equal(f.counts().wrong,0);assert.equal(f.counts().writes,0);
+  }finally{lookupMock=null;f.sqlite.close();}
+ });

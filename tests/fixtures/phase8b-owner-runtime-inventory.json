@@ -450,7 +450,7 @@
     "src/utils/syntheticQuizSubmissionRecovery.ts": "682d15ebc4b793a060d0eff0c3be07812f048fdd",
     "tsconfig.json": "fca23493e5d16909e0185dde78d031c7edc0180f",
     "vite.config.ts": "ea3a6cfb9216bea95783a8594cdd72f20284fecf",
-    "scripts/phase12b-owner-checkpoint-history.mjs": "09b8bad5d88e2037d1bd3fc1711656440d216e4f",
+    "scripts/phase12b-owner-checkpoint-history.mjs": "a18501cd960c7e40d0a23dbf8bd2119eddb5dd4d",
     "scripts/phase12b-owner-checkpoint-recovery.mjs": "06ed7345c12e34c1995a6e359277df597f2d2ebe"
   }
 }

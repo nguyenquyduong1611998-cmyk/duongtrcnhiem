@@ -88,7 +88,8 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onChangeSynth
   };
 
   const handleGoogleAdmin = async () => {
-    if (submitting || !onGoogleAdminLogin || useSafariForGoogle || ownerWorkspace) return;
+    if (submitting || !onGoogleAdminLogin || useSafariForGoogle) return;
+    if (ownerWorkspace) return;
     setSubmitting(true);
     setError(null);
     setSuccessMessage('');

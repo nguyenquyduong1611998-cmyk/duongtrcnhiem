@@ -379,7 +379,7 @@
     "src/components/ErrorBoundary.tsx": "21bc997c1001b2ef5044779dc0d890e7f1b3ac74",
     "src/components/HistoryView.tsx": "d9a79ae28038094442ac72fa96cf7d4bacdb3cde",
     "src/components/HonorBoardView.tsx": "d18f0476c216619d41081063293cb0148910ec41",
-    "src/components/LoginScreen.tsx": "c7790ab4662aefd96a8de65b760de8feabc1da91",
+    "src/components/LoginScreen.tsx": "f1c952c743d569c89a3d4423df5cc1f46d31b69a",
     "src/components/Navbar.tsx": "00bd2633d738c6665542781cfaf3df11cec3b8cd",
     "src/components/Phase10AdminResultsPanel.tsx": "50219e3c0ec9f31691b8b9a8b6393c06e7a15e95",
     "src/components/Phase10StudentSessionPanel.tsx": "45478a587586ff59d9c5d3bbdeee58b1fff83941",

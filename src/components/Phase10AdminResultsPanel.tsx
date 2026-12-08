@@ -1,12 +1,13 @@
 import React from 'react';
 import type {User} from 'firebase/auth';
-import {auth} from '../firebase';
+import {useOwnerPanelContext} from '../utils/phase12bOwnerPanelContext';
 import type {Report} from '../utils/phase10AdminResultsClient.mjs';
 import {requestPhase10AdminResults,filterAdminResults,summarizeAdminResults,makeAdminResultsCsv} from '../utils/phase10AdminResultsClient.mjs';
 const btn='rounded-md border border-[#1F4D36] bg-white px-3 py-2 text-sm font-semibold text-[#1F4D36] disabled:opacity-40';
 const statusLabel=(s:string)=>s==='submitted'?'Đã nộp':s==='active'?'Đang thi':'Hết giờ chưa chốt';
 const date=(n:number)=>new Date(n*1000).toLocaleString('vi-VN');
 export function Phase10AdminResultsPanel({user,polished=false}:{user:User,polished?:boolean}){
+ const {auth,send,isCurrent}=useOwnerPanelContext();
  const [report,setReport]=React.useState<Report|null>(null),[busy,setBusy]=React.useState(false),[notice,setNotice]=React.useState('');
  const [publicationId,setPublicationId]=React.useState(''),[query,setQuery]=React.useState(''),[status,setStatus]=React.useState(''),[page,setPage]=React.useState(0);
  const lock=React.useRef<AbortController|null>(null);
@@ -20,11 +21,12 @@ export function Phase10AdminResultsPanel({user,polished=false}:{user:User,polish
   const ac=new AbortController();lock.current=ac;setBusy(true);setReport(null);setNotice('');setPage(0);setPublicationId('');
   const active=()=>lock.current===ac&&auth.currentUser===user;
   const timer=window.setTimeout(()=>ac.abort(),30000);
-  try{const data=await requestPhase10AdminResults({getToken:()=>user.getIdToken(),isCurrent:active,signal:ac.signal});if(active()){setReport(data);setNotice('Đã tải kết quả từ D1.');}}
+  try{const data=await requestPhase10AdminResults({getToken:()=>user.getIdToken(),isCurrent:active,signal:ac.signal,send});if(active()){setReport(data);setNotice('Đã tải kết quả từ D1.');}}
   catch{if(active())setNotice('Không tải được kết quả. Kiểm tra kết nối hoặc quyền rồi tải lại.');}
   finally{window.clearTimeout(timer);if(lock.current===ac){lock.current=null;if(auth.currentUser===user)setBusy(false);}}
  };
  const download=()=>{
+  if(!isCurrent())return;
   if(!report||!rows.length||busy||auth.currentUser!==user||!window.confirm('Xuất '+rows.length+' phiên DEMO đang lọc thành CSV? Tệp chứa tên tài khoản và điểm; chỉ lưu nội bộ.'))return;
   const url=URL.createObjectURL(new Blob([makeAdminResultsCsv(rows)],{type:'text/csv;charset=utf-8'}));
   try{const a=document.createElement('a');a.href=url;a.download='ket-qua-thi-demo-'+new Date(report.serverNow*1000).toISOString().slice(0,10)+'.csv';a.click();}

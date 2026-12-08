@@ -1,12 +1,12 @@
 {
   "baseline": "e71041e759e571c2678d2a848d839d536711f1d5",
   "branch": "feature/staging-demo-quiz-pilot",
-  "sourceInventoryBlob": "0c2f733fac95a6212c76648ddbad84b4488d86ee",
+  "sourceInventoryBlob": "4fd03bc0c8a111a80252f4fa332dbbe23a2ac6a4",
   "scopeCounts": {
     "root": 17,
     "functions": 67,
     "public": 11,
-    "scripts": 13,
+    "scripts": 14,
     "serverless": 26,
     "src": 88
   },
@@ -27,7 +27,7 @@
       "id": "AUTH-02",
       "phase": "12B",
       "status": "BLOCKED",
-      "finding": "PR137 adds default-OFF scoped Owner transfer UI, locked read-only preparation with exact nomination snapshot and candidate revalidation, independent reservation readiness, separately confirmed one-shot transfer and old session closure on recorded or uncertain receipt. Independent durable checkpoint/control plane, deployment rollback defense, actual remote transfer and live device/role matrix remain blocked; no activation.",
+      "finding": "PR138 adds independent offline SQLite append-only checkpoint journal with external head CAS, one claim, exact receipt reconciliation, reviewed descendant build admission and a retained runtime floor that denies mismatch/legacy fallback. Actual independent anchor provisioning, operator enforcement before deployment, simultaneous rollback of floor/config or old binary, remote transfer and live role matrix remain release blockers; no activation.",
       "evidence": "functions/api/phase9/admin/exam-drafts.js",
       "exit": "role matrix, owner transfer/revocation and stale token denial across every route"
     },
@@ -97,5 +97,5 @@
     }
   ],
   "originalSourceInventoryBlob": "8172ba07d13b2724f258dccf96c8e0948364efc6",
-  "inventoryReviewedAtBase": "fe750e16c3b4ca8c90c825618132a92334b63c74"
+  "inventoryReviewedAtBase": "43394bb8a51ee57cca6cbe6f5c3f2929686101dc"
 }

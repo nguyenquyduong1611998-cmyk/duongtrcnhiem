@@ -1,5 +1,5 @@
 {
-  "base": "fe750e16c3b4ca8c90c825618132a92334b63c74",
+  "base": "43394bb8a51ee57cca6cbe6f5c3f2929686101dc",
   "scope": "Tracked files under functions/, src/, serverless/, public/, scripts/ and repository root files; excludes tests/docs and workflow files.",
   "endpoints": [
     {
@@ -9,7 +9,7 @@
       "effect": "mixed",
       "actions": "list/create/delete/lock/unlock/reset-password",
       "gate": "epoch-fenced account and login-attempt mutations",
-      "diagnosticMode": "draft-write-pilot + directory/results flag + independent DEMO mutation flag; proof-gated list and versioned synthetic mutations; fenced SQL and atomic delete PR135 adds separately default-OFF isolated Owner account UI, exact versioned account contracts, per-operation locked role and proof, bounded credential receipt and final epoch verification. Locked backend guards Phase10 history and active DEMO exams; managed Firebase credentials remain protected."
+      "diagnosticMode": "draft-write-pilot + directory/results flag + independent DEMO mutation flag; proof-gated list and versioned synthetic mutations; fenced SQL and atomic delete PR135 adds separately default-OFF isolated Owner account UI, exact versioned account contracts, per-operation locked role and proof, bounded credential receipt and final epoch verification. Locked backend guards Phase10 history and active DEMO exams; managed Firebase credentials remain protected. PR138 optional retained independent checkpoint floor denies legacy fallback and mismatched locked checkpoint. Offline operator journal does not authorize requests."
     },
     {
       "path": "functions/api/auth/admin/preview-invite.js",
@@ -18,7 +18,7 @@
       "effect": "mixed",
       "actions": "create/status/cancel/approve/accept",
       "gate": "fence owner mutations; candidate acceptance bound to tenure; observer grants atomic",
-      "diagnosticMode": "Owner tenure invitation pilot, independently gated candidate consent and atomic Observer approval; recheck current account/email and epoch/deadline; no activation until rollback and discovery policy reviewed Original UID remains ineligible for Observer consent; PR132 exception applies only to Owner nomination. PR136 default-OFF isolated Owner role management UI, fresh locked proof for Owner actions, explicit locked-only candidate consent routes (no Owner proof), separate signed Observer approval, current-tenure management. No transfer UI or activation."
+      "diagnosticMode": "Owner tenure invitation pilot, independently gated candidate consent and atomic Observer approval; recheck current account/email and epoch/deadline; no activation until rollback and discovery policy reviewed Original UID remains ineligible for Observer consent; PR132 exception applies only to Owner nomination. PR136 default-OFF isolated Owner role management UI, fresh locked proof for Owner actions, explicit locked-only candidate consent routes (no Owner proof), separate signed Observer approval, current-tenure management. No transfer UI or activation. PR138 optional retained independent checkpoint floor denies legacy fallback and mismatched locked checkpoint. Offline operator journal does not authorize requests."
     },
     {
       "path": "functions/api/auth/admin/preview-observers.js",
@@ -27,7 +27,7 @@
       "effect": "mixed",
       "actions": "list/revoke",
       "gate": "fence revocation; determine observer tenure policy",
-      "diagnosticMode": "independent Owner observer-management pilot: grantor-scoped list and conditional revocation only PR136 default-OFF isolated Owner role management UI, fresh locked proof for Owner actions, explicit locked-only candidate consent routes (no Owner proof), separate signed Observer approval, current-tenure management. No transfer UI or activation."
+      "diagnosticMode": "independent Owner observer-management pilot: grantor-scoped list and conditional revocation only PR136 default-OFF isolated Owner role management UI, fresh locked proof for Owner actions, explicit locked-only candidate consent routes (no Owner proof), separate signed Observer approval, current-tenure management. No transfer UI or activation. PR138 optional retained independent checkpoint floor denies legacy fallback and mismatched locked checkpoint. Offline operator journal does not authorize requests."
     },
     {
       "path": "functions/api/auth/admin/preview-owner-nomination.js",
@@ -36,7 +36,7 @@
       "effect": "mixed",
       "actions": "create/status/cancel/accept/transfer (independently default-OFF, explicit confirmation); prepare-transfer (locked read-only, proof required)",
       "gate": "fence create/cancel and bind acceptance/consumption to tenure",
-      "diagnosticMode": "Current-tenure nomination consent and separate locked transfer pilot; current Owner proof, fresh candidate Firebase lookup, exact nomination snapshot and atomic PR124 receipt/authority CAS; old checkpoint intentionally denies subsequent Owner requests until independently reviewed checkpoint update. PR131 requires exact independently retained operator reservation bound to prior checkpoint, operation, nomination, candidate and acceptance timestamp; offline recovery only. PR132 permits return of bootstrap UID only under a fresh locked successor nomination, exact independent reservation and separately applied trigger migration; nomination limit scoped to current tenure; epoch cap retained. PR136 default-OFF isolated Owner role management UI, fresh locked proof for Owner actions, explicit locked-only candidate consent routes (no Owner proof), separate signed Observer approval, current-tenure management. No transfer UI or activation. PR137 adds locked read-only prepare-transfer action with current nomination, candidate account/revocation and final SQL snapshot fence checks. Independent reservation readiness only, no checkpoint disclosure. Separately default-OFF Owner transfer UI, exact one-shot receipt validation and session closure on recorded or uncertain commit. No automatic checkpoint update, retry or activation."
+      "diagnosticMode": "Current-tenure nomination consent and separate locked transfer pilot; current Owner proof, fresh candidate Firebase lookup, exact nomination snapshot and atomic PR124 receipt/authority CAS; old checkpoint intentionally denies subsequent Owner requests until independently reviewed checkpoint update. PR131 requires exact independently retained operator reservation bound to prior checkpoint, operation, nomination, candidate and acceptance timestamp; offline recovery only. PR132 permits return of bootstrap UID only under a fresh locked successor nomination, exact independent reservation and separately applied trigger migration; nomination limit scoped to current tenure; epoch cap retained. PR136 default-OFF isolated Owner role management UI, fresh locked proof for Owner actions, explicit locked-only candidate consent routes (no Owner proof), separate signed Observer approval, current-tenure management. No transfer UI or activation. PR137 adds locked read-only prepare-transfer action with current nomination, candidate account/revocation and final SQL snapshot fence checks. Independent reservation readiness only, no checkpoint disclosure. Separately default-OFF Owner transfer UI, exact one-shot receipt validation and session closure on recorded or uncertain commit. No automatic checkpoint update, retry or activation. PR138 optional retained independent checkpoint floor denies legacy fallback and mismatched locked checkpoint. Offline operator journal does not authorize requests."
     },
     {
       "path": "functions/api/auth/admin/preview-role.js",
@@ -45,7 +45,7 @@
       "effect": "read",
       "actions": "role discovery",
       "gate": "replace fixed owner; define observer policy; never infer write permission",
-      "diagnosticMode": "Independent read-only role diagnostic, fresh identity and current tenure grant provenance; legacy OFF excludes retained PR82 nonce provenance; no authorization PR133 adds inspect-locked-role requiring actual cutover validation and returns cutoverLocked:true; no grant."
+      "diagnosticMode": "Independent read-only role diagnostic, fresh identity and current tenure grant provenance; legacy OFF excludes retained PR82 nonce provenance; no authorization PR133 adds inspect-locked-role requiring actual cutover validation and returns cutoverLocked:true; no grant. PR138 optional retained independent checkpoint floor denies legacy fallback and mismatched locked checkpoint. Offline operator journal does not authorize requests."
     },
     {
       "path": "functions/api/auth/admin/unit-accounts.js",
@@ -54,7 +54,7 @@
       "effect": "mixed",
       "actions": "list/create/reset-password/lock/unlock/delete",
       "gate": "epoch-fenced unit account writes",
-      "diagnosticMode": "draft-write-pilot + directory/results flag + independent unit mutation flag; proof-gated list with auth version and fenced versioned synthetic mutations, isolated from DEMO identity PR135 adds separately default-OFF isolated Owner account UI, exact versioned account contracts, per-operation locked role and proof, bounded credential receipt and final epoch verification. Locked backend guards Phase10 history and active DEMO exams; managed Firebase credentials remain protected."
+      "diagnosticMode": "draft-write-pilot + directory/results flag + independent unit mutation flag; proof-gated list with auth version and fenced versioned synthetic mutations, isolated from DEMO identity PR135 adds separately default-OFF isolated Owner account UI, exact versioned account contracts, per-operation locked role and proof, bounded credential receipt and final epoch verification. Locked backend guards Phase10 history and active DEMO exams; managed Firebase credentials remain protected. PR138 optional retained independent checkpoint floor denies legacy fallback and mismatched locked checkpoint. Offline operator journal does not authorize requests."
     },
     {
       "path": "functions/api/auth/status.js",
@@ -103,7 +103,7 @@
       "effect": "read",
       "actions": "list graded attempts",
       "gate": "replace read gate",
-      "diagnosticMode": "draft-write-pilot + independent directory/results flag; proof-gated read-only fixed projection; SQL singleton/epoch/deadline fence; all mutations denied in pilot"
+      "diagnosticMode": "draft-write-pilot + independent directory/results flag; proof-gated read-only fixed projection; SQL singleton/epoch/deadline fence; all mutations denied in pilot PR138 optional retained independent checkpoint floor denies legacy fallback and mismatched locked checkpoint. Offline operator journal does not authorize requests."
     },
     {
       "path": "functions/api/demo-quiz/preflight.js",
@@ -112,7 +112,7 @@
       "effect": "read",
       "actions": "schema inspect",
       "gate": "replace read gate; do not expose schema to observers by default",
-      "diagnosticMode": "locked checkpoint proof-only Preview schema preflight; fixed SELECTs fenced, fixed metadata PRAGMAs bracketed and final tuple/deadline check; no grant or migration"
+      "diagnosticMode": "locked checkpoint proof-only Preview schema preflight; fixed SELECTs fenced, fixed metadata PRAGMAs bracketed and final tuple/deadline check; no grant or migration PR138 optional retained independent checkpoint floor denies legacy fallback and mismatched locked checkpoint. Offline operator journal does not authorize requests."
     },
     {
       "path": "functions/api/demo-quiz/student.js",
@@ -137,7 +137,7 @@
       "effect": "read",
       "actions": "list attempts",
       "gate": "replace read gate",
-      "diagnosticMode": "draft-write-pilot + independent directory/results flag; proof-gated read-only fixed projection; SQL singleton/epoch/deadline fence; all mutations denied in pilot"
+      "diagnosticMode": "draft-write-pilot + independent directory/results flag; proof-gated read-only fixed projection; SQL singleton/epoch/deadline fence; all mutations denied in pilot PR138 optional retained independent checkpoint floor denies legacy fallback and mismatched locked checkpoint. Offline operator journal does not authorize requests."
     },
     {
       "path": "functions/api/phase5/attempts/student.js",
@@ -170,7 +170,7 @@
       "effect": "mixed",
       "actions": "list/get/create/save/delete",
       "gate": "fence CRUD including trigger audit and optimistic version",
-      "diagnosticMode": "draft-write-pilot with explicit flag: proof-gated list/get and create/save/delete; shared SQL authority fence"
+      "diagnosticMode": "draft-write-pilot with explicit flag: proof-gated list/get and create/save/delete; shared SQL authority fence PR138 optional retained independent checkpoint floor denies legacy fallback and mismatched locked checkpoint. Offline operator journal does not authorize requests."
     },
     {
       "path": "functions/api/phase6/admin/publish.js",
@@ -179,7 +179,7 @@
       "effect": "write",
       "actions": "publish",
       "gate": "fence entire D1 batch; preserve version and atomic publication",
-      "diagnosticMode": "draft-write-pilot with independent publish flag; guarded draft snapshot and final NOT NULL assertion in atomic batch"
+      "diagnosticMode": "draft-write-pilot with independent publish flag; guarded draft snapshot and final NOT NULL assertion in atomic batch PR138 optional retained independent checkpoint floor denies legacy fallback and mismatched locked checkpoint. Offline operator journal does not authorize requests."
     },
     {
       "path": "functions/api/phase6/exam.js",
@@ -196,7 +196,7 @@
       "effect": "read",
       "actions": "summary/list",
       "gate": "replace read gate; observer access explicitly decided",
-      "diagnosticMode": "draft-write-pilot + independent directory/results flag; proof-gated read-only fixed projection; SQL singleton/epoch/deadline fence; all mutations denied in pilot"
+      "diagnosticMode": "draft-write-pilot + independent directory/results flag; proof-gated read-only fixed projection; SQL singleton/epoch/deadline fence; all mutations denied in pilot PR138 optional retained independent checkpoint floor denies legacy fallback and mismatched locked checkpoint. Offline operator journal does not authorize requests."
     },
     {
       "path": "functions/api/phase6/results/student.js",
@@ -213,7 +213,7 @@
       "effect": "read",
       "actions": "schema inspect",
       "gate": "replace read gate; no implicit observer access",
-      "diagnosticMode": "diagnostic and lookup inspect; diagnostic-proof and separately opted-in draft-write-pilot issue/verify distinct proof purposes, no grant from preflight PR133 adds issue-locked-owner-proof only in locked draft-write pilot; proof remains non-authorizing."
+      "diagnosticMode": "diagnostic and lookup inspect; diagnostic-proof and separately opted-in draft-write-pilot issue/verify distinct proof purposes, no grant from preflight PR133 adds issue-locked-owner-proof only in locked draft-write pilot; proof remains non-authorizing. PR138 optional retained independent checkpoint floor denies legacy fallback and mismatched locked checkpoint. Offline operator journal does not authorize requests."
     },
     {
       "path": "functions/api/phase9/admin/exam-drafts.js",
@@ -222,7 +222,7 @@
       "effect": "mixed",
       "actions": "list/get/create/manage-get/edit/copy/delete/publication-list/publish/withdraw/results-list (read-only DEMO session and result metadata)/publish-configured",
       "gate": "exact opted-in Preview host, default-OFF independent draft/management/publication flags, isolated D1 binding, verified fixed Google Admin, bounded JSON, revision CAS, immutable publication snapshot and one-way withdrawal; separate default-OFF Admin results flag and session/submission prerequisites; bounded read-only snapshot, no private answers or automatic finalization; default-OFF immutable policy creation, exact count and independent shuffle booleans, publication CAS and replay",
-      "diagnosticMode": "locked checkpoint proof pilot for all allowlisted draft/publication/results actions; atomic SQL tuple/deadline on data reads and publication writes; legacy unchanged PR134 reuses the existing modern UI with an isolated, separately default-OFF Owner context; fresh locked role and token-bound proof per action, final epoch verification, no legacy fallback."
+      "diagnosticMode": "locked checkpoint proof pilot for all allowlisted draft/publication/results actions; atomic SQL tuple/deadline on data reads and publication writes; legacy unchanged PR134 reuses the existing modern UI with an isolated, separately default-OFF Owner context; fresh locked role and token-bound proof per action, final epoch verification, no legacy fallback. PR138 optional retained independent checkpoint floor denies legacy fallback and mismatched locked checkpoint. Offline operator journal does not authorize requests."
     },
     {
       "path": "functions/api/phase9/admin/question-bank.js",
@@ -231,7 +231,7 @@
       "effect": "mixed",
       "actions": "load/save",
       "gate": "exact opted-in Preview host, explicit default-OFF Phase9 flag, isolated D1 binding, fixed verified Google Admin, bounded JSON, full validation and atomic version CAS",
-      "diagnosticMode": "locked checkpoint-bound draft-write pilot; fresh proof and SQL Owner tuple/deadline fence for load/create/update; legacy unchanged; no UI activation PR134 reuses the existing modern UI with an isolated, separately default-OFF Owner context; fresh locked role and token-bound proof per action, final epoch verification, no legacy fallback."
+      "diagnosticMode": "locked checkpoint-bound draft-write pilot; fresh proof and SQL Owner tuple/deadline fence for load/create/update; legacy unchanged; no UI activation PR134 reuses the existing modern UI with an isolated, separately default-OFF Owner context; fresh locked role and token-bound proof per action, final epoch verification, no legacy fallback. PR138 optional retained independent checkpoint floor denies legacy fallback and mismatched locked checkpoint. Offline operator journal does not authorize requests."
     },
     {
       "path": "functions/api/phase9/catalog.js",
@@ -278,7 +278,7 @@
     "functions/_shared/phase8b-google-observer-management.mjs": "2834cb79fd0d04c12572abfcfdbd560fe4fe4a8d",
     "functions/_shared/phase8b-owner-authority-draft.mjs": "3ad1db89b407d0dc1bde77db56c9d5a4ba7c4e67",
     "functions/_shared/phase8b-owner-authority-shadow.mjs": "46115900f2865df954df93d0dc2daf590fa35391",
-    "functions/_shared/phase8b-owner-cutover-lock.mjs": "c5bea88a32bc38cbb9319966173e0399828e5620",
+    "functions/_shared/phase8b-owner-cutover-lock.mjs": "92cb1c25caa8bdcfc44d0b2db14744cde102781b",
     "functions/_shared/phase8b-owner-directory-results-read.mjs": "544093ff8a9b88f8e5f0dbeaee4ea2396e3f7518",
     "functions/_shared/phase8b-owner-invite-tenure.mjs": "94bfdab71bcb5856ec175343d9f97eb535503503",
     "functions/_shared/phase8b-owner-nomination-tenure.mjs": "5b948c1b31325f193b48380672d142ab3830b852",
@@ -464,6 +464,7 @@
     "src/components/Phase12bOwnerRolesPanel.tsx": "f44d7da4fa14c5800f2b9b48c650a82abacea964",
     "src/components/Phase12bCandidateConsentPanel.tsx": "933503005c1c2047929bb2358a2c6870179a4e5a",
     "src/utils/phase12bOwnerTransferClient.mjs": "8f71ee79cc3bee45c44fbd6b3d8da2acf9e3c6d8",
-    "src/components/Phase12bOwnerTransferPanel.tsx": "40e0765f156edacc764395060ec0d4cdd8b29768"
+    "src/components/Phase12bOwnerTransferPanel.tsx": "40e0765f156edacc764395060ec0d4cdd8b29768",
+    "scripts/phase12b-owner-checkpoint-journal.mjs": "fff2b4a4201b82c12fa50a6e61ea553397f62c28"
   }
 }

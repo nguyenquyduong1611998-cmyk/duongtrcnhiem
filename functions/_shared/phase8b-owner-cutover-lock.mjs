@@ -2,7 +2,7 @@
 // Operator checkpoint must be retained independently of D1 backups and code rollbacks.
 import {ADMIN_UID,PROJECT_ID} from './auth.mjs';
 import {PHASE4_PILOT_PREVIEW_HOST as HOST,isApprovedPhase4StagingHost} from './phase4-host-guard.mjs';
-export const ownerCutoverConfigured=env=>env?.PHASE8B_OWNER_CUTOVER_LOCK!==undefined||env?.PHASE8B_OWNER_CUTOVER_CHECKPOINT!==undefined;
+export const ownerCutoverConfigured=env=>env?.PHASE8B_OWNER_CUTOVER_LOCK!==undefined||env?.PHASE8B_OWNER_CUTOVER_CHECKPOINT!==undefined||env?.PHASE12B_OWNER_CHECKPOINT_FLOOR!==undefined;
 const positive=n=>Number.isSafeInteger(n)&&n>0;
 const uid=x=>typeof x==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(x)&&!x.startsWith('student_');
 const id=x=>typeof x==='string'&&/^[a-f0-9]{32}$/.test(x);
@@ -21,6 +21,10 @@ export async function readCutoverAuthority(request,env,db){
   if(env?.PHASE8B_OWNER_CUTOVER_LOCK!=='locked'||env.PHASE8B_OWNER_AUTHORITY_MODE!=='draft-write-pilot'||
      env.PHASE4_STAGING_HOSTNAME!==HOST||!isApprovedPhase4StagingHost(request,env)||!db?.prepare||db!==env.AUTH_DB_PREVIEW)return null;
   const raw=env.PHASE8B_OWNER_CUTOVER_CHECKPOINT;
+  // Optional independently supplied floor: presence alone permanently fences
+  // legacy paths while retained. Empty/mismatched values deny, never fallback.
+  // This cannot protect rollback to older binaries or rollback of both values.
+  if(env.PHASE12B_OWNER_CHECKPOINT_FLOOR!==undefined&&env.PHASE12B_OWNER_CHECKPOINT_FLOOR!==raw)return null;
   if(typeof raw!=='string'||raw.length>256)return null;
   const parts=raw.split(':');if(parts.length!==4)return null;
   const [epochText,owner,changedText,expectedHash]=parts,epoch=Number(epochText),changedAt=Number(changedText);

@@ -1,3 +1,4 @@
+import {normalizeOwnerRuntimeConfig} from '../../../_shared/phase12b-packed-config.mjs';
 // PR93: opt-in Preview only, interim fixed Google Admin authority, default OFF.
 import {verifiedGoogleAdmin,requireStaging,json,failSafe,noSecrets} from '../../../_shared/auth.mjs';
 import {PHASE4_PILOT_PREVIEW_HOST as HOST,isApprovedPhase4StagingHost} from '../../../_shared/phase4-host-guard.mjs';
@@ -6,6 +7,8 @@ import {legacyOwnerRoutesAllowed,ownerMaintenanceResponse,verifyOwnerDraftWriteC
 import {handlePhase9QuestionBankDraft,readBoundedDraftRequest,MAX_DRAFT_REQUEST_BYTES} from '../../../_shared/phase9-question-bank-draft.mjs';
 
 export async function onRequestPost({request,env}){
+  env=normalizeOwnerRuntimeConfig(env);
+  if(!env)return json({error:'OWNER_AUTHORITY_NOT_ENABLED'},503);
  // No new variable: use the existing locked, checkpoint-bound Owner pilot.
  const pilot=env?.PHASE8B_OWNER_AUTHORITY_MODE==='draft-write-pilot'&&
    env.PHASE8B_OWNER_DRAFT_WRITE_ENABLED==='true'&&

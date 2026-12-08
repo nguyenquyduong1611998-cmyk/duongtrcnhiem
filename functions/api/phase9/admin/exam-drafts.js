@@ -1,3 +1,4 @@
+import {normalizeOwnerRuntimeConfig} from '../../../_shared/phase12b-packed-config.mjs';
 // PR97: opt-in Preview only, interim fixed Google Admin authority, default OFF.
 import {verifiedGoogleAdmin,requireStaging,json,failSafe,noSecrets} from '../../../_shared/auth.mjs';
 import {PHASE4_PILOT_PREVIEW_HOST as HOST,isApprovedPhase4StagingHost} from '../../../_shared/phase4-host-guard.mjs';
@@ -9,6 +10,8 @@ import {handlePhase9Publication} from '../../../_shared/phase9-exam-publication.
 import {handlePhase9ExamDraft} from '../../../_shared/phase9-exam-draft.mjs';
 
 export async function onRequestPost({request,env}){
+  env=normalizeOwnerRuntimeConfig(env);
+  if(!env)return json({error:'OWNER_AUTHORITY_NOT_ENABLED'},503);
  const pilot=env?.PHASE8B_OWNER_AUTHORITY_MODE==='draft-write-pilot'&&
    env.PHASE8B_OWNER_DRAFT_WRITE_ENABLED==='true'&&
    env.PHASE8B_OWNER_CUTOVER_LOCK==='locked'&&

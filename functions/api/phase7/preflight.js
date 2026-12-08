@@ -1,3 +1,4 @@
+import {normalizeOwnerRuntimeConfig} from '../../_shared/phase12b-packed-config.mjs';
 import {legacyOwnerRoutesAllowed,handleRuntimeOwnerDiagnostic} from '../../_shared/phase8b-owner-runtime-diagnostic.mjs';
 // Phase 7A: schema-only inspection for the exact isolated Preview D1.
 // READ-ONLY. Admin-only, default OFF and pinned HTTPS hostname.
@@ -13,6 +14,8 @@ import {inspectPhase7PreviewSchema}
   from '../../_shared/phase7-preview-d1-schema-preflight.mjs';
 
 export async function onRequestPost({request,env}){
+  env=normalizeOwnerRuntimeConfig(env);
+  if(!env)return json({error:'OWNER_AUTHORITY_NOT_ENABLED'},503);
   if(!legacyOwnerRoutesAllowed(env))return handleRuntimeOwnerDiagnostic(request,env);
   let url;
   try{url=new URL(request.url);}catch{return json({error:'NOT_FOUND'},404);}

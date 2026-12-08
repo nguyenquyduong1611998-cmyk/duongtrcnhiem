@@ -1,3 +1,4 @@
+import {normalizeOwnerRuntimeConfig} from '../../_shared/phase12b-packed-config.mjs';
 import {ownerDirectoryResultsPilot,verifyOwnerDirectoryRead,ownerReadDenied} from '../../_shared/phase8b-owner-directory-results-read.mjs';
 import {legacyOwnerRoutesAllowed,ownerMaintenanceResponse} from '../../_shared/phase8b-owner-runtime-diagnostic.mjs';
 import {bindStagingDatabaseForRequest} from '../../_shared/staging-db-binding.mjs';
@@ -12,6 +13,8 @@ import {isApprovedPhase4StagingHost}
 // Read-only Admin dashboard of synthetic D1 graded attempts.
 // A browser-local Admin role never grants access to this endpoint.
 export async function onRequestPost({request,env}) {
+  env=normalizeOwnerRuntimeConfig(env);
+  if(!env)return json({error:'OWNER_AUTHORITY_NOT_ENABLED'},503);
   const pilot=ownerDirectoryResultsPilot(env);
   if(!legacyOwnerRoutesAllowed(env)&&!pilot)return ownerMaintenanceResponse();
   env=bindStagingDatabaseForRequest(env,request);

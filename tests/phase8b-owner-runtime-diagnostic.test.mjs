@@ -1076,3 +1076,75 @@ test('retained cutover lock or checkpoint prevents legacy fallback at all 15 act
    assert.deepEqual(f.snapshot(),before);assert.equal(f.counts().wrong,0);
   }finally{lookupMock=null;f.sqlite.close();}
  });
+
+ import {OWNER_PACK,UI_PACK,OWNER_FLAGS,UI_FLAGS,normalizeOwnerRuntimeConfig,packedUiDefines} from '../functions/_shared/phase12b-packed-config.mjs';
+ const pack139=f=>({[OWNER_PACK]:JSON.stringify(OWNER_FLAGS.filter(k=>f.env[k]==='true')),...Object.fromEntries(OWNER_FLAGS.map(k=>[k,undefined]))});
+ test('PR139 absent pack preserves legacy; exact packed flags preserve bindings, secrets and transfer controls',()=>{
+  const db={},env={AUTH_DB_PREVIEW:db,PHASE8B_OWNER_PROOF_KEY:'fixture-secret',PHASE8B_OWNER_TRANSFER_PILOT_ENABLED:'false',PHASE8B_OWNER_CUTOVER_CHECKPOINT:'retained',PHASE12B_OWNER_CHECKPOINT_FLOOR:'retained'};
+  assert.equal(normalizeOwnerRuntimeConfig(env),env);
+  const packed={...env,[OWNER_PACK]:JSON.stringify(OWNER_FLAGS)};
+  const expanded=normalizeOwnerRuntimeConfig(packed);
+  assert.equal(expanded.AUTH_DB_PREVIEW,db);assert.equal(expanded.PHASE8B_OWNER_PROOF_KEY,'fixture-secret');
+  assert.equal(expanded.PHASE8B_OWNER_TRANSFER_PILOT_ENABLED,'false');assert.equal(expanded.PHASE12B_OWNER_CHECKPOINT_FLOOR,'retained');
+  assert.equal(packed[OWNER_FLAGS[0]],undefined);
+  for(const k of OWNER_FLAGS)assert.equal(expanded[k],'true');
+  const off=normalizeOwnerRuntimeConfig({...env,[OWNER_PACK]:'[]'});
+  for(const k of OWNER_FLAGS)assert.equal(off[k],'false');
+ });
+ test('PR139 invalid or conflicting runtime pack fails closed; no secrets, host, authority or reservation in pack',()=>{
+  for(const bad of ['',null,true,'{}','null','[true]','["__proto__"]','["PHASE8B_OWNER_PROOF_KEY"]','["PHASE8B_OWNER_AUTHORITY_MODE"]','["PHASE8B_OWNER_TRANSFER_PILOT_ENABLED"]','["PHASE8B_OWNER_TRANSFER_RESERVATION"]','["PHASE12B_OWNER_CHECKPOINT_FLOOR"]',JSON.stringify([OWNER_FLAGS[0],OWNER_FLAGS[0]]),' '.repeat(4097)])assert.equal(normalizeOwnerRuntimeConfig({[OWNER_PACK]:bad}),null);
+  assert.equal(normalizeOwnerRuntimeConfig({[OWNER_PACK]:'[]',[OWNER_FLAGS[0]]:'true'}),null);
+  assert.equal(normalizeOwnerRuntimeConfig({[OWNER_PACK]:JSON.stringify([OWNER_FLAGS[0]]),[OWNER_FLAGS[0]]:'false'}),null);
+  assert.equal(normalizeOwnerRuntimeConfig({[OWNER_PACK]:JSON.stringify([OWNER_FLAGS[0]]),[OWNER_FLAGS[0]]:'true'})[OWNER_FLAGS[0]],'true');
+ });
+ test('PR139 malformed and conflicting pack blocks all 15 actual Owner endpoints before identity or D1',async()=>{
+  const f=await lockedFixture();try{
+   const counts=f.counts(),before=f.snapshot(),keys=jwksReads;
+   for(const h of handlers)for(const bad of ['invalid','[]']){
+    const r=await f.call(h.path,root,{action:'list'},{[OWNER_PACK]:bad});
+    assert.equal(r.status,503,h.path);
+    assert.deepEqual(await r.json(),{error:'OWNER_AUTHORITY_NOT_ENABLED'});
+   }
+   assert.equal(jwksReads,keys);assert.deepEqual(f.counts(),counts);assert.deepEqual(f.snapshot(),before);
+  }finally{lookupMock=null;f.sqlite.close();}
+ });
+ test('PR139 packed-only signed HTTP role, proof, question bank and exam reads retain current Owner fences',async()=>{
+  const f=await lockedFixture();try{
+   const pack=pack139(f),before=f.snapshot();
+   f.account(ADMIN_UID);const issue=await f.call(phase7Route,root,{action:'issue-locked-owner-proof'},pack);
+   assert.equal(issue.status,200);const p=await issue.json();assert.equal(p.cutoverLocked,true);
+   f.account(ADMIN_UID);const role=await f.call(roleRoute,root,{action:'inspect-locked-role'},pack);
+   assert.equal(role.status,200);assert.equal((await role.json()).role,'owner');
+   for(const [path,action] of [[bankRoute,'load'],[examRoute,'list'],[examRoute,'publication-list'],[examRoute,'results-list']]){
+    f.account(ADMIN_UID);assert.equal((await f.call(path,root,{action,proof:p.proof},pack)).status,200,path+' '+action);
+    f.account(next);assert.equal((await f.call(path,future,{action,proof:p.proof},pack)).status,403,path);
+   }
+   f.account(ADMIN_UID);assert.equal((await f.call(bankRoute,root,{action:'load',proof:p.proof},{...pack,PHASE12B_OWNER_CHECKPOINT_FLOOR:'wrong'})).status,403);
+   assert.deepEqual(f.snapshot(),before);assert.equal(f.counts().wrong,0);
+  }finally{lookupMock=null;f.sqlite.close();}
+ });
+ test('PR139 UI pack defines only reviewed public flags, default off and rejects incompatible or unknown entries',()=>{
+  assert.deepEqual(packedUiDefines({}),{});
+  const current=UI_FLAGS.filter(k=>!k.startsWith('VITE_PHASE12B_'));
+  assert.equal(current.length,11);
+  const d=packedUiDefines({[UI_PACK]:JSON.stringify(current)});
+  for(const k of UI_FLAGS)assert.equal(d['import.meta.env.'+k],JSON.stringify(current.includes(k)?'true':'false'));
+  assert.equal(Object.keys(d).length,16);
+  for(const raw of ['bad','{}','["VITE_FIREBASE_ENV"]','["FIREBASE_PRIVATE_KEY"]',JSON.stringify([current[0],current[0]])])assert.throws(()=>packedUiDefines({[UI_PACK]:raw}));
+  assert.throws(()=>packedUiDefines({[UI_PACK]:'[]',[current[0]]:'true'}));
+  assert.equal(packedUiDefines({[UI_PACK]:JSON.stringify(current),[current[0]]:'true'})['import.meta.env.'+current[0]],'"true"');
+  const config=readFileSync('vite.config.ts','utf8');
+  assert.match(config,/packedUiDefines\(loadEnv\(mode, process\.cwd\(\), 'VITE_'\)\)/);
+  assert.match(config,/define: uiDefines/);
+ });
+ test('PR139 packed-only prepare does not bypass independent transfer pilot or reservation',async()=>{
+  const f=await lockedFixture();try{
+   const {body}=await acceptedNomination(f),pack=pack139(f),before=f.snapshot();
+   const preparation={action:'prepare-transfer',nominationId:body.nominationId,operationId:body.operationId,proof:body.proof};
+   dualLookup(f);const a=await f.call(nominationRoute,root,preparation,pack);
+   assert.equal(a.status,200);assert.equal((await a.json()).reservationReady,false);
+   dualLookup(f);const denied=await f.call(nominationRoute,root,body,pack);
+   assert.equal(denied.status,403);
+   assert.deepEqual(f.snapshot(),before);
+  }finally{lookupMock=null;f.sqlite.close();}
+ });

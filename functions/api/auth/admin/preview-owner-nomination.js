@@ -1,3 +1,4 @@
+import {normalizeOwnerRuntimeConfig} from '../../../_shared/phase12b-packed-config.mjs';
 import {ownerNominationTenurePilot,handleOwnerTenureNomination} from '../../../_shared/phase8b-owner-nomination-tenure.mjs';
 import {legacyOwnerRoutesAllowed,ownerMaintenanceResponse} from '../../../_shared/phase8b-owner-runtime-diagnostic.mjs';
 import {bindStagingDatabaseForRequest} from '../../../_shared/staging-db-binding.mjs';
@@ -5,6 +6,8 @@ import {PHASE4_PILOT_PREVIEW_HOST,isApprovedPhase4StagingHost} from '../../../_s
 import {checkRequest,smallJson,json,requireStaging,noSecrets,failSafe} from '../../../_shared/auth.mjs';
 import {handlePreviewOwnerNomination} from '../../../_shared/phase8b-owner-nominations.mjs';
 export async function onRequestPost({request,env}){
+  env=normalizeOwnerRuntimeConfig(env);
+  if(!env)return json({error:'OWNER_AUTHORITY_NOT_ENABLED'},503);
   const pilot=ownerNominationTenurePilot(env);
   if(!legacyOwnerRoutesAllowed(env)&&!pilot)return ownerMaintenanceResponse();
   if(env?.PHASE8B_OWNER_NOMINATION_ENABLED!=='true'||env?.PHASE8B_GOOGLE_ADMIN_ROLE_ENABLED!=='true'||

@@ -1,14 +1,14 @@
 {
   "baseline": "e71041e759e571c2678d2a848d839d536711f1d5",
   "branch": "feature/staging-demo-quiz-pilot",
-  "sourceInventoryBlob": "6e82cdd33ffe6c840f4d9f52250b6b5405331009",
+  "sourceInventoryBlob": "b128aafbddc08d109ae42b8c923c7ea1bf11dac5",
   "scopeCounts": {
     "root": 17,
     "functions": 67,
     "public": 11,
     "scripts": 13,
     "serverless": 26,
-    "src": 76
+    "src": 78
   },
   "endpointCount": 28,
   "releaseDecision": "NO_GO",
@@ -27,7 +27,7 @@
       "id": "AUTH-02",
       "phase": "12B",
       "status": "BLOCKED",
-      "finding": "PR132 implements locked return to original UID with fresh nomination/consent, independent reservation, atomic receipt and separately approved replacement trigger; old history retained; current-tenure nomination cap. Epoch 100 remains deliberate bounded history limit (no reset). Durable remote checkpoint retention, deployment rollback protection, complete UI/role mutation matrix and live evidence remain blocked. No live activation.",
+      "finding": "PR133 adds separately gated read-only UI workspace, locked role and proof handshake, exact-token scoped bank/status reads and final epoch recheck, no legacy shell grant. Full Owner mutation UI, candidate consent UI, durable independent checkpoint retention, deployment rollback protection, end-to-end role matrix and remote verification remain blocked. No activation.",
       "evidence": "functions/api/phase9/admin/exam-drafts.js",
       "exit": "role matrix, owner transfer/revocation and stale token denial across every route"
     },
@@ -97,5 +97,5 @@
     }
   ],
   "originalSourceInventoryBlob": "8172ba07d13b2724f258dccf96c8e0948364efc6",
-  "inventoryReviewedAtBase": "2d5c20bfc99319295d395619db142474c0d0c7e7"
+  "inventoryReviewedAtBase": "101c3cad9cb1f3bd1c73fa5316d63c50069a6f26"
 }

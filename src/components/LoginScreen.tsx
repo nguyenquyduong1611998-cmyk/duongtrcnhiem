@@ -4,6 +4,7 @@ import { Eye, EyeOff, Lock, User, AlertCircle, Shield } from 'lucide-react';
 import {Phase8bSafariGoogleHelp} from './Phase8bSafariGoogleHelp';
 import {needsPreviewSafariNow} from '../utils/phase8bIosGoogleAuth';
 import {Phase8bCandidateNominationDialog} from './Phase8bOwnerNominationPanel';
+import {Phase12bOwnerWorkspace,isOwnerWorkspaceEnabled} from './Phase12bOwnerWorkspace';
 import {Phase8bCandidateInviteDialog} from './Phase8bGoogleInvitePanel';
 import { SYNTHETIC_RESET_REQUIRED } from '../utils/serverlessAuth';
 
@@ -21,6 +22,7 @@ interface LoginScreenProps {
 const EASE_SMOOTH = [0.16, 1, 0.3, 1] as const;
 
 export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onChangeSyntheticPassword, onGoogleAdminLogin, strictPreviewLogin, observerInviteEnabled, ownerNominationEnabled, sessionCheckMessage, onRetrySessionCheck }) => {
+  const ownerWorkspace=!!strictPreviewLogin&&isOwnerWorkspaceEnabled();
   const useSafariForGoogle=!!strictPreviewLogin&&needsPreviewSafariNow(true);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -86,7 +88,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onChangeSynth
   };
 
   const handleGoogleAdmin = async () => {
-    if (submitting || !onGoogleAdminLogin || useSafariForGoogle) return;
+    if (submitting || !onGoogleAdminLogin || useSafariForGoogle || ownerWorkspace) return;
     setSubmitting(true);
     setError(null);
     setSuccessMessage('');
@@ -298,6 +300,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onChangeSynth
               {resetRequired ? 'Đổi mật khẩu thử nghiệm' : 'Đăng nhập'}
             </motion.button>
           </form>
+          {!ownerWorkspace&&<>
           {onGoogleAdminLogin && (
             <div className="mt-5 pt-4 border-t border-[#DDE3DC] space-y-2">
               {useSafariForGoogle?<details className="space-y-2">
@@ -316,6 +319,8 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onChangeSynth
           )}
           {observerInviteEnabled && <Phase8bCandidateInviteDialog disabled={submitting}/>}
           {ownerNominationEnabled && <Phase8bCandidateNominationDialog disabled={submitting}/>}
+          </>}
+          {ownerWorkspace&&<Phase12bOwnerWorkspace disabled={submitting}/>}
         </motion.div>
       </main>
 

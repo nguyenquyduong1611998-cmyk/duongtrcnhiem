@@ -709,3 +709,27 @@ test('retained cutover lock or checkpoint prevents legacy fallback at all 15 act
      assert.equal(await recoverCheckpoint131(['preview-owner-transfer-reservation-v1',cp.replace(/^1:/,'100:'),intent.operationId,intent.nominationId,next,now-1],h),null);
    }finally{lookupMock=null;f.sqlite.close();}
  });
+
+ test('PR133 locked UI role and proof require valid independent cutover; successor reads without fixed UID',async()=>{
+   const f=await lockedFixture();try{
+     const roleBody={action:'inspect-locked-role'},proofBody={action:'issue-locked-owner-proof'};
+     for(const over of [{PHASE8B_OWNER_CUTOVER_LOCK:undefined,PHASE8B_OWNER_CUTOVER_CHECKPOINT:undefined},
+       {PHASE8B_OWNER_CUTOVER_LOCK:'off'},{PHASE8B_OWNER_CUTOVER_CHECKPOINT:'bad'}]){
+       for(const [path,body] of [[roleRoute,roleBody],[phase7Route,proofBody]]){
+        f.account(ADMIN_UID);assert.ok([403,503].includes((await f.call(path,root,body,over)).status));
+       }
+     }
+     f.account(ADMIN_UID);const old=await f.call(roleRoute,root,roleBody);assert.equal(old.status,200);assert.equal((await old.json()).cutoverLocked,true);
+     await f.rotate();const before=f.snapshot();
+     for(const [path,body] of [[roleRoute,roleBody],[phase7Route,proofBody]]){
+      f.account(ADMIN_UID);assert.equal((await f.call(path,root,body)).status,403);
+      f.account(student);assert.equal((await f.call(path,stu,body)).status,403);
+     }
+     f.account(next);const r=await f.call(roleRoute,future,roleBody);assert.equal(r.status,200);
+     assert.deepEqual(await r.json(),{mode:'preview-owner-role-diagnostic',role:'owner',authorityEpoch:2,authorityGranted:false,cutoverLocked:true});
+     f.account(next);const p=await f.call(phase7Route,future,proofBody);assert.equal(p.status,200);
+     const d=await p.json();assert.equal(d.cutoverLocked,true);assert.equal(d.authorityEpoch,2);assert.equal(d.authorityGranted,false);
+     f.account(next);assert.equal((await f.call(bankRoute,future,{action:'load',proof:d.proof})).status,200);
+     assert.deepEqual(f.snapshot(),before);assert.equal(f.counts().writes,0);assert.equal(f.counts().wrong,0);
+   }finally{lookupMock=null;f.sqlite.close();}
+ });

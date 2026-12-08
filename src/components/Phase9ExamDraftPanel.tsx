@@ -1,7 +1,7 @@
 import React from 'react';
 import {Phase9PublicationAdminPanel} from './Phase9ExamPublicationPanel';
 import type {User} from 'firebase/auth';
-import {auth} from '../firebase';
+import {useOwnerPanelContext} from '../utils/phase12bOwnerPanelContext';
 import type {ExamPreview} from '../utils/phase9ExamPreview.mjs';
 import type {ExamCreate,ExamSummary,SavedExam,ManagedExam,ExamMutation} from '../utils/phase9ExamDraftClient.mjs';
 import {prepareExamCreate,decodeExamCreate,decodeExamList,decodeExamGet,requestPhase9Exam,definiteExamRejection,decodeManagedExam,prepareExamMutation,decodeExamMutation,filterExamSummaries} from '../utils/phase9ExamDraftClient.mjs';
@@ -19,6 +19,7 @@ const explain=(code:string)=>({
  NOT_FOUND:'Không tìm thấy đề hoặc API chưa bật.',
 }[code]??'Không xác nhận được kết quả. Kiểm tra kết nối và phiên đăng nhập.');
 export function Phase9ExamDraftPanel({user,preview,manageEnabled=false,publicationEnabled=false,policyEnabled=false}:{user:User,preview:ExamPreview|null,manageEnabled?:boolean,publicationEnabled?:boolean,policyEnabled?:boolean}){
+ const {auth,send}=useOwnerPanelContext();
  const [list,setList]=React.useState<ExamSummary[]|null>(null);
  const [detail,setDetail]=React.useState<SavedExam|ManagedExam|null>(null);
  const [editTitle,setEditTitle]=React.useState('');
@@ -52,7 +53,7 @@ export function Phase9ExamDraftPanel({user,preview,manageEnabled=false,publicati
   const active=()=>lock.current===controller&&auth.currentUser===user;
   const timeout=window.setTimeout(()=>controller.abort(),30000);
   try{
-   const data=await requestPhase9Exam({getToken:()=>user.getIdToken(),isCurrent:active,body,signal:controller.signal});
+   const data=await requestPhase9Exam({getToken:()=>user.getIdToken(),isCurrent:active,body,signal:controller.signal,send});
    if(!active())return;
    if(body.action==='create'){
     const receipt=decodeExamCreate(data,body);

@@ -5,6 +5,7 @@ import stagingConfig from '../../firebase-staging-config.json';
 import {auth,IS_FIREBASE_STAGING} from '../firebase';
 import {isLegacyFirestorePausedNow} from '../utils/phase8bLegacyFirestorePause';
 import {needsPreviewSafariNow} from '../utils/phase8bIosGoogleAuth';
+import {Phase12bOwnerAdminPanel} from './Phase12bOwnerAdminPanel';
 import {Phase8bSafariGoogleHelp} from './Phase8bSafariGoogleHelp';
 import {ownerWorkspaceEnabled,readOwnerWorkspace} from '../utils/phase12bOwnerWorkspace.mjs';
 
@@ -68,5 +69,6 @@ export function Phase12bOwnerWorkspace({disabled}:{disabled:boolean}){
    <button type="button" className="text-xs underline" onClick={()=>{setResult(null);setNotice('');setId('');}}>Xóa kết quả</button>
   </div>}
   {notice&&<p role="status" className="text-xs">{notice}</p>}
+  <Phase12bOwnerAdminPanel disabled={disabled||busy}/>
  </section>;
 }

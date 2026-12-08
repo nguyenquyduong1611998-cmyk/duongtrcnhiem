@@ -113,3 +113,69 @@ test('PR133 nomination status read only, bound to supplied ID; returns only safe
  assert.deepEqual(f.calls[3].body,{action:'status',nominationId,proof:'mock.payload'});
  const wrong=mock133([role133(),proof133,empty133,{...n,nominationId:'b'.repeat(32)}],{nominationId});await assert.rejects(wrong.run);
 });
+
+import {ownerAdminEnabled,createOwnerAdminTransport} from '../src/utils/phase12bOwnerAdminTransport.mjs';
+const bank134='/api/phase9/admin/question-bank',exam134='/api/phase9/admin/exam-drafts';
+const init134=body=>({method:'POST',headers:{'content-type':'application/json',authorization:'Bearer mock-token'},body:JSON.stringify(body),cache:'no-store',credentials:'same-origin',redirect:'error'});
+const response134=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:{'content-type':'application/json'}});
+function mock134(responses,over={}){
+ const calls=[];let invalidations=0;
+ const send=createOwnerAdminTransport({enabled:()=>true,isCurrent:()=>true,getToken:async()=>'mock-token',epoch:2,clock:()=>1000,sessionSignal:new AbortController().signal,onInvalidate:()=>invalidations++,
+  send:async(path,init)=>{calls.push({path,body:JSON.parse(init.body),token:new Headers(init.headers).get('authorization')});const next=responses.shift();assert.ok(next);return typeof next==='function'?next():next;},...over});
+ return {send,calls,invalidations:()=>invalidations};
+}
+test('PR134 explicit second UI flag and exact Preview, real isolated Auth, four existing panels; no storage or transfer',()=>{
+ assert.equal(ownerAdminEnabled(host133,true,true,'true','true'),true);
+ for(const a of [[host133,true,true,'true',undefined],[host133,true,true,undefined,'true'],[host133,true,false,'true','true'],[host133+'.evil',true,true,'true','true']])assert.equal(ownerAdminEnabled(...a),false);
+ const panel=read('src/components/Phase12bOwnerAdminPanel.tsx');
+ assert.match(panel,/inMemoryPersistence,popupRedirectResolver:browserPopupRedirectResolver/);
+ assert.match(panel,/primaryAuth.currentUser===original&&r.secondary\?\.currentUser===user/);
+ assert.match(panel,/OwnerPanelContext.Provider value=\{session.context\}/);
+ assert.match(panel,/Phase9QuestionBankImportPanel draftUser=\{session.user\}/);
+ assert.match(panel,/Phase10AdminResultsPanel user=\{session.user\}/);
+ assert.match(panel,/r.abort.abort\(\)/);
+ assert.doesNotMatch(panel,/localStorage|sessionStorage|BOOTSTRAPPED_ADMIN_UID|action:'transfer'/);
+ for(const file of ['Phase9QuestionBankImportPanel','Phase9ExamDraftPanel','Phase9ExamPublicationPanel','Phase10AdminResultsPanel'])assert.match(read('src/components/'+file+'.tsx'),/useOwnerPanelContext/);
+ assert.match(read('src/components/Phase9ExamPublicationPanel.tsx'),/useOwnerPanelContext\(admin\)/);
+ assert.match(read('src/components/Phase9ExamPublicationPanel.tsx'),/useOwnerPanelContext\(false\)/);
+});
+test('PR134 per-operation proof with exact Firebase token, fresh locked role before and after single business dispatch',async()=>{
+ const responses=[role133(),proof133,{version:1},role133(),role133(),{...proof133,proof:'second.proof'},{exams:[]},role133()].map(x=>response134(x));
+ const f=mock134(responses);
+ assert.deepEqual(await (await f.send(bank134,init134({action:'save',version:0,questions:[],synthetic:true}))).json(),{version:1});
+ assert.deepEqual(await (await f.send(exam134,init134({action:'list'}))).json(),{exams:[]});
+ assert.deepEqual(f.calls.map(x=>x.body.action),['inspect-locked-role','issue-locked-owner-proof','save','inspect-locked-role','inspect-locked-role','issue-locked-owner-proof','list','inspect-locked-role']);
+ assert.equal(f.calls[2].body.proof,'mock.payload');assert.equal(f.calls[6].body.proof,'second.proof');
+ assert.ok(f.calls.every(x=>x.token==='Bearer mock-token'));assert.equal(f.invalidations(),0);
+});
+test('PR134 rejects arbitrary routes, transfer, student endpoints, injected proofs and wrong token without dispatch',async()=>{
+ const f=mock134([]);
+ for(const [path,body] of [['https://evil.invalid/api', {action:'save'}],['/api/auth/admin/preview-owner-nomination',{action:'transfer'}],['/api/phase9/catalog',{action:'list'}],[bank134,{action:'load',proof:'injected'}],[exam134,{action:'unknown'}]])await assert.rejects(()=>f.send(path,init134(body)));
+ assert.equal(f.calls.length,0);
+ await assert.rejects(()=>f.send(bank134,{...init134({action:'load'}),headers:{'content-type':'application/json',authorization:'Bearer wrong'}}));
+ assert.equal(f.calls.length,0);assert.equal(f.invalidations(),1);
+});
+test('PR134 denies Observer, stale epoch, expired proof and revoked role; no fallback',async()=>{
+ for(const r of [role133('observer'),role133('owner',3),{...role133(),cutoverLocked:false}]){
+  const f=mock134([response134(r)]);await assert.rejects(()=>f.send(bank134,init134({action:'load'})));assert.equal(f.calls.length,1);assert.equal(f.invalidations(),1);
+ }
+ const expired=mock134([response134(role133()),response134({...proof133,expiresAt:999})]);await assert.rejects(()=>expired.send(bank134,init134({action:'load'})));assert.equal(expired.calls.length,2);
+ const stale=mock134([response134(role133()),response134(proof133),response134({version:1}),response134(role133('owner',3))]);
+ await assert.rejects(()=>stale.send(bank134,init134({action:'save'})));assert.equal(stale.calls.length,4);assert.equal(stale.invalidations(),1);
+ await assert.rejects(()=>stale.send(bank134,init134({action:'load'})));assert.equal(stale.calls.length,4);
+});
+test('PR134 preserves version conflict, blocks concurrent actions and never repeats uncertain write',async()=>{
+ const f=mock134([response134(role133()),response134(proof133),response134({error:'VERSION_CONFLICT'},409),response134(role133())]);
+ const a=await f.send(bank134,init134({action:'save'}));assert.equal(a.status,409);assert.equal(f.invalidations(),0);
+ let release;const block=new Promise(resolve=>{release=resolve;});
+ const x=mock134([async()=>{await block;return response134(role133());},response134(proof133),()=>{throw Error('lost response');}]);
+ const first=x.send(bank134,init134({action:'save'}));
+ await assert.rejects(()=>x.send(exam134,init134({action:'delete'})),/OWNER_OPERATION_BUSY/);
+ release();await assert.rejects(()=>first,/lost response/);assert.equal(x.calls.length,3);assert.equal(x.invalidations(),1);
+ await assert.rejects(()=>x.send(bank134,init134({action:'save'})));assert.equal(x.calls.length,3);
+});
+test('PR134 disabled session or aborted signal never reaches protected API',async()=>{
+ const a=mock134([],{enabled:()=>false});await assert.rejects(()=>a.send(bank134,init134({action:'load'})));assert.equal(a.calls.length,0);
+ const c=new AbortController();c.abort();const b=mock134([],{sessionSignal:c.signal});await assert.rejects(()=>b.send(bank134,init134({action:'load'})));assert.equal(b.calls.length,0);
+ const d=mock134([],{isCurrent:()=>false});await assert.rejects(()=>d.send(bank134,init134({action:'load'})));assert.equal(d.calls.length,0);
+});

@@ -1,0 +1,108 @@
+import {useEffect,useRef,useState} from 'react';
+import {initializeApp,deleteApp,type FirebaseApp} from 'firebase/app';
+import {initializeAuth,inMemoryPersistence,browserPopupRedirectResolver,GoogleAuthProvider,signInWithPopup,signOut,onAuthStateChanged,type Auth,type User} from 'firebase/auth';
+import stagingConfig from '../../firebase-staging-config.json';
+import {auth as primaryAuth,IS_FIREBASE_STAGING} from '../firebase';
+import {isLegacyFirestorePausedNow} from '../utils/phase8bLegacyFirestorePause';
+import {needsPreviewSafariNow} from '../utils/phase8bIosGoogleAuth';
+import {readOwnerWorkspace} from '../utils/phase12bOwnerWorkspace.mjs';
+import {ownerAdminEnabled,createOwnerAdminTransport} from '../utils/phase12bOwnerAdminTransport.mjs';
+import {OwnerPanelContext,type OwnerPanelContextValue} from '../utils/phase12bOwnerPanelContext';
+import {Phase9QuestionBankImportPanel} from './Phase9QuestionBankImportPanel';
+import {Phase10AdminResultsPanel} from './Phase10AdminResultsPanel';
+
+const config=()=>({host:typeof window==='undefined'?'':window.location.hostname,staging:IS_FIREBASE_STAGING,
+ paused:isLegacyFirestorePausedNow(IS_FIREBASE_STAGING),flag:import.meta.env.VITE_PHASE12B_OWNER_WORKSPACE_UI,adminFlag:import.meta.env.VITE_PHASE12B_OWNER_ADMIN_UI});
+const enabled=()=>{const c=config();return ownerAdminEnabled(c.host,c.staging,c.paused,c.flag,c.adminFlag);};
+const ui=(flag:unknown)=>flag==='true';
+type Resources={app:FirebaseApp|null;secondary:Auth|null;abort:AbortController;live:boolean;timer?:number;unsubscribe?:()=>void;unsubscribeSecondary?:()=>void};
+type Session={user:User;epoch:number;context:OwnerPanelContextValue};
+const lost='Phiên Owner đã đóng. Nếu vừa gửi thao tác ghi, kết quả có thể chưa xác định. Xác minh lại rồi đọc trạng thái D1 trước khi thao tác tiếp.';
+
+export function Phase12bOwnerAdminPanel({disabled}:{disabled:boolean}){
+ const dialog=useRef<HTMLDialogElement>(null),resources=useRef<Resources|null>(null),mounted=useRef(false),pending=useRef(false);
+ const [session,setSession]=useState<Session|null>(null),[busy,setBusy]=useState(false),[notice,setNotice]=useState('');
+ const closeResources=(r:Resources)=>{
+  if(!r.live)return;
+  r.live=false;r.abort.abort();r.unsubscribe?.();r.unsubscribeSecondary?.();
+  if(r.timer!==undefined)window.clearTimeout(r.timer);
+  if(resources.current===r)resources.current=null;
+  const a=r.secondary,app=r.app;
+  void (async()=>{if(a)await signOut(a).catch(()=>undefined);if(app)await deleteApp(app).catch(()=>undefined);})();
+ };
+ const invalidate=(r:Resources)=>{
+  if(resources.current!==r)return;
+  closeResources(r);if(mounted.current){setSession(null);setNotice(lost);}
+ };
+ useEffect(()=>{
+  mounted.current=true;
+  const stop=()=>{const r=resources.current;if(r)invalidate(r);};
+  window.addEventListener('offline',stop);window.addEventListener('pagehide',stop);
+  return()=>{mounted.current=false;const r=resources.current;if(r)closeResources(r);
+   window.removeEventListener('offline',stop);window.removeEventListener('pagehide',stop);};
+ },[]);
+ const start=async()=>{
+  if(disabled||pending.current||resources.current||!enabled()||needsPreviewSafariNow(IS_FIREBASE_STAGING)||navigator.onLine===false||!dialog.current)return;
+  pending.current=true;setBusy(true);setSession(null);setNotice('');
+  const r:Resources={app:null,secondary:null,abort:new AbortController(),live:true};resources.current=r;
+  const original=primaryAuth.currentUser;
+  try{
+   dialog.current.showModal();
+   r.app=initializeApp(stagingConfig,'preview-owner-admin-'+crypto.randomUUID());
+   r.secondary=initializeAuth(r.app,{persistence:inMemoryPersistence,popupRedirectResolver:browserPopupRedirectResolver});
+   const provider=new GoogleAuthProvider();provider.setCustomParameters({prompt:'select_account'});
+   const {user}=await signInWithPopup(r.secondary,provider);
+   let expires=Number.POSITIVE_INFINITY;
+   const current=()=>Date.now()<expires&&mounted.current&&r.live&&resources.current===r&&enabled()&&!r.abort.signal.aborted&&navigator.onLine!==false&&primaryAuth.currentUser===original&&r.secondary?.currentUser===user;
+   if(!current())throw Error('SESSION_CHANGED');
+   const token=await user.getIdTokenResult();
+   const authAt=Date.parse(token.authTime),now=Date.now();
+   if(!current()||token.signInProvider!=='google.com'||!Number.isFinite(authAt)||authAt>now||now-authAt>=240000)throw Error('SESSION_CHANGED');
+   // Bound UI lifetime to fresh Google authentication; server independently rechecks each operation.
+   expires=authAt+240000;
+   r.timer=window.setTimeout(()=>invalidate(r),Math.min(240000,expires-now));
+   const proofTimeout=window.setTimeout(()=>r.abort.abort(),20000);
+   let result:Awaited<ReturnType<typeof readOwnerWorkspace>>;
+   try{result=await readOwnerWorkspace({...config(),getToken:()=>user.getIdToken(),isCurrent:current,signal:r.abort.signal});}
+   finally{window.clearTimeout(proofTimeout);}
+   if(!current()||result.role!=='owner')throw Error('ADMIN_AUTH_REQUIRED');
+   r.unsubscribe=onAuthStateChanged(primaryAuth,u=>{if(u!==original)invalidate(r);});
+   r.unsubscribeSecondary=onAuthStateChanged(r.secondary,u=>{if(u!==user)invalidate(r);});
+   const send=createOwnerAdminTransport({enabled,isCurrent:current,getToken:()=>user.getIdToken(),epoch:result.epoch,sessionSignal:r.abort.signal,onInvalidate:()=>invalidate(r)});
+   if(!current())throw Error('SESSION_CHANGED');
+   setSession({user,epoch:result.epoch,context:{auth:r.secondary,send,isCurrent:current}});
+   setNotice('Đã xác minh Owner. Mỗi thao tác D1 sẽ được xác minh lại.');
+  }catch{
+   closeResources(r);
+   if(mounted.current){setSession(null);setNotice('Không mở được phiên Owner. Không cấp quyền quản trị cũ. Kiểm tra Google, checkpoint và cấu hình rồi thử lại.');}
+  }finally{pending.current=false;if(mounted.current)setBusy(false);}
+ };
+ const close=()=>{
+  if(pending.current)return;
+  if(session&&!window.confirm('Đóng phiên Owner? Bản nháp chưa lưu sẽ mất. Nếu vừa gửi thao tác ghi, cần kiểm tra D1 trước khi thử lại.'))return;
+  const r=resources.current;if(r)closeResources(r);
+  setSession(null);setNotice('');dialog.current?.close();
+ };
+ if(!enabled()||needsPreviewSafariNow(IS_FIREBASE_STAGING))return null;
+ return <section className="mt-4 border-t pt-3 space-y-2">
+  <button type="button" disabled={disabled||busy} onClick={()=>void start()} className="w-full rounded-lg border px-3 py-2 text-sm font-semibold disabled:opacity-50">Mở quản trị Owner (Preview)</button>
+  <p className="text-xs">Phiên quản trị độc lập, tối đa 4 phút từ xác thực Google. Chỉ dữ liệu DEMO. Không có chức năng chuyển giao quyền.</p>
+  <dialog ref={dialog} aria-label="Quản trị Owner tập trung" className="m-auto max-h-[90dvh] w-[calc(100%_-_1rem)] max-w-6xl overflow-y-auto rounded-xl border bg-white p-4 text-left text-[#152019] shadow-xl backdrop:bg-black/55"
+   onCancel={e=>{e.preventDefault();close();}} onClose={()=>{const r=resources.current;if(r)closeResources(r);setSession(null);}}>
+   <div className="flex flex-wrap items-center justify-between gap-2">
+    <h2 className="text-lg font-semibold">Quản trị Owner tập trung</h2>
+    <button type="button" disabled={busy} onClick={close} className="rounded border px-3 py-2 text-sm disabled:opacity-50">Đóng phiên</button>
+   </div>
+   <p role="status" className="my-3 text-sm">{busy?'Đang xác minh Google và checkpoint…':notice}</p>
+   {session&&session.context.isCurrent()&&<OwnerPanelContext.Provider value={session.context}>
+    <p className="text-xs">Nhiệm kỳ {session.epoch} · Không lưu phiên hoặc proof. Mỗi thao tác xin proof mới. Nếu hết phiên, xác minh lại và đọc dữ liệu trước khi ghi.</p>
+    {ui(import.meta.env.VITE_PHASE9_QUESTION_BANK_IMPORT_UI)&&ui(import.meta.env.VITE_PHASE9_QUESTION_BANK_DRAFT_UI)&&
+     <Phase9QuestionBankImportPanel draftUser={session.user}
+      examPreviewEnabled={ui(import.meta.env.VITE_PHASE9_EXAM_PREVIEW_UI)} examDraftEnabled={ui(import.meta.env.VITE_PHASE9_EXAM_DRAFT_UI)}
+      examManageEnabled={ui(import.meta.env.VITE_PHASE9_EXAM_MANAGE_UI)} examPublicationEnabled={ui(import.meta.env.VITE_PHASE9_EXAM_PUBLICATION_UI)}
+      examPolicyEnabled={ui(import.meta.env.VITE_PHASE10_EXAM_POLICY_UI)}/>}
+    {ui(import.meta.env.VITE_PHASE10_ADMIN_RESULTS_UI)&&<Phase10AdminResultsPanel user={session.user}/>}
+   </OwnerPanelContext.Provider>}
+  </dialog>
+ </section>;
+}

@@ -1,12 +1,13 @@
 import React from 'react';
 import type {User} from 'firebase/auth';
-import {auth} from '../firebase';
+import {useOwnerPanelContext} from '../utils/phase12bOwnerPanelContext';
 import type {ManagedExam} from '../utils/phase9ExamDraftClient.mjs';
 import type {CatalogEntry,Publication,ExamPolicy} from '../utils/phase9ExamPublicationClient.mjs';
 import {decodeStudentCatalog,decodeAdminPublications,decodePublicationReceipt,requestPhase9Publication,prepareExamPolicy} from '../utils/phase9ExamPublicationClient.mjs';
 const btn='rounded-md border border-[#1F4D36] bg-white px-3 py-2 text-sm font-semibold text-[#1F4D36] disabled:opacity-40';
 type Body={action:'list'|'publication-list'}|{action:'publish',examId:string,revision:number,synthetic:true}|{action:'publish-configured',examId:string,revision:number,policy:ExamPolicy,synthetic:true}|{action:'withdraw',publicationId:string,synthetic:true};
 function usePublicationRequest(user:User,admin:boolean){
+ const {auth,send}=useOwnerPanelContext(admin);
  const [busy,setBusy]=React.useState(false),[notice,setNotice]=React.useState('');
  const lock=React.useRef<AbortController|null>(null);
  React.useLayoutEffect(()=>{setBusy(false);setNotice('');return ()=>{lock.current?.abort();lock.current=null;};},[user,admin]);
@@ -15,13 +16,14 @@ function usePublicationRequest(user:User,admin:boolean){
   const ac=new AbortController();lock.current=ac;setBusy(true);setNotice('');
   const active=()=>lock.current===ac&&auth.currentUser===user;
   const timer=window.setTimeout(()=>ac.abort(),30000);
-  try{const data=await requestPhase9Publication({admin,getToken:()=>user.getIdToken(),isCurrent:active,body,signal:ac.signal});if(active())receive(data);}
+  try{const data=await requestPhase9Publication({admin,getToken:()=>user.getIdToken(),isCurrent:active,body,signal:ac.signal,send});if(active())receive(data);}
   catch(e){if(active())setNotice(e instanceof Error&&e.message==='EXAM_REVISION_CONFLICT'?'Đề nháp đã thay đổi. Tải lại chi tiết.':e instanceof Error&&e.message==='PUBLICATION_POLICY_CONFLICT'?'Phiên bản đã có cấu hình công bố khác. Tải lại danh sách; tạo bản sao hoặc revision mới để đổi cấu hình.':e instanceof Error&&e.message==='PUBLICATION_LIMIT_REACHED'?'Đã đạt giới hạn 100 phiên bản công bố, gồm cả bản thu hồi.':'Chưa xác nhận được kết quả. Tải lại danh sách trước khi thao tác tiếp. Không tự gửi lại.');}
   finally{window.clearTimeout(timer);if(lock.current===ac){lock.current=null;if(auth.currentUser===user)setBusy(false);}}
  };
  return {busy,notice,setNotice,run,lock};
 }
 export function Phase9PublicationAdminPanel({user,detail,blocked,sourceCount,policyEnabled=false}:{user:User,detail:ManagedExam|null,blocked:boolean,sourceCount:number,policyEnabled?:boolean}){
+ const {auth}=useOwnerPanelContext();
  const [list,setList]=React.useState<Publication[]|null>(null),[page,setPage]=React.useState(0);
  const {busy,notice,setNotice,run,lock}=usePublicationRequest(user,true);
  const [config,setConfig]=React.useState<{key:string,count:string,shuffleQuestions:boolean,shuffleOptions:boolean}|null>(null);
@@ -45,6 +47,7 @@ export function Phase9PublicationAdminPanel({user,detail,blocked,sourceCount,pol
  return <section className="space-y-2 rounded border p-3" aria-label="Công bố đề thi DEMO"><h4 className="font-bold">Công bố đề thi — DEMO</h4><p>Bản công bố độc lập với đề nháp. Học viên thấy danh sách; việc bắt đầu thi phụ thuộc cờ phiên thi. Thu hồi ngăn phiên mới, không hủy phiên đã bắt đầu. Tối đa 100 phiên bản công bố, gồm cả bản thu hồi.</p><button type="button" className={btn} disabled={busy||blocked} onClick={load}>Tải danh sách công bố</button>{detail&&<div><p>{detail.title} · {detail.minutes} phút · revision {detail.revision}</p>{policyEnabled&&<fieldset className="my-2 space-y-2 rounded border p-2" disabled={busy||blocked||!!list?.some(p=>p.publicationId===key)}><legend className="font-semibold">Cấu hình mỗi lượt thi</legend><label className="flex flex-wrap items-center gap-2">Số câu lấy từ {sourceCount} câu nguồn<input className="w-20 rounded border p-1" type="number" min={1} max={sourceCount} step={1} value={policyForm.count} onChange={e=>setConfig({...policyForm,count:e.target.value})}/></label><label className="flex gap-2"><input type="checkbox" checked={policyForm.shuffleQuestions} onChange={e=>setConfig({...policyForm,shuffleQuestions:e.target.checked})}/>Xáo thứ tự câu hỏi</label><label className="flex gap-2"><input type="checkbox" checked={policyForm.shuffleOptions} onChange={e=>setConfig({...policyForm,shuffleOptions:e.target.checked})}/>Xáo thứ tự đáp án</label><p className="text-xs">Nếu số câu nhỏ hơn nguồn, hệ thống lấy ngẫu nhiên không lặp cho mỗi lượt. Tắt xáo câu giữ thứ tự trong đề nguồn sau khi chọn. Cấu hình cố định khi công bố; muốn đổi, tạo bản sao hoặc revision mới.</p>{!policy&&<p role="alert">Số câu phải là số nguyên từ 1 đến {sourceCount}.</p>}</fieldset>}<button type="button" className={btn} disabled={busy||blocked||!list||(policyEnabled&&!policy)||list.some(p=>p.publicationId===detail.examId+':'+detail.revision)} onClick={publish}>Công bố đề đã lưu</button></div>}<p role="status">{busy?'Đang kết nối…':notice}</p>{list&&<><p>{list.length}/100 bản công bố</p>{list.slice(page*10,page*10+10).map(p=><article key={p.publicationId} className="space-y-1 rounded border p-2 break-words"><p className="font-semibold">{p.title}</p><p>{p.questionCount} câu · {p.minutes} phút · {p.withdrawnAt===null?'Đang công bố':'Đã thu hồi'}</p>{p.policy?<p className="text-xs">Nguồn {p.policy.sourceCount} câu · Xáo câu: {p.policy.shuffleQuestions?'Có':'Không'} · Xáo đáp án: {p.policy.shuffleOptions?'Có':'Không'}</p>:<p className="text-xs">Cấu hình cũ: toàn bộ câu, xáo câu và đáp án.</p>}<p className="text-xs break-all">{p.publicationId}</p><button type="button" className={btn} disabled={busy||blocked||p.withdrawnAt!==null} onClick={()=>withdraw(p)}>Thu hồi công bố</button></article>)}<button type="button" className={btn} disabled={busy||page===0} onClick={()=>setPage(p=>p-1)}>Trước</button><button type="button" className={btn} disabled={busy||(page+1)*10>=list.length} onClick={()=>setPage(p=>p+1)}>Sau</button></>}</section>;
 }
 export function Phase9StudentCatalogPanel({user,polished=false}:{user:User,polished?:boolean}){
+ const {auth}=useOwnerPanelContext(false);
  const [list,setList]=React.useState<CatalogEntry[]|null>(null),[page,setPage]=React.useState(0);
  const {busy,notice,setNotice,run}=usePublicationRequest(user,false);
  React.useLayoutEffect(()=>{setList(null);setPage(0);},[user]);

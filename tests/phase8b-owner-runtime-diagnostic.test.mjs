@@ -733,3 +733,51 @@ test('retained cutover lock or checkpoint prevents legacy fallback at all 15 act
      assert.deepEqual(f.snapshot(),before);assert.equal(f.counts().writes,0);assert.equal(f.counts().wrong,0);
    }finally{lookupMock=null;f.sqlite.close();}
  });
+
+ import {createOwnerAdminTransport} from '../src/utils/phase12bOwnerAdminTransport.mjs';
+ import {requestPhase9Draft,decodeDraftLoad,decodeDraftSave} from '../src/utils/phase9QuestionBankDraftClient.mjs';
+ import {requestPhase9Exam,decodeExamList,decodeManagedExam,decodeExamCreate,decodeExamMutation} from '../src/utils/phase9ExamDraftClient.mjs';
+ import {requestPhase9Publication,decodePublicationReceipt,decodeAdminPublications} from '../src/utils/phase9ExamPublicationClient.mjs';
+ import {requestPhase10AdminResults} from '../src/utils/phase10AdminResultsClient.mjs';
+ test('PR134 actual modern clients through per-operation proof transport after successor rotation; bank and exam CRUD, configured publication and results',async()=>{
+   const f=await lockedFixture();try{
+     await f.rotate();
+     let invalidated=0;const calls=[],session=new AbortController();
+     const transport=createOwnerAdminTransport({enabled:()=>true,isCurrent:()=>true,getToken:async()=>future,epoch:2,sessionSignal:session.signal,onInvalidate:()=>invalidated++,
+      send:async(path,init)=>{
+       const body=JSON.parse(init.body),jwt=new Headers(init.headers).get('authorization').slice(7);
+       calls.push([path,body.action]);assert.equal(jwt,future);
+       f.account(next);
+       return f.call('functions'+path+'.js',jwt,body);
+      }});
+     const base={getToken:async()=>future,isCurrent:()=>true,signal:session.signal,send:transport};
+     const questions=[{text:'Synthetic question',options:['A','B','C','D'],correctIndex:0,explanation:''}];
+     assert.equal(decodeDraftLoad(await requestPhase9Draft({...base,body:{action:'load'}})).version,0);
+     assert.equal(decodeDraftSave(await requestPhase9Draft({...base,body:{action:'save',version:0,questions,synthetic:true}}),0),1);
+     const loaded=decodeDraftLoad(await requestPhase9Draft({...base,body:{action:'load'}}));assert.deepEqual(loaded.questions,questions);
+     const examId='p9_exam_'+'1'.repeat(32),newExamId='p9_exam_'+'2'.repeat(32);
+     const create={action:'create',examId,sourceVersion:1,title:'Synthetic exam',minutes:20,mode:'manual',indices:[0],synthetic:true};
+     assert.equal(decodeExamCreate(await requestPhase9Exam({...base,body:create}),create).examId,examId);
+     assert.equal(decodeExamList(await requestPhase9Exam({...base,body:{action:'list'}})).length,1);
+     assert.equal(decodeManagedExam(await requestPhase9Exam({...base,body:{action:'manage-get',examId}}),examId).revision,1);
+     const edit={action:'edit',examId,revision:1,title:'Updated exam',minutes:25,synthetic:true};
+     assert.equal(decodeExamMutation(await requestPhase9Exam({...base,body:edit}),edit),true);
+     const copy={action:'copy',examId,revision:2,newExamId,title:'Copy',synthetic:true};
+     assert.equal(decodeExamMutation(await requestPhase9Exam({...base,body:copy}),copy),true);
+     const del={action:'delete',examId:newExamId,revision:1,synthetic:true};
+     assert.equal(decodeExamMutation(await requestPhase9Exam({...base,body:del}),del),true);
+     const pub={action:'publish-configured',examId,revision:2,policy:{count:1,shuffleQuestions:true,shuffleOptions:true},synthetic:true};
+     const publicationId=examId+':2';
+     const published=decodePublicationReceipt(await requestPhase9Publication({...base,admin:true,body:pub}),publicationId);
+     assert.equal(published.policy.count,1);
+     assert.equal(decodeAdminPublications(await requestPhase9Publication({...base,admin:true,body:{action:'publication-list'}})).length,1);
+     const withdrawn=decodePublicationReceipt(await requestPhase9Publication({...base,admin:true,body:{action:'withdraw',publicationId,synthetic:true}}),publicationId,true);
+     assert.ok(withdrawn.withdrawnAt);
+     assert.deepEqual((await requestPhase10AdminResults(base)).rows,[]);
+     assert.equal(invalidated,0);assert.equal(f.counts().wrong,0);assert.deepEqual(f.sqlite.prepare('PRAGMA foreign_key_check').all(),[]);
+     for(let i=0;i<calls.length;i+=4){assert.equal(calls[i][1],'inspect-locked-role');assert.equal(calls[i+1][1],'issue-locked-owner-proof');assert.equal(calls[i+3][1],'inspect-locked-role');}
+     const before=f.snapshot();
+     f.account(ADMIN_UID);assert.equal((await f.call(bankRoute,root,{action:'save',version:1,questions:[],synthetic:true,proof:'mock.payload'})).status,403);
+     assert.deepEqual(f.snapshot(),before);
+   }finally{lookupMock=null;f.sqlite.close();}
+ });

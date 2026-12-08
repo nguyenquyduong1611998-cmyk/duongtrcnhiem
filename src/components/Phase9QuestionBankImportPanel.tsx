@@ -1,7 +1,7 @@
 import React from 'react';
 import {Phase11AdminGroup} from './Phase11AdminWorkspace';
 import type {User} from 'firebase/auth';
-import {auth} from '../firebase';
+import {useOwnerPanelContext} from '../utils/phase12bOwnerPanelContext';
 import {Phase9ExamPreviewPanel} from './Phase9ExamPreviewPanel';
 import {Phase9ExamDraftPanel} from './Phase9ExamDraftPanel';
 import type {ExamPreview} from '../utils/phase9ExamPreview.mjs';
@@ -15,6 +15,7 @@ const btn='rounded-md border border-[#1F4D36] bg-white px-3 py-2 text-sm font-se
 const field='mt-1 block w-full rounded border border-gray-300 bg-white p-2 text-sm';
 const emptyQuestion=():Question=>({text:'',options:['','','',''],correctIndex:-1,explanation:''});
 export function Phase9QuestionBankImportPanel({polished=false,draftUser,examPreviewEnabled=false,examDraftEnabled=false,examManageEnabled=false,examPublicationEnabled=false,examPolicyEnabled=false}:{polished?:boolean,draftUser?:User,examPreviewEnabled?:boolean,examDraftEnabled?:boolean,examManageEnabled?:boolean,examPublicationEnabled?:boolean,examPolicyEnabled?:boolean}={}){
+ const {auth,send}=useOwnerPanelContext();
  const [examPreview,setExamPreview]=React.useState<ExamPreview|null>(null);
  const [confirmed,setConfirmed]=React.useState(false);
  const [result,setResult]=React.useState<Result|null>(null);
@@ -59,7 +60,7 @@ export function Phase9QuestionBankImportPanel({polished=false,draftUser,examPrev
   const active=()=>current===generation.current&&auth.currentUser===draftUser&&remoteLock.current===controller;
   const timeout=window.setTimeout(()=>controller.abort(),30000);
   try{
-   const data=await requestPhase9Draft({getToken:()=>draftUser.getIdToken(),isCurrent:active,body,signal:controller.signal});
+   const data=await requestPhase9Draft({getToken:()=>draftUser.getIdToken(),isCurrent:active,body,signal:controller.signal,send});
    if(!active())return;
    if(action==='load'){
     const loaded=decodeDraftLoad(data);

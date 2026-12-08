@@ -1,5 +1,5 @@
 {
-  "base": "101c3cad9cb1f3bd1c73fa5316d63c50069a6f26",
+  "base": "8af1acfae6f1efcd638e33df418b3b308fc7f18a",
   "scope": "Tracked files under functions/, src/, serverless/, public/, scripts/ and repository root files; excludes tests/docs and workflow files.",
   "endpoints": [
     {
@@ -222,7 +222,7 @@
       "effect": "mixed",
       "actions": "list/get/create/manage-get/edit/copy/delete/publication-list/publish/withdraw/results-list (read-only DEMO session and result metadata)/publish-configured",
       "gate": "exact opted-in Preview host, default-OFF independent draft/management/publication flags, isolated D1 binding, verified fixed Google Admin, bounded JSON, revision CAS, immutable publication snapshot and one-way withdrawal; separate default-OFF Admin results flag and session/submission prerequisites; bounded read-only snapshot, no private answers or automatic finalization; default-OFF immutable policy creation, exact count and independent shuffle booleans, publication CAS and replay",
-      "diagnosticMode": "locked checkpoint proof pilot for all allowlisted draft/publication/results actions; atomic SQL tuple/deadline on data reads and publication writes; legacy unchanged"
+      "diagnosticMode": "locked checkpoint proof pilot for all allowlisted draft/publication/results actions; atomic SQL tuple/deadline on data reads and publication writes; legacy unchanged PR134 reuses the existing modern UI with an isolated, separately default-OFF Owner context; fresh locked role and token-bound proof per action, final epoch verification, no legacy fallback."
     },
     {
       "path": "functions/api/phase9/admin/question-bank.js",
@@ -231,7 +231,7 @@
       "effect": "mixed",
       "actions": "load/save",
       "gate": "exact opted-in Preview host, explicit default-OFF Phase9 flag, isolated D1 binding, fixed verified Google Admin, bounded JSON, full validation and atomic version CAS",
-      "diagnosticMode": "locked checkpoint-bound draft-write pilot; fresh proof and SQL Owner tuple/deadline fence for load/create/update; legacy unchanged; no UI activation"
+      "diagnosticMode": "locked checkpoint-bound draft-write pilot; fresh proof and SQL Owner tuple/deadline fence for load/create/update; legacy unchanged; no UI activation PR134 reuses the existing modern UI with an isolated, separately default-OFF Owner context; fresh locked role and token-bound proof per action, final epoch verification, no legacy fallback."
     },
     {
       "path": "functions/api/phase9/catalog.js",
@@ -381,7 +381,7 @@
     "src/components/HonorBoardView.tsx": "d18f0476c216619d41081063293cb0148910ec41",
     "src/components/LoginScreen.tsx": "f1c952c743d569c89a3d4423df5cc1f46d31b69a",
     "src/components/Navbar.tsx": "00bd2633d738c6665542781cfaf3df11cec3b8cd",
-    "src/components/Phase10AdminResultsPanel.tsx": "50219e3c0ec9f31691b8b9a8b6393c06e7a15e95",
+    "src/components/Phase10AdminResultsPanel.tsx": "5a77be5960dc74439a9818528d9709dfea739c39",
     "src/components/Phase10StudentSessionPanel.tsx": "45478a587586ff59d9c5d3bbdeee58b1fff83941",
     "src/components/Phase11AdminWorkspace.tsx": "ab9037a043c8cdff3d578b6654cc3a5c1f3e447a",
     "src/components/Phase11SingleView.tsx": "806632cba1f7027e5c29073884eee8a16010cd30",
@@ -396,10 +396,10 @@
     "src/components/Phase8bObserverManagementPanel.tsx": "151780f714851964852ad77185983dde53603a89",
     "src/components/Phase8bOwnerNominationPanel.tsx": "641b47315bbeca1bc54b2aa075d84fdb016436a3",
     "src/components/Phase8bSafariGoogleHelp.tsx": "32e5a1974fde0f4172ffd16b08eff6fbb2231a38",
-    "src/components/Phase9ExamDraftPanel.tsx": "29a3cb0c9884b2b28a901bfcba9927008caa3ff2",
+    "src/components/Phase9ExamDraftPanel.tsx": "dd0dfae13bcb7c83077d4a27fa486e1c42eb1deb",
     "src/components/Phase9ExamPreviewPanel.tsx": "2aaba3e99303c21e1923d1e2c692845019329b26",
-    "src/components/Phase9ExamPublicationPanel.tsx": "76cf0ca790181ce8318c515ff6d1b0468621ebea",
-    "src/components/Phase9QuestionBankImportPanel.tsx": "f87ec281e39f46556effc20e191d91edffc6cbf9",
+    "src/components/Phase9ExamPublicationPanel.tsx": "3261f0cdb9fcbed2b1bd5d17d00d0531e0f67385",
+    "src/components/Phase9QuestionBankImportPanel.tsx": "3b28894f4d41444698ab15f1ac7d79b288b9c47f",
     "src/components/QuizFlow.tsx": "d256a9a67347a25d68e64ca2c92912e737e02859",
     "src/components/StagingDemoQuizPanel.tsx": "ec954e32904ae024a40903e43b161def54fbdfbd",
     "src/components/SyntheticD1AccountsPanel.tsx": "31d3433b814c3590659f7795b7d4529e71ce05ed",
@@ -453,7 +453,10 @@
     "scripts/phase12b-owner-checkpoint-history.mjs": "a18501cd960c7e40d0a23dbf8bd2119eddb5dd4d",
     "scripts/phase12b-owner-checkpoint-recovery.mjs": "128e70023752efb4be6d4a07ff35fcb95af7e6c6",
     "serverless/d1-phase12b-preview-owner-return.sql": "917ee1584743d6333ad10910b5f4964f7fa2ad30",
-    "src/utils/phase12bOwnerWorkspace.mjs": "52b9cadea9dd241d40f52a1bfe24227bd3501761",
-    "src/components/Phase12bOwnerWorkspace.tsx": "13317b6fc53df06a1ddf22303179cd4f89c8a14e"
+    "src/utils/phase12bOwnerWorkspace.mjs": "cc77d34033b26ca8738e2824c1547e9f58ccc7a9",
+    "src/components/Phase12bOwnerWorkspace.tsx": "b5108aaf541f76d401a5f2b10a6956f6c1d1fa72",
+    "src/utils/phase12bOwnerPanelContext.ts": "9cb01f0f1c0d1d8a5d66523673ec85e474e27ab8",
+    "src/utils/phase12bOwnerAdminTransport.mjs": "43aa445a69982db0938cd6b24a98e10a76d4a1af",
+    "src/components/Phase12bOwnerAdminPanel.tsx": "8b19396b23eaf1dcc615b164e902101a7fdca1c8"
   }
 }

@@ -6,14 +6,16 @@ import {auth as primaryAuth,IS_FIREBASE_STAGING} from '../firebase';
 import {isLegacyFirestorePausedNow} from '../utils/phase8bLegacyFirestorePause';
 import {needsPreviewSafariNow} from '../utils/phase8bIosGoogleAuth';
 import {readOwnerWorkspace} from '../utils/phase12bOwnerWorkspace.mjs';
-import {ownerAdminEnabled,createOwnerAdminTransport} from '../utils/phase12bOwnerAdminTransport.mjs';
+import {ownerAdminEnabled,ownerAccountsEnabled,createOwnerAdminTransport} from '../utils/phase12bOwnerAdminTransport.mjs';
 import {OwnerPanelContext,type OwnerPanelContextValue} from '../utils/phase12bOwnerPanelContext';
 import {Phase9QuestionBankImportPanel} from './Phase9QuestionBankImportPanel';
+import {Phase12bOwnerAccountsPanel} from './Phase12bOwnerAccountsPanel';
 import {Phase10AdminResultsPanel} from './Phase10AdminResultsPanel';
 
 const config=()=>({host:typeof window==='undefined'?'':window.location.hostname,staging:IS_FIREBASE_STAGING,
  paused:isLegacyFirestorePausedNow(IS_FIREBASE_STAGING),flag:import.meta.env.VITE_PHASE12B_OWNER_WORKSPACE_UI,adminFlag:import.meta.env.VITE_PHASE12B_OWNER_ADMIN_UI});
 const enabled=()=>{const c=config();return ownerAdminEnabled(c.host,c.staging,c.paused,c.flag,c.adminFlag);};
+const accountsEnabled=()=>{const c=config();return ownerAccountsEnabled(c.host,c.staging,c.paused,c.flag,c.adminFlag,import.meta.env.VITE_PHASE12B_OWNER_ACCOUNTS_UI);};
 const ui=(flag:unknown)=>flag==='true';
 type Resources={app:FirebaseApp|null;secondary:Auth|null;abort:AbortController;live:boolean;timer?:number;unsubscribe?:()=>void;unsubscribeSecondary?:()=>void};
 type Session={user:User;epoch:number;context:OwnerPanelContextValue};
@@ -68,7 +70,7 @@ export function Phase12bOwnerAdminPanel({disabled}:{disabled:boolean}){
    if(!current()||result.role!=='owner')throw Error('ADMIN_AUTH_REQUIRED');
    r.unsubscribe=onAuthStateChanged(primaryAuth,u=>{if(u!==original)invalidate(r);});
    r.unsubscribeSecondary=onAuthStateChanged(r.secondary,u=>{if(u!==user)invalidate(r);});
-   const send=createOwnerAdminTransport({enabled,isCurrent:current,getToken:()=>user.getIdToken(),epoch:result.epoch,sessionSignal:r.abort.signal,onInvalidate:()=>invalidate(r)});
+   const send=createOwnerAdminTransport({enabled,accountsEnabled,isCurrent:current,getToken:()=>user.getIdToken(),epoch:result.epoch,sessionSignal:r.abort.signal,onInvalidate:()=>invalidate(r)});
    if(!current())throw Error('SESSION_CHANGED');
    setSession({user,epoch:result.epoch,context:{auth:r.secondary,send,isCurrent:current}});
    setNotice('Đã xác minh Owner. Mỗi thao tác D1 sẽ được xác minh lại.');
@@ -101,6 +103,7 @@ export function Phase12bOwnerAdminPanel({disabled}:{disabled:boolean}){
       examPreviewEnabled={ui(import.meta.env.VITE_PHASE9_EXAM_PREVIEW_UI)} examDraftEnabled={ui(import.meta.env.VITE_PHASE9_EXAM_DRAFT_UI)}
       examManageEnabled={ui(import.meta.env.VITE_PHASE9_EXAM_MANAGE_UI)} examPublicationEnabled={ui(import.meta.env.VITE_PHASE9_EXAM_PUBLICATION_UI)}
       examPolicyEnabled={ui(import.meta.env.VITE_PHASE10_EXAM_POLICY_UI)}/>}
+    {accountsEnabled()&&<Phase12bOwnerAccountsPanel user={session.user}/>}
     {ui(import.meta.env.VITE_PHASE10_ADMIN_RESULTS_UI)&&<Phase10AdminResultsPanel user={session.user}/>}
    </OwnerPanelContext.Provider>}
   </dialog>

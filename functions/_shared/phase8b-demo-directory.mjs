@@ -13,15 +13,20 @@ const noExams=[
 // Managed pilot credentials are never replaced or deleted by the legacy directory.
 const legacyCredential=`password_salt<>'${MANAGED_PASSWORD_MARKER}' AND password_hash<>'${MANAGED_PASSWORD_MARKER}'`;
 const eligible=`username=? AND ${synthetic} AND ${legacyCredential} AND ${noExams}`;
-export async function listPreviewDemoAccounts(db,fence){
-  const sql=`SELECT username,active,created_at,credential_version,(${noExams}) AS no_exams FROM demo_students WHERE ${synthetic} ORDER BY created_at DESC,username DESC LIMIT 51`;
+// Locked Owner rollout has the Phase10 schema. Older isolated pilots retain their
+// historical schema contract; no missing-table fallback for a locked checkpoint.
+const noPhase10="NOT EXISTS (SELECT 1 FROM phase10_exam_sessions WHERE student_uid=demo_students.firebase_uid)";
+const noRunningPhase10="NOT EXISTS (SELECT 1 FROM phase10_exam_sessions s WHERE s.student_uid=demo_students.firebase_uid AND s.expires_at>unixepoch() AND NOT EXISTS (SELECT 1 FROM phase10_exam_results r WHERE r.session_id=s.session_id))";
+const protectedExams=locked=>noExams+(locked?' AND '+noPhase10:'');
+export async function listPreviewDemoAccounts(db,fence,locked=false){
+  const sql=`SELECT username,active,created_at,credential_version,(${protectedExams(locked)}) AS no_exams${locked?`, (${legacyCredential}) AS legacy_credential`:``} FROM demo_students WHERE ${synthetic} ORDER BY created_at DESC,username DESC LIMIT 51`;
   const guarded=fence?await readOwnerDirectoryRows(db,sql,[],'created_at DESC,username DESC',fence):null;
   if(fence&&!guarded)return ownerReadDenied();
   const result=fence?{success:true,results:guarded}:await db.prepare(sql).all();
   if(result.success!==true||!Array.isArray(result.results))throw Error('DIRECTORY_READ_FAILED');
   if(result.results.some(row=>!Number.isSafeInteger(row.credential_version)||row.credential_version<0||row.credential_version>2147483647))throw Error('INVALID_CREDENTIAL_VERSION');
   return json({mode:'synthetic-only',truncated:result.results.length>50,accounts:result.results.slice(0,50).map(row=>({
-    username:row.username,active:row.active===1,createdAt:Number(row.created_at),hasExamData:row.no_exams!==1,credentialVersion:row.credential_version,
+    username:row.username,active:row.active===1,createdAt:Number(row.created_at),hasExamData:row.no_exams!==1,credentialVersion:row.credential_version,...(locked?{managedCredential:row.legacy_credential!==1}:{}),
   }))});
 }
 export async function deleteUnusedPreviewDemoAccount(db,username){
@@ -82,7 +87,7 @@ function singleWrite(result){
     throw Error('OWNER_DEMO_WRITE_UNCONFIRMED');
   return result.meta.changes===1;
 }
-export async function mutateOwnerFencedDemoAccount(db,data,fence){
+export async function mutateOwnerFencedDemoAccount(db,data,fence,locked=false){
   const args=ownerDraftFenceBindings(fence);
   if(!db?.prepare||!args)return ownerReadDenied();
   const exact=(keys)=>data&&Object.keys(data).sort().join(',')===keys.slice().sort().join(',');
@@ -115,7 +120,7 @@ export async function mutateOwnerFencedDemoAccount(db,data,fence){
   if(action==='reset-password'){
     const password=randomPassword(),kdf=await hashPassword(password);
     const result=await db.prepare(`UPDATE demo_students SET password_salt=?,password_hash=?,kdf_iterations=?,
-      credential_version=credential_version+1 WHERE ${versioned} AND active=1 AND ${noRunningExam} AND ${OWNER_FENCE}`)
+      credential_version=credential_version+1 WHERE ${versioned} AND active=1 AND ${noRunningExam} ${locked?'AND '+noRunningPhase10:''} AND ${OWNER_FENCE}`)
       .bind(kdf.salt,kdf.hash,kdf.iterations,username,expectedVersion,...args).run();
     return singleWrite(result)?json({mode:'synthetic-only',username,password,credentialVersion:expectedVersion+1}):writeConflict();
   }
@@ -123,7 +128,7 @@ export async function mutateOwnerFencedDemoAccount(db,data,fence){
   // An unused account and its login counter are removed together. A final
   // mandatory SQL assertion aborts the entire batch on no-op or expired fence.
   // JSON is deliberately invalid only on the failing CASE branch.
-  const condition=`${versioned} AND ${noExams} AND ${OWNER_FENCE}`;
+  const condition=`${versioned} AND ${protectedExams(locked)} AND ${OWNER_FENCE}`;
   const result=await db.batch([
     db.prepare(`DELETE FROM login_attempts WHERE username=? AND EXISTS(SELECT 1 FROM demo_students WHERE ${condition})`)
       .bind(username,username,expectedVersion,...args),

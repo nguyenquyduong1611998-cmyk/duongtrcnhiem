@@ -378,7 +378,7 @@ test('retained cutover lock or checkpoint prevents legacy fallback at all 15 act
  async function lockedFixture(){
   const sqlite=new DatabaseSync(':memory:');
   sqlite.exec('PRAGMA foreign_keys=ON');
-  for(const p of ['d1-staging-schema','d1-phase2-staging-accounts','d1-phase4-synthetic-graded-quiz','d1-phase8b-preview-google-admin-roles','d1-phase8b-preview-google-admin-invites','d1-phase8b-preview-owner-nominations','d1-phase9b-question-bank-draft','d1-phase9c-exam-drafts','d1-phase9c-exam-management','d1-phase9c-exam-publication','d1-phase10a-exam-sessions','d1-phase10b-exam-results','d1-phase10d-exam-policy'])
+  for(const p of ['d1-staging-schema','d1-phase2-staging-accounts','d1-phase4-synthetic-graded-quiz','d1-phase5-preview-additive-schema','d1-phase6-timed-sessions-draft','d1-phase6d-timed-submissions-draft','d1-phase8b-preview-google-admin-roles','d1-phase8b-preview-google-admin-invites','d1-phase8b-preview-owner-nominations','d1-phase9b-question-bank-draft','d1-phase9c-exam-drafts','d1-phase9c-exam-management','d1-phase9c-exam-publication','d1-phase10a-exam-sessions','d1-phase10b-exam-results','d1-phase10d-exam-policy'])
    sqlite.exec(readFileSync('serverless/'+p+'.sql','utf8'));
   sqlite.function('unixepoch',()=>now-100);
   sqlite.exec(readFileSync('serverless/d1-phase12b-preview-owner-authority.sql','utf8'));
@@ -387,10 +387,18 @@ test('retained cutover lock or checkpoint prevents legacy fallback at all 15 act
   const db={prepare(q){
    if(!q.includes('FROM preview_owner_authority a LEFT JOIN preview_owner_transfer_receipts r'))business++;
    const stmt=sqlite.prepare(q),wrap=args=>({
+    batchRead:/^SELECT\s/i.test(q.trim()),
     async all(){return {success:true,results:stmt.all(...args)};},
     async first(){return stmt.get(...args)??null;},
     async run(){writes++;return {success:true,meta:{changes:Number(stmt.run(...args).changes)}};}
    });return {...wrap([]),bind(...args){return wrap(args)}};
+  },async batch(statements){
+   sqlite.exec('BEGIN');
+   try{const result=[];for(const stmt of statements){
+    // The final SELECT in fenced DEMO delete is a mandatory rollback assertion.
+    result.push(await (stmt.batchRead?stmt.all():stmt.run()));
+   }sqlite.exec('COMMIT');return result;}
+   catch(e){sqlite.exec('ROLLBACK');throw e;}
   }};
   const env={...pilotEnv,...matrixFlags,AUTH_DB_PREVIEW:db,AUTH_DB:{prepare(){wrong++;throw Error('WRONG_DB');}},
    STAGING_AUTH_ENABLED:'true',FIREBASE_PROJECT_ID:PROJECT_ID,FIREBASE_SERVICE_ACCOUNT_EMAIL:'fake@example.invalid',FIREBASE_PRIVATE_KEY:'FAKE',
@@ -780,4 +788,66 @@ test('retained cutover lock or checkpoint prevents legacy fallback at all 15 act
      f.account(ADMIN_UID);assert.equal((await f.call(bankRoute,root,{action:'save',version:1,questions:[],synthetic:true,proof:'mock.payload'})).status,403);
      assert.deepEqual(f.snapshot(),before);
    }finally{lookupMock=null;f.sqlite.close();}
+ });
+
+ import {requestOwnerAccounts,decodeOwnerAccounts,decodeOwnerAccountReceipt} from '../src/utils/phase12bOwnerAccountsClient.mjs';
+ const demoRoute135='functions/api/auth/admin/demo.js',unitRoute135='functions/api/auth/admin/unit-accounts.js';
+ function client135(f,over={}){
+  const session=new AbortController(),calls=[];
+  let invalidated=0;
+  const transport=createOwnerAdminTransport({enabled:()=>true,accountsEnabled:()=>true,isCurrent:()=>true,getToken:async()=>future,epoch:2,sessionSignal:session.signal,onInvalidate:()=>invalidated++,
+   send:async(path,init)=>{const body=JSON.parse(init.body),jwt=new Headers(init.headers).get('authorization').slice(7);assert.equal(jwt,future);calls.push(body.action);f.account(next);return f.call('functions'+path+'.js',jwt,body,over);}});
+  const run=(kind,body)=>requestOwnerAccounts({kind,body,getToken:async()=>future,isCurrent:()=>true,signal:session.signal,send:transport});
+  return {run,calls,invalidated:()=>invalidated};
+ }
+ test('PR135 successor uses actual account clients for versioned DEMO and unit create/list/lock/unlock/reset/delete; stale and managed credentials protected',async()=>{
+  const f=await lockedFixture();try{
+   await f.rotate();
+   const c=client135(f);
+   const demo=decodeOwnerAccountReceipt('demo',{action:'create'},await c.run('demo',{action:'create'}));
+   assert.ok(demo);const dn=demo.username;
+   let d=decodeOwnerAccounts('demo',await c.run('demo',{action:'list'})).rows.find(x=>x.username===dn);assert.equal(d.version,0);assert.equal(d.active,true);
+   const op=async(kind,action,username,expectedVersion)=>{const body={action,username,expectedVersion};return decodeOwnerAccountReceipt(kind,body,await c.run(kind,body));};
+   await op('demo','lock',dn,0);
+   await assert.rejects(()=>op('demo','unlock',dn,0),/ACCOUNT_CONFLICT/);
+   await op('demo','unlock',dn,1);const reset=await op('demo','reset-password',dn,2);assert.ok(reset);assert.notEqual(reset.password,demo.password);
+   d=decodeOwnerAccounts('demo',await c.run('demo',{action:'list'})).rows.find(x=>x.username===dn);assert.equal(d.version,3);
+   f.sqlite.prepare('INSERT INTO login_attempts(username,failures,first_failed,locked_until) VALUES(?,1,?,0)').run(dn,now);
+   await op('demo','delete',dn,3);
+   assert.equal(f.sqlite.prepare('SELECT count(*) n FROM login_attempts WHERE username=?').get(dn).n,0);
+   const unit=await c.run('unit',{action:'create'});assert.equal(decodeOwnerAccountReceipt('unit',{action:'create'},unit),null);
+   const un=unit.account.username;assert.equal(decodeOwnerAccounts('unit',await c.run('unit',{action:'list'})).rows[0].active,false);
+   await op('unit','unlock',un,1);await op('unit','lock',un,2);assert.ok(await op('unit','reset-password',un,3));await op('unit','delete',un,4);
+   assert.equal(decodeOwnerAccounts('unit',await c.run('unit',{action:'list'})).rows.length,0);
+   const managed='test_hv_'+'e'.repeat(12);
+   f.sqlite.prepare('INSERT INTO demo_students(username,firebase_uid,password_salt,password_hash,active,created_at,credential_version) VALUES(?,?,?,?,1,?,0)').run(managed,'student_'+'e'.repeat(32),'firebase-password-v1','firebase-password-v1',now);
+   const rows=decodeOwnerAccounts('demo',await c.run('demo',{action:'list'})).rows;assert.equal(rows.find(x=>x.username===managed).managed,true);
+   const before=f.snapshot();
+   for(const action of ['lock','reset-password','delete']){
+    const proof=await f.mint(future,next);f.account(next);const response=await f.call(demoRoute135,future,{action,username:managed,expectedVersion:0,proof});assert.ok([409,503].includes(response.status));
+   }
+   const proof=await f.mint(future,next);f.account(ADMIN_UID);assert.equal((await f.call(demoRoute135,root,{action:'create',proof})).status,403);
+   f.account(next);assert.equal((await f.call(unitRoute135,future,{action:'create',proof},{PHASE8B_OWNER_UNIT_MUTATIONS_ENABLED:'false'})).status,403);
+   assert.deepEqual(f.snapshot(),before);assert.equal(c.invalidated(),0);assert.equal(f.counts().wrong,0);assert.deepEqual(f.sqlite.prepare('PRAGMA foreign_key_check').all(),[]);
+  }finally{lookupMock=null;f.sqlite.close();}
+ });
+ test('PR135 locked account guards retain Phase10 session history and active exam credentials; denied delete rolls back counters',async()=>{
+  const f=await lockedFixture();try{
+   await f.rotate();const c=client135(f);
+   const {username}=decodeOwnerAccountReceipt('demo',{action:'create'},await c.run('demo',{action:'create'}));
+   const uid=f.sqlite.prepare('SELECT firebase_uid FROM demo_students WHERE username=?').get(username).firebase_uid;
+   const examId='p9_exam_'+'3'.repeat(32),pub=examId+':1',t=Math.floor(Date.now()/1000);
+   const q=JSON.stringify([{text:'Synthetic question',options:['A','B','C','D'],correctIndex:0,explanation:''}]);
+   f.sqlite.prepare("INSERT INTO phase9_exam_publications(publication_id,exam_id,draft_revision,source_version,title,minutes,selection_mode,indices_json,questions_json,created_at,published_at) VALUES(?,?,1,1,'Synthetic',20,'manual','[0]',?,?,?)").run(pub,examId,q,t,t);
+   f.sqlite.prepare("INSERT INTO phase10_exam_sessions(session_id,student_uid,publication_id,question_count,started_at,expires_at,mapping_json,answers_json) VALUES(?,?,?,1,?,?,'[0]','[null]')").run('p10_session_'+'3'.repeat(32),uid,pub,t,t+1200);
+   f.sqlite.prepare('INSERT INTO login_attempts(username,failures,first_failed,locked_until) VALUES(?,1,?,0)').run(username,t);
+   const listed=decodeOwnerAccounts('demo',await c.run('demo',{action:'list'})).rows.find(x=>x.username===username);assert.equal(listed.hasExamData,true);
+   const before=f.snapshot();
+   const proof=await f.mint(future,next);f.account(next);assert.equal((await f.call(demoRoute135,future,{action:'reset-password',username,expectedVersion:0,proof})).status,409);
+   const p2=await f.mint(future,next);f.account(next);assert.equal((await f.call(demoRoute135,future,{action:'delete',username,expectedVersion:0,proof:p2})).status,503);
+   assert.deepEqual(f.snapshot(),before);
+   // A corrupt independent checkpoint must deny before any directory SQL.
+   const counts=f.counts();f.account(next);assert.equal((await f.call(demoRoute135,future,{action:'list',proof:p2},{PHASE8B_OWNER_CUTOVER_CHECKPOINT:'bad'})).status,403);
+   assert.deepEqual(f.counts(),counts);assert.deepEqual(f.snapshot(),before);assert.deepEqual(f.sqlite.prepare('PRAGMA foreign_key_check').all(),[]);
+  }finally{lookupMock=null;f.sqlite.close();}
  });

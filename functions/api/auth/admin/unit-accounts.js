@@ -143,7 +143,7 @@ export async function onRequestPost({request, env}) {
       const verified=await verifyOwnerDirectoryRead(request,env,data,actions);
       if(!verified)return ownerReadDenied();
       if(verified.payload.action==='list')return await handleSyntheticUnitAccountAction(env.AUTH_DB,verified.payload,verified.fence);
-      return await mutateOwnerFencedUnitAccount(env.AUTH_DB,verified.payload,verified.fence);
+      return await mutateOwnerFencedUnitAccount(env.AUTH_DB,verified.payload,verified.fence,env.PHASE8B_OWNER_CUTOVER_LOCK==='locked');
     }
     return await handleSyntheticUnitAccountAction(env.AUTH_DB, data);
   } catch (error) {
@@ -164,7 +164,7 @@ function unitChanged(result){
   if(result?.success!==true||![0,1].includes(result.meta?.changes))throw Error('UNIT_WRITE_UNCONFIRMED');
   return result.meta.changes===1;
 }
-async function mutateOwnerFencedUnitAccount(db,data,fence){
+async function mutateOwnerFencedUnitAccount(db,data,fence,locked=false){
   const args=ownerDraftFenceBindings(fence);
   if(!db?.prepare||!args)return ownerReadDenied();
   const action=data.action;
@@ -186,7 +186,7 @@ async function mutateOwnerFencedUnitAccount(db,data,fence){
     !Number.isSafeInteger(data.expectedVersion)||data.expectedVersion<1||data.expectedVersion>=2147483647)
     return json({error:'INVALID_REQUEST'},400);
   const {username,expectedVersion}=data;
-  const where=`username=? AND ${UNIT_SYNTHETIC} AND auth_version=? AND ${UNIT_UNLINKED} AND ${OWNER_FENCE}`;
+  const where=`username=? AND ${UNIT_SYNTHETIC} AND auth_version=? AND ${UNIT_UNLINKED} ${locked?'AND NOT EXISTS(SELECT 1 FROM phase10_exam_sessions WHERE student_uid=unit_accounts.firebase_uid)':''} AND ${OWNER_FENCE}`;
   if(action==='delete'){
     const result=await db.prepare(`DELETE FROM unit_accounts WHERE ${where}`).bind(username,expectedVersion,...args).run();
     return unitChanged(result)?json({deleted:true,username,mode:'synthetic-only'}):unitConflict();

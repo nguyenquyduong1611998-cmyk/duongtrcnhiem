@@ -26,8 +26,9 @@ export async function onRequestPost({request,env}){
       }
       const verified=await verifyOwnerDirectoryRead(request,env,data,actions);
       if(!verified)return ownerReadDenied();
-      if(verified.payload.action==='list')return await listPreviewDemoAccounts(env.AUTH_DB,verified.fence);
-      return await mutateOwnerFencedDemoAccount(env.AUTH_DB,verified.payload,verified.fence);
+      const locked=env.PHASE8B_OWNER_CUTOVER_LOCK==='locked';
+      if(verified.payload.action==='list')return await listPreviewDemoAccounts(env.AUTH_DB,verified.fence,locked);
+      return await mutateOwnerFencedDemoAccount(env.AUTH_DB,verified.payload,verified.fence,locked);
     }catch{return json({error:'D1_DIRECTORY_FAILED'},503);}
   }
   const action=data.action;

@@ -18,6 +18,10 @@ export async function onRequestPost({request,env}){
   try{
     let data;
     try{data=await smallJson(request);}catch{return json({error:'INVALID_REQUEST'},400);}
+    if(data?.action==='accept-locked'){
+      if(!pilot||env.PHASE8B_OWNER_CUTOVER_LOCK!=='locked'||typeof env.PHASE8B_OWNER_CUTOVER_CHECKPOINT!=='string'||!env.PHASE8B_OWNER_CUTOVER_CHECKPOINT)return json({error:'ADMIN_AUTH_REQUIRED'},403);
+      return await handleOwnerTenureNomination(request,env,bound.AUTH_DB,{...data,action:'accept'});
+    }
     if(pilot)return await handleOwnerTenureNomination(request,env,bound.AUTH_DB,data);
     return await handlePreviewOwnerNomination(request,bound.AUTH_DB,data);
   }catch{return failSafe();}

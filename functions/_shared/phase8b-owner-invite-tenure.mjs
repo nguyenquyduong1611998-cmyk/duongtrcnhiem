@@ -68,11 +68,12 @@ export async function handleOwnerTenureInvitation(request,env,db,data){
   if(!address||!args)return invalid();
   const tenure={ownerUid:fence.uid,epoch:fence.epoch,changedAt:fence.changedAt};
   const inviteId=hex(bytes(16)),code=encodeB64(bytes(32));
+  const locked=env.PHASE8B_OWNER_CUTOVER_LOCK==='locked';
   const r=await db.prepare(`INSERT INTO preview_google_admin_invites
     (invite_id,code_hash,email_hash,created_by,created_at,expires_at)
     SELECT ?,?,?,?,unixepoch(),unixepoch()+1800
-    WHERE (SELECT COUNT(*) FROM preview_google_admin_invites WHERE created_by=? AND state IN ('pending','accepted') AND expires_at>unixepoch())<10 AND ${OWNER_FENCE}`)
-    .bind(inviteId,await digest('code',inviteId,tenure,code),await digest('email',inviteId,tenure,address),fence.uid,fence.uid,...args).run();
+    WHERE (SELECT COUNT(*) FROM preview_google_admin_invites WHERE created_by=? AND state IN ('pending','accepted') AND expires_at>unixepoch()${locked?' AND created_at>?':''})<10 AND ${OWNER_FENCE}${locked?' AND unixepoch()>?':''}`)
+    .bind(inviteId,await digest('code',inviteId,tenure,code),await digest('email',inviteId,tenure,address),fence.uid,fence.uid,...(locked?[fence.changedAt]:[]),...args,...(locked?[fence.changedAt]:[])).run();
   return changed(r)?ok({inviteId,code,tenure,state:'pending',ttlSeconds:1800}):blocked();
  }
  if(data?.action==='accept'){

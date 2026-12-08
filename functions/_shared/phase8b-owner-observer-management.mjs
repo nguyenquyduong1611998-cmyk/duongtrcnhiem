@@ -22,6 +22,8 @@ export async function handleOwnerObserverManagement(request,env,db,data,kind){
  if(!verified)return ownerReadDenied();
  const {payload,fence}=verified,args=ownerDraftFenceBindings(fence);
  if(!args||!db?.prepare)return ownerReadDenied();
+ const locked=env.PHASE8B_OWNER_CUTOVER_LOCK==='locked';
+ const since=locked?' AND created_at>?':'',sinceGrant=locked?' AND granted_at>?':'',tenureArgs=locked?[fence.changedAt]:[];
  const mode=invite?'preview-google-observer-invite':'preview-google-observer-management';
  const ok=x=>json({mode,...x});
  // Preserve grantor scoping. Inherited grants require a separately reviewed
@@ -30,8 +32,8 @@ export async function handleOwnerObserverManagement(request,env,db,data,kind){
   if(!validId(payload.inviteId))return invalid();
   if(payload.action==='status'){
    const rows=await readOwnerDirectoryRows(db,
-     "SELECT state,candidate_uid,expires_at,CASE WHEN expires_at<=unixepoch() THEN 1 ELSE 0 END expired FROM preview_google_admin_invites WHERE invite_id=? AND created_by=?",
-     [payload.inviteId,fence.uid],'',fence);
+     "SELECT state,candidate_uid,expires_at,CASE WHEN expires_at<=unixepoch() THEN 1 ELSE 0 END expired FROM preview_google_admin_invites WHERE invite_id=? AND created_by=?"+since,
+     [payload.inviteId,fence.uid,...tenureArgs],'',fence);
    if(!rows)return ownerReadDenied();
    if(!rows.length)return blocked();
    const row=rows[0];
@@ -40,15 +42,15 @@ export async function handleOwnerObserverManagement(request,env,db,data,kind){
    return ok({inviteId:payload.inviteId,state:row.state,candidateUid:row.candidate_uid,expiresAt:row.expires_at,expired:row.expired===1});
   }
   const result=await db.prepare(`UPDATE preview_google_admin_invites SET state='cancelled'
-    WHERE invite_id=? AND created_by=? AND state IN ('pending','accepted') AND ${OWNER_FENCE}`)
-    .bind(payload.inviteId,fence.uid,...args).run();
+    WHERE invite_id=? AND created_by=?${since} AND state IN ('pending','accepted') AND ${OWNER_FENCE}`)
+    .bind(payload.inviteId,fence.uid,...tenureArgs,...args).run();
   return changed(result)?ok({inviteId:payload.inviteId,state:'cancelled'}):blocked();
  }
  if(payload.action==='list'){
   if(!(payload.afterUid===''||validUid(payload.afterUid,fence)))return invalid();
   const rows=await readOwnerDirectoryRows(db,
-   "SELECT firebase_uid,role,active,granted_at FROM preview_google_admin_roles WHERE granted_by=? AND role='observer' AND firebase_uid<>? AND firebase_uid<>? AND substr(firebase_uid,1,8)<>'student_' AND firebase_uid>? ORDER BY firebase_uid LIMIT 26",
-   [fence.uid,fence.uid,ADMIN_UID,payload.afterUid],'firebase_uid ASC',fence);
+   "SELECT firebase_uid,role,active,granted_at FROM preview_google_admin_roles WHERE granted_by=? AND role='observer' AND firebase_uid<>? AND firebase_uid<>? AND substr(firebase_uid,1,8)<>'student_' AND firebase_uid>?"+sinceGrant+" ORDER BY firebase_uid LIMIT 26",
+   [fence.uid,fence.uid,ADMIN_UID,payload.afterUid,...tenureArgs],'firebase_uid ASC',fence);
   if(!rows)return ownerReadDenied();
   if(rows.length>26||rows.some(r=>!validUid(r.firebase_uid,fence)||r.role!=='observer'||![0,1].includes(r.active)||!validTime(r.granted_at)))throw Error('OBSERVER_ROW_INVALID');
   const observers=rows.slice(0,25).map(r=>({uid:r.firebase_uid,role:'observer',active:r.active===1,grantedAt:r.granted_at}));
@@ -56,7 +58,7 @@ export async function handleOwnerObserverManagement(request,env,db,data,kind){
  }
  if(!validUid(payload.uid,fence)||!validTime(payload.expectedGrantedAt))return invalid();
  const result=await db.prepare(`UPDATE preview_google_admin_roles SET active=0
-   WHERE firebase_uid=? AND granted_by=? AND role='observer' AND active=1 AND granted_at=? AND ${OWNER_FENCE}`)
-   .bind(payload.uid,fence.uid,payload.expectedGrantedAt,...args).run();
+   WHERE firebase_uid=? AND granted_by=? AND role='observer' AND active=1 AND granted_at=?${sinceGrant} AND ${OWNER_FENCE}`)
+   .bind(payload.uid,fence.uid,payload.expectedGrantedAt,...tenureArgs,...args).run();
  return changed(result)?ok({uid:payload.uid,role:'observer',active:false,grantedAt:payload.expectedGrantedAt}):blocked();
 }

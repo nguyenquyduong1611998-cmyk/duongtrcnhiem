@@ -19,6 +19,11 @@ export async function onRequestPost({request,env}){
   try{
     let data;
     try{data=await smallJson(request);}catch{return json({error:'INVALID_REQUEST'},400);}
+    // Explicit locked-only candidate contract. Never fall back to legacy acceptance.
+    if(['accept-locked','prepare-locked-approval'].includes(data?.action)){
+      if(!pilot||!ownerInviteTenurePilot(env)||env.PHASE8B_OWNER_CUTOVER_LOCK!=='locked'||typeof env.PHASE8B_OWNER_CUTOVER_CHECKPOINT!=='string'||!env.PHASE8B_OWNER_CUTOVER_CHECKPOINT)return json({error:'ADMIN_AUTH_REQUIRED'},403);
+      return await handleOwnerTenureInvitation(request,env,bound.AUTH_DB,{...data,action:data.action==='accept-locked'?'accept':'prepare-approval'});
+    }
     if(pilot&&ownerInviteTenurePilot(env)&&['create','accept','prepare-approval','approve'].includes(data.action))
       return await handleOwnerTenureInvitation(request,env,bound.AUTH_DB,data);
     if(pilot)return await handleOwnerObserverManagement(request,env,bound.AUTH_DB,data,'invite');

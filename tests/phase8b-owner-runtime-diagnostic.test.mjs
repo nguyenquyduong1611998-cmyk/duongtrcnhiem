@@ -851,3 +851,67 @@ test('retained cutover lock or checkpoint prevents legacy fallback at all 15 act
    assert.deepEqual(f.counts(),counts);assert.deepEqual(f.snapshot(),before);assert.deepEqual(f.sqlite.prepare('PRAGMA foreign_key_check').all(),[]);
   }finally{lookupMock=null;f.sqlite.close();}
  });
+
+ import {requestOwnerRoles,requestCandidateConsent,decodeRoleCreated,decodeRoleStatus,decodeRoleMutation,decodeObserverList} from '../src/utils/phase12bOwnerRolesClient.mjs';
+ const inviteRoute136='functions/api/auth/admin/preview-invite.js',observerRoute136='functions/api/auth/admin/preview-observers.js';
+ const observerEmail136='observer136@example.invalid';
+ function roleClient136(f,over={}){
+   const session=new AbortController(),calls=[];
+   const send=createOwnerAdminTransport({enabled:()=>true,rolesEnabled:()=>true,isCurrent:()=>true,getToken:async()=>future,epoch:2,sessionSignal:session.signal,onInvalidate:()=>{},send:async(path,init)=>{
+    const body=JSON.parse(init.body);calls.push(body.action);assert.equal(new Headers(init.headers).get('authorization'),'Bearer '+future);
+    f.account(next);const ownerLookup=lookupMock;
+    if(body.action==='approve'){f.account(observer,{email:observerEmail136});const candidateLookup=lookupMock;
+     lookupMock=(url,init)=>url===lookupUrl&&JSON.parse(init.body).localId[0]===observer?candidateLookup(url,init):ownerLookup(url,init);
+    }
+    return f.call('functions'+path+'.js',future,body,over);
+   }});
+   return {calls,run:(kind,body)=>requestOwnerRoles({kind,body,getToken:async()=>future,isCurrent:()=>true,signal:session.signal,send})};
+ }
+ async function candidate136(f,p,jwt,uid,email,prepare,over={}){
+  return requestCandidateConsent({host:HOST,staging:true,paused:true,flag:'true',rolesFlag:'true',package:p,prepare,getToken:async()=>jwt,isCurrent:()=>true,signal:new AbortController().signal,
+   send:async(path,init)=>{assert.equal(new Headers(init.headers).get('authorization'),'Bearer '+jwt);const body=JSON.parse(init.body);assert.equal(Object.hasOwn(body,'proof'),false);f.account(uid,{email});return f.call('functions'+path+'.js',jwt,body,over);}});
+ }
+ test('PR136 successor Owner and isolated candidate clients: invite, accept, signed consent, approve, discover and revoke Observer; nomination accept/cancel never transfers',async()=>{
+  const f=await lockedFixture();try{
+   await f.rotate();
+   const over={PHASE8B_OWNER_OBSERVER_APPROVAL_PILOT_ENABLED:'true',PHASE8B_OWNER_OBSERVER_CONSENT_KEY:Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64url')};
+   const c=roleClient136(f,over),jwt=await token(observer,{email:observerEmail136});
+   const pkg=decodeRoleCreated('invite',await c.run('invite',{action:'create',email:observerEmail136}),2,next);
+   assert.equal(decodeRoleStatus('invite',pkg.id,await c.run('invite',{action:'status',inviteId:pkg.id})).state,'pending');
+   await assert.rejects(()=>candidate136(f,pkg,jwt,observer,observerEmail136,false,{...over,PHASE8B_OWNER_CUTOVER_LOCK:'off'}));
+   assert.equal((await candidate136(f,pkg,jwt,observer,observerEmail136,false,over)).state,'accepted');
+   assert.equal(f.sqlite.prepare('SELECT count(*) n FROM preview_google_admin_roles').get().n,0);
+   const consent=await candidate136(f,pkg,jwt,observer,observerEmail136,true,over);assert.ok(consent.consent);
+   const approval={action:'approve',inviteId:pkg.id,consent:consent.consent};
+   assert.equal(decodeRoleMutation('invite',approval,await c.run('invite',approval)),true);
+   const list=decodeObserverList(await c.run('observer',{action:'list',afterUid:''}));assert.equal(list.rows.length,1);assert.equal(list.rows[0].uid,observer);
+   f.account(observer,{email:observerEmail136});const role=await f.call(roleRoute,jwt,{action:'inspect-locked-role'});assert.equal(role.status,200);assert.equal((await role.json()).role,'observer');
+   const revoke={action:'revoke',uid:observer,expectedGrantedAt:list.rows[0].grantedAt};
+   assert.equal(decodeRoleMutation('observer',revoke,await c.run('observer',revoke)),true);
+   f.account(observer,{email:observerEmail136});assert.equal((await f.call(roleRoute,jwt,{action:'inspect-locked-role'})).status,403);
+   const nom=decodeRoleCreated('nomination',await c.run('nomination',{action:'create',email:observerEmail136}),2,next);
+   assert.equal((await candidate136(f,nom,jwt,observer,observerEmail136,false,over)).state,'accepted');
+   assert.equal(decodeRoleStatus('nomination',nom.id,await c.run('nomination',{action:'status',nominationId:nom.id})).state,'accepted');
+   const cancel={action:'cancel',nominationId:nom.id};assert.equal(decodeRoleMutation('nomination',cancel,await c.run('nomination',cancel)),true);
+   const a=f.sqlite.prepare('SELECT owner_uid,authority_epoch FROM preview_owner_authority').get();assert.equal(a.owner_uid,next);assert.equal(a.authority_epoch,2);
+   assert.equal(f.sqlite.prepare('SELECT count(*) n FROM preview_owner_transfer_receipts').get().n,1);
+   assert.equal(f.counts().wrong,0);assert.deepEqual(f.sqlite.prepare('PRAGMA foreign_key_check').all(),[]);
+   for(let k=0;k<c.calls.length;k+=4){assert.equal(c.calls[k],'inspect-locked-role');assert.equal(c.calls[k+1],'issue-locked-owner-proof');assert.equal(c.calls[k+3],'inspect-locked-role');}
+  }finally{lookupMock=null;f.sqlite.close();}
+ });
+ test('PR136 locked current tenure rejects historical invitations and stale grants; explicit candidate actions deny corrupt checkpoint',async()=>{
+  const f=await lockedFixture();try{
+   await f.rotate();const c=roleClient136(f),old='9'.repeat(32);
+   f.sqlite.prepare("INSERT INTO preview_google_admin_invites(invite_id,code_hash,email_hash,created_by,created_at,expires_at) VALUES(?,?,?,?,?,?)").run(old,'9'.repeat(64),'8'.repeat(64),next,now-60,now+1700);
+   const before=f.snapshot();
+   await assert.rejects(()=>c.run('invite',{action:'status',inviteId:old}),/CONFLICT/);
+   await assert.rejects(()=>c.run('invite',{action:'cancel',inviteId:old}),/CONFLICT/);
+   assert.deepEqual(f.snapshot(),before);
+   const n=decodeRoleCreated('nomination',await c.run('nomination',{action:'create',email:observerEmail136}),2,next);
+   const snap=f.snapshot(),jwt=await token(observer,{email:observerEmail136});
+   await assert.rejects(()=>candidate136(f,n,jwt,observer,observerEmail136,false,{PHASE8B_OWNER_CUTOVER_CHECKPOINT:'bad'}));
+   assert.deepEqual(f.snapshot(),snap);
+   f.account(observer,{email:observerEmail136});assert.equal((await f.call(nominationRoute,jwt,{action:'transfer',nominationId:n.id})).status,403);
+   assert.deepEqual(f.snapshot(),snap);
+  }finally{lookupMock=null;f.sqlite.close();}
+ });

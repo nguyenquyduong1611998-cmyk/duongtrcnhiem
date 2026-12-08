@@ -36,7 +36,7 @@ export async function inspectTransferHistory86(db,{includeRecoveryEvidence=false
    const ops=new Set(),noms=new Set();
    for(const r of rows){
     if(!id(r.operation_id)||!id(r.nomination_id)||ops.has(r.operation_id)||noms.has(r.nomination_id)||
-      !uid(r.new_uid)||r.new_uid===ADMIN_UID||r.new_uid===r.old_uid||r.old_uid!==previous.uid||r.old_epoch!==previous.epoch||r.old_changed_at!==previous.changedAt||
+      !uid(r.new_uid)||r.new_uid===r.old_uid||r.old_uid!==previous.uid||r.old_epoch!==previous.epoch||r.old_changed_at!==previous.changedAt||
       r.new_epoch!==r.old_epoch+1||!pos(r.old_changed_at)||!pos(r.transferred_at)||r.transferred_at<=r.old_changed_at||r.allowed!==1||
       r.nominated_by!==r.old_uid||r.candidate_uid!==r.new_uid||r.state!=='accepted'||
       ![r.created_at,r.accepted_at,r.expires_at].every(pos)||r.created_at<=r.old_changed_at||r.accepted_at<r.created_at||

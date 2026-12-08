@@ -1,5 +1,5 @@
 {
-  "base": "e49ce78e673ae598a7642ab9864919e3de55607f",
+  "base": "2d5c20bfc99319295d395619db142474c0d0c7e7",
   "scope": "Tracked files under functions/, src/, serverless/, public/, scripts/ and repository root files; excludes tests/docs and workflow files.",
   "endpoints": [
     {
@@ -18,7 +18,7 @@
       "effect": "mixed",
       "actions": "create/status/cancel/approve/accept",
       "gate": "fence owner mutations; candidate acceptance bound to tenure; observer grants atomic",
-      "diagnosticMode": "Owner tenure invitation pilot, independently gated candidate consent and atomic Observer approval; recheck current account/email and epoch/deadline; no activation until rollback and discovery policy reviewed"
+      "diagnosticMode": "Owner tenure invitation pilot, independently gated candidate consent and atomic Observer approval; recheck current account/email and epoch/deadline; no activation until rollback and discovery policy reviewed Original UID remains ineligible for Observer consent; PR132 exception applies only to Owner nomination."
     },
     {
       "path": "functions/api/auth/admin/preview-observers.js",
@@ -36,7 +36,7 @@
       "effect": "mixed",
       "actions": "create/status/cancel/accept/transfer (independently default-OFF, explicit confirmation)",
       "gate": "fence create/cancel and bind acceptance/consumption to tenure",
-      "diagnosticMode": "Current-tenure nomination consent and separate locked transfer pilot; current Owner proof, fresh candidate Firebase lookup, exact nomination snapshot and atomic PR124 receipt/authority CAS; old checkpoint intentionally denies subsequent Owner requests until independently reviewed checkpoint update. PR131 requires exact independently retained operator reservation bound to prior checkpoint, operation, nomination, candidate and acceptance timestamp; offline recovery only."
+      "diagnosticMode": "Current-tenure nomination consent and separate locked transfer pilot; current Owner proof, fresh candidate Firebase lookup, exact nomination snapshot and atomic PR124 receipt/authority CAS; old checkpoint intentionally denies subsequent Owner requests until independently reviewed checkpoint update. PR131 requires exact independently retained operator reservation bound to prior checkpoint, operation, nomination, candidate and acceptance timestamp; offline recovery only. PR132 permits return of bootstrap UID only under a fresh locked successor nomination, exact independent reservation and separately applied trigger migration; nomination limit scoped to current tenure; epoch cap retained."
     },
     {
       "path": "functions/api/auth/admin/preview-role.js",
@@ -278,10 +278,10 @@
     "functions/_shared/phase8b-google-observer-management.mjs": "2834cb79fd0d04c12572abfcfdbd560fe4fe4a8d",
     "functions/_shared/phase8b-owner-authority-draft.mjs": "3ad1db89b407d0dc1bde77db56c9d5a4ba7c4e67",
     "functions/_shared/phase8b-owner-authority-shadow.mjs": "46115900f2865df954df93d0dc2daf590fa35391",
-    "functions/_shared/phase8b-owner-cutover-lock.mjs": "e4bbb0911fffeeef6f0e00b34d47abcee45edc65",
+    "functions/_shared/phase8b-owner-cutover-lock.mjs": "c5bea88a32bc38cbb9319966173e0399828e5620",
     "functions/_shared/phase8b-owner-directory-results-read.mjs": "544093ff8a9b88f8e5f0dbeaee4ea2396e3f7518",
-    "functions/_shared/phase8b-owner-invite-tenure.mjs": "9bd8bac667f5f2bfd655da814d7c3bf913d836a6",
-    "functions/_shared/phase8b-owner-nomination-tenure.mjs": "64a155c49aa3e64350b68f0f81adaf0620e1e67d",
+    "functions/_shared/phase8b-owner-invite-tenure.mjs": "e1b5fd70de7e11b2827fa7c174a92bc7ff32d63e",
+    "functions/_shared/phase8b-owner-nomination-tenure.mjs": "349c55afe5cc4a0c8f90d7329fa0d4edf7630cbb",
     "functions/_shared/phase8b-owner-nominations.mjs": "2cb977e9c919e1ff93ae17c77a4fa7b35ad50c35",
     "functions/_shared/phase8b-owner-observer-management.mjs": "06233d8666d9bbaa4bfa816572ecf5a11f2b5879",
     "functions/_shared/phase8b-owner-role-discovery.mjs": "5cc46d935d3b62866921b6b777ab8d7ffd6a6a71",
@@ -451,6 +451,7 @@
     "tsconfig.json": "fca23493e5d16909e0185dde78d031c7edc0180f",
     "vite.config.ts": "ea3a6cfb9216bea95783a8594cdd72f20284fecf",
     "scripts/phase12b-owner-checkpoint-history.mjs": "a18501cd960c7e40d0a23dbf8bd2119eddb5dd4d",
-    "scripts/phase12b-owner-checkpoint-recovery.mjs": "06ed7345c12e34c1995a6e359277df597f2d2ebe"
+    "scripts/phase12b-owner-checkpoint-recovery.mjs": "128e70023752efb4be6d4a07ff35fcb95af7e6c6",
+    "serverless/d1-phase12b-preview-owner-return.sql": "917ee1584743d6333ad10910b5f4964f7fa2ad30"
   }
 }

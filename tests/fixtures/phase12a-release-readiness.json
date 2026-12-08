@@ -1,13 +1,13 @@
 {
   "baseline": "e71041e759e571c2678d2a848d839d536711f1d5",
   "branch": "feature/staging-demo-quiz-pilot",
-  "sourceInventoryBlob": "873453ff59df471317f04333bacc576a9228b8b9",
+  "sourceInventoryBlob": "6e82cdd33ffe6c840f4d9f52250b6b5405331009",
   "scopeCounts": {
     "root": 17,
     "functions": 67,
     "public": 11,
     "scripts": 13,
-    "serverless": 25,
+    "serverless": 26,
     "src": 76
   },
   "endpointCount": 28,
@@ -27,7 +27,7 @@
       "id": "AUTH-02",
       "phase": "12B",
       "status": "BLOCKED",
-      "finding": "PR131 adds exact independent transfer reservation gate and offline operator checkpoint evidence generation/recovery, reusing PR86 history validation. Durable independent retention, live control-plane rollout, policy for original UID/epoch cap, UI proof, full role/mutation matrix and remote verification remain blocked. No live activation.",
+      "finding": "PR132 implements locked return to original UID with fresh nomination/consent, independent reservation, atomic receipt and separately approved replacement trigger; old history retained; current-tenure nomination cap. Epoch 100 remains deliberate bounded history limit (no reset). Durable remote checkpoint retention, deployment rollback protection, complete UI/role mutation matrix and live evidence remain blocked. No live activation.",
       "evidence": "functions/api/phase9/admin/exam-drafts.js",
       "exit": "role matrix, owner transfer/revocation and stale token denial across every route"
     },
@@ -97,5 +97,5 @@
     }
   ],
   "originalSourceInventoryBlob": "8172ba07d13b2724f258dccf96c8e0948364efc6",
-  "inventoryReviewedAtBase": "e49ce78e673ae598a7642ab9864919e3de55607f"
+  "inventoryReviewedAtBase": "2d5c20bfc99319295d395619db142474c0d0c7e7"
 }

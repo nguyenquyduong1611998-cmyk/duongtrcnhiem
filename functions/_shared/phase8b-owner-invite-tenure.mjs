@@ -27,14 +27,19 @@ function changed(r){
 }
 // Candidate verification does not grant Owner or Observer authority. The
 // supplied tenure is only an expected SQL tuple, not an authenticated claim.
-export async function candidateContext(request,env,tenure,requireCurrentEmail=false){
+export async function candidateContext(request,env,tenure,requireCurrentEmail=false,purpose='observer'){
  try{
   const authorization=request.headers.get('authorization')||'';
   const m=/^Bearer ([A-Za-z0-9_.-]+)$/.exec(authorization);
   if(!m||m[1].length>8192||m[1].split('.').length!==3)return null;
   const snapshot=new Request(request.url,{headers:{authorization}});
   const identity=await verifiedGoogleIdentity(snapshot);
-  if(!identity||identity.emailVerified!==true||!uidOK(identity.uid)||identity.uid===ADMIN_UID||identity.uid===tenure.ownerUid||!email(identity.email))return null;
+  // PR132: original Owner may accept only a new Owner nomination under a
+  // verified locked successor tenure. Observer invite/consent remains strict.
+  const originalNominee=purpose==='owner-nomination'&&requireCurrentEmail===true&&
+    positive(tenure.epoch)&&tenure.epoch>1&&env?.PHASE8B_OWNER_CUTOVER_LOCK==='locked'&&ownerCutoverConfigured(env);
+  if(!identity||identity.emailVerified!==true||!uidOK(identity.uid)||
+    (identity.uid===ADMIN_UID&&!originalNominee)||identity.uid===tenure.ownerUid||!email(identity.email))return null;
   const c=decodeSegment(m[1].split('.')[1]),start=now();
   const fresh=t=>[c.auth_time,c.iat,c.exp,t].every(positive)&&c.auth_time<=c.iat&&c.iat<=t&&t<c.exp&&t-c.auth_time<300&&c.auth_time>tenure.changedAt&&
     (c.nbf===undefined||(positive(c.nbf)&&c.nbf<=t));

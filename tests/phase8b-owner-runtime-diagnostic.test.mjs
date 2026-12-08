@@ -602,3 +602,110 @@ test('retained cutover lock or checkpoint prevents legacy fallback at all 15 act
      }finally{lookupMock=null;f.sqlite.close();}
    }
  });
+
+ // PR132: actual PR124 schema, isolated SQL migration and signed HTTP.
+ const migration132=()=>readFileSync('serverless/d1-phase12b-preview-owner-return.sql','utf8');
+ const returnEmail132='original-return@example.invalid';
+ const rootReturn132=await token(ADMIN_UID,{email:returnEmail132});
+ async function prepareReturn132(f){
+   const oldProof=await f.mint(root,ADMIN_UID);
+   await f.rotate();
+   const proof=await f.mint(future,next);
+   f.account(next);
+   const r=await f.call(nominationRoute,future,{action:'create',email:returnEmail132,proof});
+   assert.equal(r.status,200);const n=await r.json();
+   const accept={action:'accept',nominationId:n.nominationId,code:n.code,tenure:n.tenure};
+   const before=f.snapshot();
+   for(const over of [{PHASE8B_OWNER_CUTOVER_LOCK:undefined,PHASE8B_OWNER_CUTOVER_CHECKPOINT:undefined},
+       {PHASE8B_OWNER_CUTOVER_CHECKPOINT:'corrupt'}]){
+     f.account(ADMIN_UID,{email:returnEmail132});
+     assert.equal((await f.call(nominationRoute,rootReturn132,accept,over)).status,403);
+   }
+   assert.deepEqual(f.snapshot(),before);
+   f.account(ADMIN_UID,{email:returnEmail132,emailVerified:false});
+   assert.equal((await f.call(nominationRoute,rootReturn132,accept)).status,403);
+   f.account(ADMIN_UID,{email:returnEmail132});
+   assert.equal((await f.call(nominationRoute,rootReturn132,accept)).status,200);
+   const row=f.sqlite.prepare('SELECT * FROM preview_owner_nominations WHERE nomination_id=?').get(n.nominationId);
+   const body={action:'transfer',nominationId:n.nominationId,candidateUid:ADMIN_UID,acceptedAt:row.accepted_at,
+     operationId:'9'.repeat(32),confirmation:'TRANSFER_OWNER',proof};
+   const reservation=await reservation131(f,body);
+   return {oldProof,body,reservation,config:{...transferFlag,PHASE8B_OWNER_TRANSFER_RESERVATION:JSON.stringify(reservation)}};
+ }
+ function returnLookup132(f,over={}){
+   f.account(next);const a=lookupMock;
+   f.account(ADMIN_UID,{email:returnEmail132,...over});const b=lookupMock;
+   lookupMock=(url,init)=>url===lookupUrl&&JSON.parse(init.body).localId[0]===ADMIN_UID?b(url,init):a(url,init);
+ }
+ test('PR132 old trigger blocks return; additive replacement preserves every row and all other guards',async()=>{
+   const f=await lockedFixture();try{
+     const {body,config}=await prepareReturn132(f),before=f.snapshot();
+     returnLookup132(f);
+     assert.equal((await f.call(nominationRoute,future,body,config)).status,503);
+     assert.deepEqual(f.snapshot(),before);
+     const triggers=()=>f.sqlite.prepare("SELECT name,sql FROM sqlite_master WHERE type='trigger' ORDER BY name").all();
+     const old=triggers();
+     f.sqlite.exec(migration132());
+     assert.deepEqual(f.snapshot(),before);
+     const after=triggers();
+     assert.equal(after.length,old.length);
+     assert.ok(after.some(x=>x.name==='phase12_owner_receipt_insert_guard_v2'));
+     assert.ok(!after.some(x=>x.name==='phase12_owner_receipt_insert_guard'));
+     assert.deepEqual(after.filter(x=>x.name!=='phase12_owner_receipt_insert_guard_v2'),old.filter(x=>x.name!=='phase12_owner_receipt_insert_guard'));
+     assert.throws(()=>f.sqlite.exec(migration132()));
+     assert.deepEqual(triggers(),after);
+     assert.deepEqual(f.sqlite.prepare('PRAGMA foreign_key_check').all(),[]);
+     assert.deepEqual(f.snapshot(),before);
+   }finally{lookupMock=null;f.sqlite.close();}
+ });
+ test('PR132 original UID returns only via fresh locked nomination and exact reservation; old proofs remain invalid',async()=>{
+   const f=await lockedFixture();const clock=Date.now;
+   try{
+     f.sqlite.exec(migration132());
+     const {oldProof,body,reservation,config}=await prepareReturn132(f),before=f.snapshot(),prior=f.env.PHASE8B_OWNER_CUTOVER_CHECKPOINT;
+     const oldReceipt=f.sqlite.prepare('SELECT * FROM preview_owner_transfer_receipts').get();
+     returnLookup132(f);
+     assert.equal((await f.call(nominationRoute,future,body,transferFlag)).status,403);
+     returnLookup132(f,{disabled:true});
+     assert.equal((await f.call(nominationRoute,future,body,config)).status,403);
+     assert.deepEqual(f.snapshot(),before);
+     returnLookup132(f);
+     const result=await f.call(nominationRoute,future,body,config);
+     assert.equal(result.status,200);assert.equal((await result.json()).authorityEpoch,3);
+     const rows=history131(f),owner=f.sqlite.prepare('SELECT * FROM preview_owner_authority').get();
+     assert.equal(rows.length,2);assert.equal(owner.owner_uid,ADMIN_UID);assert.equal(owner.authority_epoch,3);
+     assert.deepEqual(f.sqlite.prepare('SELECT * FROM preview_owner_transfer_receipts WHERE old_epoch=1').get(),oldReceipt);
+     const after=f.snapshot();
+     returnLookup132(f);assert.equal((await f.call(nominationRoute,future,body,config)).status,403);
+     f.account(ADMIN_UID);assert.equal((await f.call(phase7Route,root,issueBody)).status,403);
+     const proposed=await recoverCheckpoint131(reservation,rows);
+     assert.ok(proposed);assert.equal(proposed.epoch,3);assert.equal(proposed.previousCheckpoint,prior);
+     assert.equal(await recoverCheckpoint131(reservation,[{...rows[0],code_hash:'0'.repeat(64)},rows[1]]),null);
+     assert.deepEqual(f.snapshot(),after);
+     f.env.PHASE8B_OWNER_CUTOVER_CHECKPOINT=proposed.nextCheckpoint;
+     const freshAt=owner.changed_at+2;Date.now=()=>freshAt*1000;
+     const reauth=await token(ADMIN_UID,{auth_time:freshAt,iat:freshAt,exp:freshAt+600});
+     f.account(ADMIN_UID);assert.equal((await f.call(phase7Route,root,issueBody)).status,403);
+     f.account(ADMIN_UID);assert.equal((await f.call(bankRoute,reauth,{action:'load',proof:oldProof})).status,403);
+     f.account(next);assert.equal((await f.call(phase7Route,future,issueBody)).status,403);
+     f.account(ADMIN_UID);const role=await f.call(roleRoute,reauth,{action:'inspect-role'});
+     assert.equal(role.status,200);assert.equal((await role.json()).authorityEpoch,3);
+     const freshProof=await f.mint(reauth,ADMIN_UID);
+     f.account(ADMIN_UID);assert.equal((await f.call(bankRoute,reauth,{action:'load',proof:freshProof})).status,200);
+     assert.deepEqual(f.snapshot(),after);
+     f.account(ADMIN_UID);const newNom=await f.call(nominationRoute,reauth,{action:'create',email:'new-candidate@example.invalid',proof:freshProof});
+     assert.equal(newNom.status,200);assert.equal((await newNom.json()).tenure.epoch,3);
+     assert.equal(f.sqlite.prepare('SELECT count(*) n FROM preview_owner_transfer_receipts').get().n,2);
+     assert.deepEqual(f.sqlite.prepare('PRAGMA foreign_key_check').all(),[]);
+     assert.equal(f.counts().wrong,0);
+   }finally{Date.now=clock;lookupMock=null;f.sqlite.close();}
+ });
+ test('PR132 epoch cap stays fail closed and original UID cannot be its own successor',async()=>{
+   const f=await lockedFixture();try{
+     const h=history131(f),cp=f.env.PHASE8B_OWNER_CUTOVER_CHECKPOINT;
+     const intent={checkpoint:cp,operationId:'a'.repeat(32),nominationId:'b'.repeat(32),candidateUid:ADMIN_UID,acceptedAt:now-1};
+     assert.equal(await reserveCheckpoint131(intent,h),null);
+     assert.equal(await reserveCheckpoint131({...intent,checkpoint:cp.replace(/^1:/,'100:'),candidateUid:next},h),null);
+     assert.equal(await recoverCheckpoint131(['preview-owner-transfer-reservation-v1',cp.replace(/^1:/,'100:'),intent.operationId,intent.nominationId,next,now-1],h),null);
+   }finally{lookupMock=null;f.sqlite.close();}
+ });

@@ -36,7 +36,7 @@ export async function readCutoverAuthority(request,env,db){
    for(let i=0;i<rows.length;i++){
     const x=rows[i];
     if(!id(x.operation_id)||!id(x.nomination_id)||operations.has(x.operation_id)||nominations.has(x.nomination_id)||
-       x.old_uid!==prevUid||!uid(x.new_uid)||x.new_uid===x.old_uid||x.new_uid===ADMIN_UID||x.old_epoch!==i+1||x.new_epoch!==i+2||x.allowed!==1||
+       x.old_uid!==prevUid||!uid(x.new_uid)||x.new_uid===x.old_uid||x.old_epoch!==i+1||x.new_epoch!==i+2||x.allowed!==1||
        !positive(x.old_changed_at)||(prevTime!==null&&x.old_changed_at!==prevTime)||!positive(x.transferred_at)||x.transferred_at<=x.old_changed_at||
        x.nominated_by!==x.old_uid||x.candidate_uid!==x.new_uid||x.nomination_state!=='accepted'||
        !positive(x.created_at)||x.created_at<=x.old_changed_at||!positive(x.accepted_at)||x.accepted_at<x.created_at||x.accepted_at>x.transferred_at||

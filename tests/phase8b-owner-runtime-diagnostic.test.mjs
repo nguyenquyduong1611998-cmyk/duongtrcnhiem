@@ -964,3 +964,115 @@ test('retained cutover lock or checkpoint prevents legacy fallback at all 15 act
    assert.equal(f.counts().wrong,0);
   }finally{lookupMock=null;f.sqlite.close();}
  });
+
+ import {mkdtempSync,rmSync,copyFileSync,writeFileSync} from 'node:fs';
+ import {tmpdir} from 'node:os';
+ import {join} from 'node:path';
+ import {execFileSync} from 'node:child_process';
+ import {initJournal138,readJournal138,reserveJournal138,claimJournal138,recoverJournal138,checkJournal138,approveBuild138} from '../scripts/phase12b-owner-checkpoint-journal.mjs';
+ import {inspectTransferHistory86} from '../scripts/phase12b-owner-checkpoint-history.mjs';
+ const journalBuild138='1'.repeat(40);
+ const evidence138=async()=>{
+  const t=Math.floor(Date.now()/1000)-200;
+  const initial=[{singleton_id:1,owner_uid:ADMIN_UID,authority_epoch:1,changed_at:t,operation_id:null,nomination_id:null}];
+  const h=await inspectTransferHistory86({prepare(){return {async all(){return {success:true,results:initial};}}}});
+  const checkpoint=[h.epoch,h.uid,h.changedAt,h.historyDigest].join(':');
+  const intent={checkpoint,operationId:'a'.repeat(32),nominationId:'b'.repeat(32),candidateUid:next,acceptedAt:t+20};
+  const history=[{singleton_id:1,owner_uid:next,authority_epoch:2,changed_at:t+30,operation_id:intent.operationId,nomination_id:intent.nominationId,old_uid:ADMIN_UID,new_uid:next,old_epoch:1,new_epoch:2,old_changed_at:t,transferred_at:t+30,allowed:1,nominated_by:ADMIN_UID,candidate_uid:next,created_at:t+10,accepted_at:t+20,expires_at:t+1810,state:'accepted',code_hash:'c'.repeat(64),email_hash:'d'.repeat(64)}];
+  return {initial,checkpoint,intent,history};
+ };
+ const cfg138=(s,transfer=false)=>({host:HOST,build:s.build,authorityMode:'draft-write-pilot',lock:'locked',checkpoint:s.checkpoint,floor:s.checkpoint,pilot:transfer?'true':'false',reservation:transfer?JSON.stringify(s.reservation):null});
+ async function withJournal138(fn,build=journalBuild138){
+  const dir=mkdtempSync(join(tmpdir(),'owner-journal-')),path=join(dir,'journal.sqlite');
+  try{const e=await evidence138(),a=await initJournal138(path,{checkpoint:e.checkpoint,build,confirmation:'INITIALIZE_INDEPENDENT_JOURNAL'},e.initial);
+   await fn({dir,path,a,...e});
+  }finally{rmSync(dir,{recursive:true,force:true});}
+ }
+ test('PR138 durable journal exclusive initialization, reopen, append-only and exact external anchor',async()=>{
+  await withJournal138(async f=>{
+   assert.deepEqual(readJournal138(f.path,f.a.anchor).state,f.a.state);
+   assert.equal(await checkJournal138(f.path,f.a.anchor,cfg138(f.a.state),f.initial),true);
+   await assert.rejects(()=>initJournal138(f.path,{checkpoint:f.checkpoint,build:journalBuild138,confirmation:'INITIALIZE_INDEPENDENT_JOURNAL'},f.initial));
+   assert.throws(()=>readJournal138(f.path,{...f.a.anchor,head:'0'.repeat(64)}));
+   assert.throws(()=>readJournal138(f.path,{...f.a.anchor,host:'wrong.invalid'}));
+   const db=new DatabaseSync(f.path);try{
+    assert.throws(()=>db.exec("UPDATE journal SET head='tamper'"));
+    assert.throws(()=>db.exec('DELETE FROM journal'));
+   }finally{db.close();}
+  });
+ });
+ test('PR138 reservation CAS, one claim and fail closed during unfinished operation',async()=>{
+  await withJournal138(async f=>{
+   const [x,y]=await Promise.allSettled([reserveJournal138(f.path,f.a.anchor,f.intent,f.initial),reserveJournal138(f.path,f.a.anchor,f.intent,f.initial)]);
+   assert.equal([x,y].filter(r=>r.status==='fulfilled').length,1);
+   const r=[x,y].find(r=>r.status==='fulfilled').value;
+   assert.equal(r.state.phase,'reserved');assert.equal(await checkJournal138(f.path,r.anchor,cfg138(r.state),f.initial),false);
+   assert.throws(()=>readJournal138(f.path,f.a.anchor));
+   for(const c of [{...cfg138(r.state,true),reservation:'wrong'},{...cfg138(r.state,true),pilot:'false'},{...cfg138(r.state,true),floor:'bad'}])await assert.rejects(()=>claimJournal138(f.path,r.anchor,c,f.initial,'CLAIM_ONE_TRANSFER'));
+   const c=await claimJournal138(f.path,r.anchor,cfg138(r.state,true),f.initial,'CLAIM_ONE_TRANSFER');
+   assert.equal(c.state.phase,'claimed');await assert.rejects(()=>claimJournal138(f.path,c.anchor,cfg138(r.state,true),f.initial,'CLAIM_ONE_TRANSFER'));
+   await assert.rejects(()=>reserveJournal138(f.path,c.anchor,f.intent,f.initial));
+   assert.equal(await checkJournal138(f.path,c.anchor,cfg138(c.state),f.initial),false);
+  });
+ });
+ test('PR138 recover only exact receipt after claim; stale and tampered history or old config denied',async()=>{
+  await withJournal138(async f=>{
+   const r=await reserveJournal138(f.path,f.a.anchor,f.intent,f.initial);
+   await assert.rejects(()=>recoverJournal138(f.path,r.anchor,f.history,'RECONCILE_EXACT_RECEIPT'));
+   const c=await claimJournal138(f.path,r.anchor,cfg138(r.state,true),f.initial,'CLAIM_ONE_TRANSFER');
+   for(const h of [f.initial,[{...f.history[0],operation_id:'e'.repeat(32)}],[{...f.history[0],accepted_at:f.intent.acceptedAt+1}],[{...f.history[0],old_changed_at:f.history[0].old_changed_at-1}]])await assert.rejects(()=>recoverJournal138(f.path,c.anchor,h,'RECONCILE_EXACT_RECEIPT'));
+   const n=await recoverJournal138(f.path,c.anchor,f.history,'RECONCILE_EXACT_RECEIPT');
+   assert.equal(n.state.phase,'ready');assert.equal(n.state.checkpoint.split(':')[0],'2');assert.equal(n.state.reservation,null);
+   assert.equal(n.authorityGranted,false);assert.equal(n.configurationChanged,false);
+   assert.equal(await checkJournal138(f.path,n.anchor,cfg138(n.state),f.history),true);
+   assert.equal(await checkJournal138(f.path,n.anchor,cfg138(f.a.state),f.initial),false);
+   assert.equal(await checkJournal138(f.path,n.anchor,cfg138(n.state),f.initial),false);
+   await assert.rejects(()=>recoverJournal138(f.path,n.anchor,f.history,'RECONCILE_EXACT_RECEIPT'));
+  });
+ });
+ test('PR138 restored journal and rewritten chain denied by latest separately retained head',async()=>{
+  await withJournal138(async f=>{
+   const backup=join(f.dir,'old.sqlite');copyFileSync(f.path,backup);
+   const r=await reserveJournal138(f.path,f.a.anchor,f.intent,f.initial);
+   const c=await claimJournal138(f.path,r.anchor,cfg138(r.state,true),f.initial,'CLAIM_ONE_TRANSFER');
+   const n=await recoverJournal138(f.path,c.anchor,f.history,'RECONCILE_EXACT_RECEIPT');
+   assert.throws(()=>readJournal138(backup,n.anchor));
+   assert.equal(await checkJournal138(backup,n.anchor,cfg138(f.a.state),f.initial),false);
+   const db=new DatabaseSync(f.path);try{db.exec("DROP TRIGGER journal_no_update; UPDATE journal SET head='tamper' WHERE seq=1");}finally{db.close();}
+   assert.throws(()=>readJournal138(f.path,n.anchor));
+  });
+ });
+ test('PR138 external deploy check denies legacy mode, old build, missing floor, active pilot and foreign host',async()=>{
+  await withJournal138(async f=>{
+   for(const c of [{...cfg138(f.a.state),authorityMode:'off'},{...cfg138(f.a.state),lock:'off'},{...cfg138(f.a.state),build:'2'.repeat(40)},{...cfg138(f.a.state),floor:undefined},{...cfg138(f.a.state),pilot:'true'},{...cfg138(f.a.state),reservation:'old'},{...cfg138(f.a.state),host:'wrong.invalid'}])assert.equal(await checkJournal138(f.path,f.a.anchor,c,f.initial),false);
+  });
+ });
+ test('PR138 build approval requires real Git descendant and explicit review; old build denied after advance',async()=>{
+  const dir=mkdtempSync(join(tmpdir(),'owner-build-'));
+  try{
+   const git=(...a)=>execFileSync('git',a,{cwd:dir,encoding:'utf8',stdio:['ignore','pipe','pipe']}).trim();
+   git('init','-q');git('config','user.email','fixture@example.invalid');git('config','user.name','Fixture');
+   writeFileSync(join(dir,'app'),'initial');git('add','app');git('commit','-qm','initial');const base=git('rev-parse','HEAD');
+   writeFileSync(join(dir,'app'),'reviewed');git('add','app');git('commit','-qm','reviewed');const newer=git('rev-parse','HEAD');
+   await withJournal138(async f=>{
+    await assert.rejects(()=>approveBuild138(f.path,f.a.anchor,newer,dir,f.initial,'NO'));
+    const a=await approveBuild138(f.path,f.a.anchor,newer,dir,f.initial,'APPROVE_REVIEWED_DESCENDANT');
+    assert.equal(a.state.build,newer);assert.equal(await checkJournal138(f.path,a.anchor,cfg138(a.state),f.initial),true);
+    assert.equal(await checkJournal138(f.path,a.anchor,cfg138(f.a.state),f.initial),false);
+    await assert.rejects(()=>approveBuild138(f.path,a.anchor,base,dir,f.initial,'APPROVE_REVIEWED_DESCENDANT'));
+   },base);
+  }finally{rmSync(dir,{recursive:true,force:true});}
+ });
+ test('PR138 retained floor fences legacy and rejects mismatched checkpoint across Owner routes',async()=>{
+  const f=await lockedFixture();try{
+   const cp=f.env.PHASE8B_OWNER_CUTOVER_CHECKPOINT,proof=await f.mint(root,ADMIN_UID),before=f.snapshot();
+   assert.equal(legacyOwnerRoutesAllowed({PHASE12B_OWNER_CHECKPOINT_FLOOR:cp}),false);
+   assert.equal(legacyOwnerRoutesAllowed({PHASE12B_OWNER_CHECKPOINT_FLOOR:''}),false);
+   f.account(ADMIN_UID);const good=await f.call(phase7Route,root,issueBody,{PHASE12B_OWNER_CHECKPOINT_FLOOR:cp});assert.equal(good.status,200);
+   for(const floor of ['','wrong',cp.replace(/^1:/,'2:')]){
+    for(const [path,action,usesProof] of matrixActions){f.account(ADMIN_UID);const r=await f.call(path,root,withProof(action,usesProof,proof),{PHASE12B_OWNER_CHECKPOINT_FLOOR:floor});assert.equal(r.status,403,path);}
+   }
+   f.account(ADMIN_UID);assert.equal((await f.call(phase7Route,root,issueBody,{PHASE12B_OWNER_CHECKPOINT_FLOOR:cp,PHASE8B_OWNER_CUTOVER_LOCK:undefined,PHASE8B_OWNER_CUTOVER_CHECKPOINT:undefined})).status,403);
+   assert.deepEqual(f.snapshot(),before);assert.equal(f.counts().wrong,0);
+  }finally{lookupMock=null;f.sqlite.close();}
+ });

@@ -179,3 +179,62 @@ test('PR134 disabled session or aborted signal never reaches protected API',asyn
  const c=new AbortController();c.abort();const b=mock134([],{sessionSignal:c.signal});await assert.rejects(()=>b.send(bank134,init134({action:'load'})));assert.equal(b.calls.length,0);
  const d=mock134([],{isCurrent:()=>false});await assert.rejects(()=>d.send(bank134,init134({action:'load'})));assert.equal(d.calls.length,0);
 });
+
+import {ownerAccountsEnabled} from '../src/utils/phase12bOwnerAdminTransport.mjs';
+import {requestOwnerAccounts,decodeOwnerAccounts,decodeOwnerAccountReceipt} from '../src/utils/phase12bOwnerAccountsClient.mjs';
+const demo135='/api/auth/admin/demo',unit135='/api/auth/admin/unit-accounts',dn135='test_hv_'+'a'.repeat(12),un135='test_unit_'+'b'.repeat(12);
+const demoRow135={username:dn135,active:true,createdAt:1000,credentialVersion:2,hasExamData:false,managedCredential:false};
+const unitRow135={username:un135,active:false,createdAt:1000,authVersion:1,passwordResetRequired:true,role:'student'};
+const pwd135='x'.repeat(24);
+test('PR135 account UI requires third explicit flag and isolated Owner context; no legacy fetch or persistent password',()=>{
+ assert.equal(ownerAccountsEnabled(host133,true,true,'true','true','true'),true);
+ for(const a of [[host133,true,true,'true','true',undefined],[host133,true,true,'true',undefined,'true'],[host133,true,false,'true','true','true'],[host133+'.evil',true,true,'true','true','true']])assert.equal(ownerAccountsEnabled(...a),false);
+ const panel=read('src/components/Phase12bOwnerAccountsPanel.tsx'),owner=read('src/components/Phase12bOwnerAdminPanel.tsx');
+ assert.match(owner,/accountsEnabled\(\)&&<Phase12bOwnerAccountsPanel user=\{session.user\}/);
+ assert.match(panel,/useContext\(OwnerPanelContext\)/);assert.match(panel,/send:context.send/);
+ assert.match(panel,/expectedVersion:a.version/);assert.match(panel,/a.managed/);assert.match(panel,/a.hasExamData/);
+ assert.match(panel,/setTimeout\(clearReceipt,30000\)/);assert.match(panel,/visibilitychange/);
+ assert.doesNotMatch(panel,/localStorage|sessionStorage|navigator.clipboard|console.log|serverlessAuth/);
+});
+test('PR135 exact locked account list contracts separate namespaces and reject secrets, duplicates and legacy rows',()=>{
+ assert.deepEqual(decodeOwnerAccounts('demo',{mode:'synthetic-only',truncated:false,accounts:[demoRow135]}).rows[0],{username:dn135,active:true,createdAt:1000,version:2,managed:false,hasExamData:false,resetRequired:false});
+ assert.equal(decodeOwnerAccounts('unit',{mode:'synthetic-only',accounts:[unitRow135]}).rows[0].version,1);
+ const {managedCredential,...legacy}=demoRow135;
+ for(const accounts of [[legacy],[{...demoRow135,password_hash:'bad'}],[{...demoRow135,username:un135}],[demoRow135,demoRow135],[{...demoRow135,credentialVersion:-1}]])assert.throws(()=>decodeOwnerAccounts('demo',{mode:'synthetic-only',truncated:false,accounts}));
+ assert.throws(()=>decodeOwnerAccounts('unit',{mode:'synthetic-only',accounts:[{...unitRow135,authVersion:0}]}));
+ assert.equal(decodeOwnerAccounts('demo',{mode:'synthetic-only',truncated:false,accounts:[{...demoRow135,managedCredential:true}]}).rows[0].managed,true);
+});
+test('PR135 exact mutation receipts bind username and next version; one-time credentials only for create/reset',()=>{
+ assert.deepEqual(decodeOwnerAccountReceipt('demo',{action:'create'},{mode:'synthetic-only',username:dn135,password:pwd135,role:'student',credentialVersion:0}),{username:dn135,password:pwd135,kind:'demo'});
+ assert.equal(decodeOwnerAccountReceipt('unit',{action:'create'},{mode:'synthetic-only',account:unitRow135}),null);
+ const b={action:'reset-password',username:dn135,expectedVersion:2};
+ const r={mode:'synthetic-only',username:dn135,credentialVersion:3,password:pwd135};
+ assert.equal(decodeOwnerAccountReceipt('demo',b,r).password,pwd135);
+ for(const x of [{...r,credentialVersion:2},{...r,username:'test_hv_'+'b'.repeat(12)},{...r,proof:'bad'},{...r,password:'short'}])assert.throws(()=>decodeOwnerAccountReceipt('demo',b,x));
+ assert.equal(decodeOwnerAccountReceipt('unit',{action:'lock',username:un135,expectedVersion:1},{mode:'synthetic-only',username:un135,active:false,authVersion:2}),null);
+ assert.throws(()=>decodeOwnerAccountReceipt('demo',{action:'delete',username:dn135,expectedVersion:2},{mode:'synthetic-only',deleted:true,username:dn135,password:pwd135}));
+});
+test('PR135 transport denies account routes unless opted in, wrong namespace, caller secret, unversioned and overflow mutation',async()=>{
+ const off=mock134([]);await assert.rejects(()=>off.send(demo135,init134({action:'list'})));assert.equal(off.calls.length,0);
+ const f=mock134([],{accountsEnabled:()=>true});
+ for(const [path,body] of [[demo135,{action:'lock',username:dn135}],[unit135,{action:'delete',username:dn135,expectedVersion:2}],[demo135,{action:'create',password:pwd135}],[demo135,{action:'reset-password',username:dn135,expectedVersion:2147483647}],[unit135,{action:'unlock',username:un135,expectedVersion:0}],[demo135,{action:'list',proof:'fake'}]])await assert.rejects(()=>f.send(path,init134(body)));
+ assert.equal(f.calls.length,0);
+});
+test('PR135 actual account client requests proof-bound versioned body and does not retry conflict or uncertain writes',async()=>{
+ const body={action:'lock',username:dn135,expectedVersion:2},reply={mode:'synthetic-only',username:dn135,active:false,credentialVersion:3};
+ const f=mock134([response134(role133()),response134(proof133),response134(reply),response134(role133())],{accountsEnabled:()=>true});
+ const args={kind:'demo',body,getToken:async()=>'mock-token',isCurrent:()=>true,signal:new AbortController().signal,send:f.send};
+ assert.equal(decodeOwnerAccountReceipt('demo',body,await requestOwnerAccounts(args)),null);
+ assert.deepEqual(f.calls[2].body,{...body,proof:'mock.payload'});
+ const conflict=mock134([response134(role133()),response134(proof133),response134({error:'OWNER_OR_ACCOUNT_CONFLICT'},409),response134(role133())],{accountsEnabled:()=>true});
+ await assert.rejects(()=>requestOwnerAccounts({...args,send:conflict.send}),/ACCOUNT_CONFLICT/);assert.equal(conflict.calls.length,4);
+ const lost=mock134([response134(role133()),response134(proof133),()=>{throw Error('lost');}],{accountsEnabled:()=>true});
+ await assert.rejects(()=>requestOwnerAccounts({...args,send:lost.send}));assert.equal(lost.calls.length,3);assert.equal(lost.invalidations(),1);
+ await assert.rejects(()=>requestOwnerAccounts({...args,send:lost.send}));assert.equal(lost.calls.length,3);
+});
+test('PR135 account result never delivered after epoch changes; gate and observer fail before write',async()=>{
+ const f=mock134([response134(role133()),response134(proof133),response134({mode:'synthetic-only',username:dn135,password:pwd135,role:'student',credentialVersion:0}),response134(role133('owner',3))],{accountsEnabled:()=>true});
+ await assert.rejects(()=>f.send(demo135,init134({action:'create'})));assert.equal(f.invalidations(),1);
+ const o=mock134([response134(role133('observer'))],{accountsEnabled:()=>true});await assert.rejects(()=>o.send(unit135,init134({action:'create'})));assert.equal(o.calls.length,1);
+ let on=true;const g=mock134([()=>{on=false;return response134(role133());}],{accountsEnabled:()=>on});await assert.rejects(()=>g.send(demo135,init134({action:'list'})));assert.equal(g.calls.length,1);
+});

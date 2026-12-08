@@ -1,14 +1,14 @@
 {
   "baseline": "e71041e759e571c2678d2a848d839d536711f1d5",
   "branch": "feature/staging-demo-quiz-pilot",
-  "sourceInventoryBlob": "1db4972c4f7ff3ca437de22cd51cf3527030fbf9",
+  "sourceInventoryBlob": "f861d355f18dffd5dabaef030d71087f3ef181f5",
   "scopeCounts": {
     "root": 17,
     "functions": 67,
     "public": 11,
     "scripts": 13,
     "serverless": 26,
-    "src": 81
+    "src": 83
   },
   "endpointCount": 28,
   "releaseDecision": "NO_GO",
@@ -27,7 +27,7 @@
       "id": "AUTH-02",
       "phase": "12B",
       "status": "BLOCKED",
-      "finding": "PR134 adds separately default-OFF modern Owner administration (question bank, exam CRUD, publication/policy and results) using isolated real Firebase Auth and per-operation locked role/proof transport. Account directory and mutations, invitation/Observer/nomination UI, transfer control, independent durable checkpoint retention, rollback protection, live device and remote role matrix remain blocked; no activation.",
+      "finding": "PR135 adds separately default-OFF synthetic DEMO/unit account administration to PR134 isolated Owner workspace with strict versioned proof transport and one-time credential handling; locked Phase10 history and active exam protection, managed Firebase credentials remain protected. Observer/invitation/nomination UI, transfer control, independent durable checkpoint retention, rollback protection, live device and remote role matrix remain blocked; no activation.",
       "evidence": "functions/api/phase9/admin/exam-drafts.js",
       "exit": "role matrix, owner transfer/revocation and stale token denial across every route"
     },
@@ -97,5 +97,5 @@
     }
   ],
   "originalSourceInventoryBlob": "8172ba07d13b2724f258dccf96c8e0948364efc6",
-  "inventoryReviewedAtBase": "8af1acfae6f1efcd638e33df418b3b308fc7f18a"
+  "inventoryReviewedAtBase": "17c6dae72182da6694ec8cb15bd1906da0a7c128"
 }

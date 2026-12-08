@@ -1,5 +1,5 @@
 {
-  "base": "8af1acfae6f1efcd638e33df418b3b308fc7f18a",
+  "base": "17c6dae72182da6694ec8cb15bd1906da0a7c128",
   "scope": "Tracked files under functions/, src/, serverless/, public/, scripts/ and repository root files; excludes tests/docs and workflow files.",
   "endpoints": [
     {
@@ -9,7 +9,7 @@
       "effect": "mixed",
       "actions": "list/create/delete/lock/unlock/reset-password",
       "gate": "epoch-fenced account and login-attempt mutations",
-      "diagnosticMode": "draft-write-pilot + directory/results flag + independent DEMO mutation flag; proof-gated list and versioned synthetic mutations; fenced SQL and atomic delete"
+      "diagnosticMode": "draft-write-pilot + directory/results flag + independent DEMO mutation flag; proof-gated list and versioned synthetic mutations; fenced SQL and atomic delete PR135 adds separately default-OFF isolated Owner account UI, exact versioned account contracts, per-operation locked role and proof, bounded credential receipt and final epoch verification. Locked backend guards Phase10 history and active DEMO exams; managed Firebase credentials remain protected."
     },
     {
       "path": "functions/api/auth/admin/preview-invite.js",
@@ -54,7 +54,7 @@
       "effect": "mixed",
       "actions": "list/create/reset-password/lock/unlock/delete",
       "gate": "epoch-fenced unit account writes",
-      "diagnosticMode": "draft-write-pilot + directory/results flag + independent unit mutation flag; proof-gated list with auth version and fenced versioned synthetic mutations, isolated from DEMO identity"
+      "diagnosticMode": "draft-write-pilot + directory/results flag + independent unit mutation flag; proof-gated list with auth version and fenced versioned synthetic mutations, isolated from DEMO identity PR135 adds separately default-OFF isolated Owner account UI, exact versioned account contracts, per-operation locked role and proof, bounded credential receipt and final epoch verification. Locked backend guards Phase10 history and active DEMO exams; managed Firebase credentials remain protected."
     },
     {
       "path": "functions/api/auth/status.js",
@@ -272,7 +272,7 @@
     "functions/_shared/phase6-synthetic-publication.mjs": "0872ed03d32c194a04de88a9226c5aa0191aa2eb",
     "functions/_shared/phase6-timed-exam.mjs": "624a628ae8320e1dce54b936d37b4fa6f90b3b9c",
     "functions/_shared/phase7-preview-d1-schema-preflight.mjs": "06c2519d6ee4fad62c1461678866451f2ad750d7",
-    "functions/_shared/phase8b-demo-directory.mjs": "db3fa712f2a154631ae76e18b3f34246b82a0b48",
+    "functions/_shared/phase8b-demo-directory.mjs": "1f717b665ed1f2cb503386441992ca6464da327d",
     "functions/_shared/phase8b-google-admin-invites.mjs": "0b1ab460249010ddfb52365599f090b43dac5200",
     "functions/_shared/phase8b-google-admin-roles.mjs": "d2381026cac10e6dbfd13863d67b0ea3a5af189f",
     "functions/_shared/phase8b-google-observer-management.mjs": "2834cb79fd0d04c12572abfcfdbd560fe4fe4a8d",
@@ -293,12 +293,12 @@
     "functions/_shared/phase9-question-bank-draft.mjs": "8a26b8c1dce3d4be60ab36b2a33879bf21bc9242",
     "functions/_shared/staging-db-binding.mjs": "2fe938628f44d3cb556126d84d701def59e30193",
     "functions/_shared/synthetic-quiz.mjs": "3a99ff3a02d82709f182ddbfea7dea56602e35ad",
-    "functions/api/auth/admin/demo.js": "01e8819824900c68e2a0a7f2b4f81f8e684a3540",
+    "functions/api/auth/admin/demo.js": "3c8012a36f9ff0e94ddc0952dddebc9c2ae87928",
     "functions/api/auth/admin/preview-invite.js": "3b4acccee4950b26131739bd4f142c12d713622e",
     "functions/api/auth/admin/preview-observers.js": "5300171265564f3aa7a508662ed9308eb978843e",
     "functions/api/auth/admin/preview-owner-nomination.js": "0ca7db00408ab954211cb8c062900fb4f6189963",
     "functions/api/auth/admin/preview-role.js": "22a4f070cb091db891048f2628df354968692689",
-    "functions/api/auth/admin/unit-accounts.js": "8c12de2dcd75ed4f98af701015bd5c0dcd773310",
+    "functions/api/auth/admin/unit-accounts.js": "1d728b8ff350ba917960fc87895135dcd2e1b85f",
     "functions/api/auth/status.js": "0b72761e44e60ee51c3da04ec0b39fe857b1f25b",
     "functions/api/auth/student/login.js": "85e59105ae12050444d4e7afbc620b6cbf53c63d",
     "functions/api/auth/student/session.js": "39b46ee6f8bb5027e3f2b03a8f37d54f962a56b1",
@@ -456,7 +456,9 @@
     "src/utils/phase12bOwnerWorkspace.mjs": "cc77d34033b26ca8738e2824c1547e9f58ccc7a9",
     "src/components/Phase12bOwnerWorkspace.tsx": "b5108aaf541f76d401a5f2b10a6956f6c1d1fa72",
     "src/utils/phase12bOwnerPanelContext.ts": "9cb01f0f1c0d1d8a5d66523673ec85e474e27ab8",
-    "src/utils/phase12bOwnerAdminTransport.mjs": "43aa445a69982db0938cd6b24a98e10a76d4a1af",
-    "src/components/Phase12bOwnerAdminPanel.tsx": "8b19396b23eaf1dcc615b164e902101a7fdca1c8"
+    "src/utils/phase12bOwnerAdminTransport.mjs": "87bd40e0abf8bf1075ee96c205205a11b0ac12a6",
+    "src/components/Phase12bOwnerAdminPanel.tsx": "76d05168edb0283d94f72dfbe5c2936b6ecdb7eb",
+    "src/utils/phase12bOwnerAccountsClient.mjs": "a01028329dc8aabaee4114c216518f4047552ffa",
+    "src/components/Phase12bOwnerAccountsPanel.tsx": "8d344d1924dcd9fdcd27127c176025ed0043b764"
   }
 }

@@ -3,20 +3,31 @@
 import {ownerWorkspaceEnabled,readLockedRole,issueLockedOwnerProof} from './phase12bOwnerWorkspace.mjs';
 const bank='/api/phase9/admin/question-bank',exam='/api/phase9/admin/exam-drafts';
 const actions=new Map([[bank,new Set(['load','save'])],[exam,new Set(['list','get','create','manage-get','edit','copy','delete','publication-list','publish','publish-configured','withdraw','results-list'])]]);
+const demo='/api/auth/admin/demo',unit='/api/auth/admin/unit-accounts';
+const accountRoutes=new Set([demo,unit]);
+const accountActions=new Set(['list','create','lock','unlock','reset-password','delete']);
 export const ownerAdminEnabled=(host,staging,paused,flag,adminFlag)=>ownerWorkspaceEnabled(host,staging,paused,flag)&&adminFlag==='true';
+export const ownerAccountsEnabled=(host,staging,paused,flag,adminFlag,accountsFlag)=>ownerAdminEnabled(host,staging,paused,flag,adminFlag)&&accountsFlag==='true';
 /**
- * @param {{enabled:()=>boolean,isCurrent:()=>boolean,getToken:()=>Promise<string>,epoch:number,sessionSignal:AbortSignal,onInvalidate:()=>void,send?:typeof fetch,clock?:()=>number}} options
+ * @param {{enabled:()=>boolean,accountsEnabled?:()=>boolean,isCurrent:()=>boolean,getToken:()=>Promise<string>,epoch:number,sessionSignal:AbortSignal,onInvalidate:()=>void,send?:typeof fetch,clock?:()=>number}} options
  * @returns {typeof fetch}
  */
-export function createOwnerAdminTransport({enabled,isCurrent,getToken,epoch,sessionSignal,onInvalidate,send=globalThis.fetch,clock=()=>Math.floor(Date.now()/1000)}){
+export function createOwnerAdminTransport({enabled,accountsEnabled=()=>false,isCurrent,getToken,epoch,sessionSignal,onInvalidate,send=globalThis.fetch,clock=()=>Math.floor(Date.now()/1000)}){
  let busy=false,closed=false;
  const invalidate=()=>{if(!closed){closed=true;onInvalidate();}};
  return async (input,init)=>{
   if(closed||!enabled()||!isCurrent()||sessionSignal.aborted||!Number.isSafeInteger(epoch)||epoch<1||epoch>100)throw Error('SESSION_CHANGED');
-  if(typeof input!=='string'||!actions.has(input)||!init||init.method!=='POST'||init.cache!=='no-store'||init.credentials!=='same-origin'||init.redirect!=='error'||typeof init.body!=='string')throw Error('OWNER_ROUTE_DENIED');
+  const account=typeof input==='string'&&accountRoutes.has(input);
+  if(typeof input!=='string'||!(actions.has(input)||account&&accountsEnabled())||!init||init.method!=='POST'||init.cache!=='no-store'||init.credentials!=='same-origin'||init.redirect!=='error'||typeof init.body!=='string')throw Error('OWNER_ROUTE_DENIED');
   if(new TextEncoder().encode(init.body).length>1048576)throw Error('OWNER_ROUTE_DENIED');
   let body;try{body=JSON.parse(init.body);}catch{throw Error('OWNER_ROUTE_DENIED');}
-  if(!body||typeof body!=='object'||Array.isArray(body)||Object.hasOwn(body,'proof')||!actions.get(input).has(body.action))throw Error('OWNER_ROUTE_DENIED');
+  if(!body||typeof body!=='object'||Array.isArray(body)||Object.hasOwn(body,'proof')||!(account?accountActions:actions.get(input)).has(body.action))throw Error('OWNER_ROUTE_DENIED');
+  if(account){
+   const keys=Object.keys(body).sort().join(',');
+   const validName=input===demo?/^test_hv_[a-f0-9]{12}$/:/^test_unit_[a-f0-9]{12}$/;
+   const validVersion=Number.isSafeInteger(body.expectedVersion)&&body.expectedVersion>=(input===demo?0:1)&&body.expectedVersion<2147483647;
+   if(['list','create'].includes(body.action)?keys!=='action':keys!=='action,expectedVersion,username'||typeof body.username!=='string'||!validName.test(body.username)||!validVersion)throw Error('OWNER_ROUTE_DENIED');
+  }
   const headers=new Headers(init.headers);
   if(headers.get('content-type')!=='application/json'||[...headers.keys()].some(k=>!['content-type','authorization'].includes(k)))throw Error('OWNER_ROUTE_DENIED');
   if(busy)throw Error('OWNER_OPERATION_BUSY');
@@ -24,7 +35,7 @@ export function createOwnerAdminTransport({enabled,isCurrent,getToken,epoch,sess
   busy=true;
   const ac=new AbortController(),abort=()=>ac.abort();
   sessionSignal.addEventListener('abort',abort,{once:true});init.signal?.addEventListener('abort',abort,{once:true});
-  const check=()=>{if(closed||!enabled()||!isCurrent()||sessionSignal.aborted||init.signal?.aborted||ac.signal.aborted)throw Error('SESSION_CHANGED');};
+  const check=()=>{if(closed||!enabled()||account&&!accountsEnabled()||!isCurrent()||sessionSignal.aborted||init.signal?.aborted||ac.signal.aborted)throw Error('SESSION_CHANGED');};
   try{
    check();const token=await getToken();check();
    if(typeof token!=='string'||!token||token.length>8192||headers.get('authorization')!=='Bearer '+token)throw Error('SESSION_CHANGED');
@@ -45,8 +56,15 @@ export function createOwnerAdminTransport({enabled,isCurrent,getToken,epoch,sess
    const proof=await issueLockedOwnerProof(call,epoch,clock);
    check();if(clock()>=proof.expiresAt)throw Error('SESSION_CHANGED');
    // Exactly one business dispatch. Do not retry even if the response is lost.
-   const response=await post(input,{...body,proof:proof.proof});
+   let response=await post(input,{...body,proof:proof.proof});
    if(response.status===401||response.status===403||response.status>=500)throw Error('ADMIN_AUTH_REQUIRED');
+   if(account){
+    // Credential replies are bounded and consumed before the final role check.
+    // Never deliver a partially read receipt or one received after session expiry.
+    const raw=await response.text();check();
+    if(new TextEncoder().encode(raw).length>65536)throw Error('BAD_RESPONSE');
+    response=new Response(raw,{status:response.status,headers:{'content-type':'application/json'}});
+   }
    await role();check();
    if(clock()>=proof.expiresAt)throw Error('SESSION_CHANGED');
    return response;

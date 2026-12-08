@@ -1,10 +1,10 @@
 {
   "baseline": "e71041e759e571c2678d2a848d839d536711f1d5",
   "branch": "feature/staging-demo-quiz-pilot",
-  "sourceInventoryBlob": "4fd03bc0c8a111a80252f4fa332dbbe23a2ac6a4",
+  "sourceInventoryBlob": "d27ec59d20616715434bbd4d13dd0b8e1c5b164d",
   "scopeCounts": {
     "root": 17,
-    "functions": 67,
+    "functions": 68,
     "public": 11,
     "scripts": 14,
     "serverless": 26,
@@ -27,7 +27,7 @@
       "id": "AUTH-02",
       "phase": "12B",
       "status": "BLOCKED",
-      "finding": "PR138 adds independent offline SQLite append-only checkpoint journal with external head CAS, one claim, exact receipt reconciliation, reviewed descendant build admission and a retained runtime floor that denies mismatch/legacy fallback. Actual independent anchor provisioning, operator enforcement before deployment, simultaneous rollback of floor/config or old binary, remote transfer and live role matrix remain release blockers; no activation.",
+      "finding": "PR138 adds independent offline SQLite append-only checkpoint journal with external head CAS, one claim, exact receipt reconciliation, reviewed descendant build admission and a retained runtime floor that denies mismatch/legacy fallback. Actual independent anchor provisioning, operator enforcement before deployment, simultaneous rollback of floor/config or old binary, remote transfer and live role matrix remain release blockers; no activation. PR139 accepts optional allowlisted runtime/UI flag packs; invalid/conflicting pack fails closed. Operator has provisioned and locally rehearsed independent journal per chat report; live config, deploy approval/rollback and remote role matrix still require verification. No activation.",
       "evidence": "functions/api/phase9/admin/exam-drafts.js",
       "exit": "role matrix, owner transfer/revocation and stale token denial across every route"
     },
@@ -97,5 +97,5 @@
     }
   ],
   "originalSourceInventoryBlob": "8172ba07d13b2724f258dccf96c8e0948364efc6",
-  "inventoryReviewedAtBase": "43394bb8a51ee57cca6cbe6f5c3f2929686101dc"
+  "inventoryReviewedAtBase": "9f801b43fe050c86c28032d0dc15f167eeb662b5"
 }

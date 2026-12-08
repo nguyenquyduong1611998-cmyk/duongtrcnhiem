@@ -1,3 +1,4 @@
+import {normalizeOwnerRuntimeConfig} from '../../../_shared/phase12b-packed-config.mjs';
 import {legacyOwnerRoutesAllowed,ownerMaintenanceResponse,verifyOwnerDraftWriteContext} from '../../../_shared/phase8b-owner-runtime-diagnostic.mjs';
 // Phase 6C: separately gated Preview-only synthetic Admin publication API.
 // This route is OFF without explicit operator approval. No DB migrations here.
@@ -12,6 +13,8 @@ import {handlePhase6SyntheticPublication,publishOwnerFencedSyntheticDraft}
   from '../../../_shared/phase6-synthetic-publication.mjs';
 
 export async function onRequestPost({request,env}){
+  env=normalizeOwnerRuntimeConfig(env);
+  if(!env)return json({error:'OWNER_AUTHORITY_NOT_ENABLED'},503);
   const pilot=env?.PHASE8B_OWNER_AUTHORITY_MODE==='draft-write-pilot'&&
     env.PHASE8B_OWNER_DRAFT_WRITE_ENABLED==='true'&&env.PHASE8B_OWNER_PUBLISH_ENABLED==='true';
   if(!legacyOwnerRoutesAllowed(env)&&!pilot)return ownerMaintenanceResponse();

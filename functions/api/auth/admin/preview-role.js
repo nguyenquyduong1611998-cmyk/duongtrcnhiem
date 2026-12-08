@@ -1,3 +1,4 @@
+import {normalizeOwnerRuntimeConfig} from '../../../_shared/phase12b-packed-config.mjs';
 import {ownerRoleDiscoveryPilot,discoverOwnerRole} from '../../../_shared/phase8b-owner-role-discovery.mjs';
 import {legacyOwnerRoutesAllowed,ownerMaintenanceResponse} from '../../../_shared/phase8b-owner-runtime-diagnostic.mjs';
 // Phase 8B.4a: default-OFF, read-only role discovery. No grants or mutations.
@@ -7,6 +8,8 @@ import {checkRequest,smallJson,json,requireStaging,noSecrets,failSafe} from '../
 import {readPreviewGoogleAdminRole} from '../../../_shared/phase8b-google-admin-roles.mjs';
 
 export async function onRequestPost({request,env}){
+  env=normalizeOwnerRuntimeConfig(env);
+  if(!env)return json({error:'OWNER_AUTHORITY_NOT_ENABLED'},503);
   const pilot=ownerRoleDiscoveryPilot(env);
   if(!legacyOwnerRoutesAllowed(env)&&!pilot)return ownerMaintenanceResponse();
   if(env?.PHASE8B_GOOGLE_ADMIN_ROLE_ENABLED!=='true'||

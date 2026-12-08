@@ -1,3 +1,4 @@
+import {normalizeOwnerRuntimeConfig} from '../../_shared/phase12b-packed-config.mjs';
 import {legacyOwnerRoutesAllowed,ownerMaintenanceResponse,verifyOwnerDraftWriteContext} from '../../_shared/phase8b-owner-runtime-diagnostic.mjs';
 import {bindStagingDatabaseForRequest} from '../../_shared/staging-db-binding.mjs';
 import {
@@ -12,6 +13,8 @@ import {isApprovedPhase4StagingHost,PHASE4_PILOT_PREVIEW_HOST}
 // Read-only, Admin-only and OFF until independently approved in staging.
 // NO migration execution, SQL input, table rows, credentials or identifiers.
 export async function onRequestPost({request,env}){
+  env=normalizeOwnerRuntimeConfig(env);
+  if(!env)return json({error:'OWNER_AUTHORITY_NOT_ENABLED'},503);
   const pilot=env?.PHASE8B_OWNER_AUTHORITY_MODE==='draft-write-pilot'&&
     env.PHASE8B_OWNER_DRAFT_WRITE_ENABLED==='true'&&
     env.PHASE8B_OWNER_CUTOVER_LOCK==='locked'&&

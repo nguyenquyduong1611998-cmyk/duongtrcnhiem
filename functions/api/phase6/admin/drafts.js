@@ -1,3 +1,4 @@
+import {normalizeOwnerRuntimeConfig} from '../../../_shared/phase12b-packed-config.mjs';
 import {legacyOwnerRoutesAllowed,ownerMaintenanceResponse,verifyOwnerDraftWriteContext} from '../../../_shared/phase8b-owner-runtime-diagnostic.mjs';
 // Phase 6B: Preview-only synthetic draft CRUD for verified Google Admin.
 // Default OFF: no D1 migration, secret, or flag is set by GitHub code.
@@ -12,6 +13,8 @@ import {handlePhase6SyntheticAdminDrafts,mutateOwnerFencedSyntheticDraft,readOwn
   from '../../../_shared/phase6-synthetic-admin-drafts.mjs';
 
 export async function onRequestPost({request,env}){
+  env=normalizeOwnerRuntimeConfig(env);
+  if(!env)return json({error:'OWNER_AUTHORITY_NOT_ENABLED'},503);
   const pilot=env?.PHASE8B_OWNER_AUTHORITY_MODE==='draft-write-pilot'&&env.PHASE8B_OWNER_DRAFT_WRITE_ENABLED==='true';
   if(!legacyOwnerRoutesAllowed(env)&&!pilot)return ownerMaintenanceResponse();
   let url;

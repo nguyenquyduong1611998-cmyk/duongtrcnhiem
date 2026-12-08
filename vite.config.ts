@@ -2,10 +2,13 @@ import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import fs from 'fs';
 import path from 'path';
-import {defineConfig} from 'vite';
+import {defineConfig, loadEnv} from 'vite';
+import {packedUiDefines} from './functions/_shared/phase12b-packed-config.mjs';
 
-export default defineConfig(() => {
-  return { 
+export default defineConfig(({mode}) => {
+  const uiDefines = packedUiDefines(loadEnv(mode, process.cwd(), 'VITE_'));
+  return {
+    define: uiDefines, 
    
 base: process.env.VITE_FIREBASE_ENV === 'staging'
   ? '/'

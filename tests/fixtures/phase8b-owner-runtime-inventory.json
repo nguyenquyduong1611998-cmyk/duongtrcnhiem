@@ -1,5 +1,5 @@
 {
-  "base": "2d5c20bfc99319295d395619db142474c0d0c7e7",
+  "base": "101c3cad9cb1f3bd1c73fa5316d63c50069a6f26",
   "scope": "Tracked files under functions/, src/, serverless/, public/, scripts/ and repository root files; excludes tests/docs and workflow files.",
   "endpoints": [
     {
@@ -45,7 +45,7 @@
       "effect": "read",
       "actions": "role discovery",
       "gate": "replace fixed owner; define observer policy; never infer write permission",
-      "diagnosticMode": "Independent read-only role diagnostic, fresh identity and current tenure grant provenance; legacy OFF excludes retained PR82 nonce provenance; no authorization"
+      "diagnosticMode": "Independent read-only role diagnostic, fresh identity and current tenure grant provenance; legacy OFF excludes retained PR82 nonce provenance; no authorization PR133 adds inspect-locked-role requiring actual cutover validation and returns cutoverLocked:true; no grant."
     },
     {
       "path": "functions/api/auth/admin/unit-accounts.js",
@@ -213,7 +213,7 @@
       "effect": "read",
       "actions": "schema inspect",
       "gate": "replace read gate; no implicit observer access",
-      "diagnosticMode": "diagnostic and lookup inspect; diagnostic-proof and separately opted-in draft-write-pilot issue/verify distinct proof purposes, no grant from preflight"
+      "diagnosticMode": "diagnostic and lookup inspect; diagnostic-proof and separately opted-in draft-write-pilot issue/verify distinct proof purposes, no grant from preflight PR133 adds issue-locked-owner-proof only in locked draft-write pilot; proof remains non-authorizing."
     },
     {
       "path": "functions/api/phase9/admin/exam-drafts.js",
@@ -284,9 +284,9 @@
     "functions/_shared/phase8b-owner-nomination-tenure.mjs": "349c55afe5cc4a0c8f90d7329fa0d4edf7630cbb",
     "functions/_shared/phase8b-owner-nominations.mjs": "2cb977e9c919e1ff93ae17c77a4fa7b35ad50c35",
     "functions/_shared/phase8b-owner-observer-management.mjs": "06233d8666d9bbaa4bfa816572ecf5a11f2b5879",
-    "functions/_shared/phase8b-owner-role-discovery.mjs": "5cc46d935d3b62866921b6b777ab8d7ffd6a6a71",
+    "functions/_shared/phase8b-owner-role-discovery.mjs": "bdfc0e12c41b343d1aa2a815d2c7c3be306f06e7",
     "functions/_shared/phase8b-owner-runtime-account.mjs": "3bdef8667848685e450b91e98b298a5e100172dd",
-    "functions/_shared/phase8b-owner-runtime-diagnostic.mjs": "2eabf6f26777520fe2c53f42d17f770304211d91",
+    "functions/_shared/phase8b-owner-runtime-diagnostic.mjs": "8756a7ddfbabb0deebe651cb46eaba86ba1300fe",
     "functions/_shared/phase8b-owner-runtime-proof.mjs": "41caae81de955acee58ad91c91a57f161d6297e9",
     "functions/_shared/phase9-exam-draft.mjs": "0c8958d5b1e60ee0bc3b255808269510a2e867bd",
     "functions/_shared/phase9-exam-publication.mjs": "887214575b427ad5dd7d43c7fa26034c91a030e6",
@@ -379,7 +379,7 @@
     "src/components/ErrorBoundary.tsx": "21bc997c1001b2ef5044779dc0d890e7f1b3ac74",
     "src/components/HistoryView.tsx": "d9a79ae28038094442ac72fa96cf7d4bacdb3cde",
     "src/components/HonorBoardView.tsx": "d18f0476c216619d41081063293cb0148910ec41",
-    "src/components/LoginScreen.tsx": "b82f5a6be81dd19419a537ec9274b82c25103161",
+    "src/components/LoginScreen.tsx": "f1c952c743d569c89a3d4423df5cc1f46d31b69a",
     "src/components/Navbar.tsx": "00bd2633d738c6665542781cfaf3df11cec3b8cd",
     "src/components/Phase10AdminResultsPanel.tsx": "50219e3c0ec9f31691b8b9a8b6393c06e7a15e95",
     "src/components/Phase10StudentSessionPanel.tsx": "45478a587586ff59d9c5d3bbdeee58b1fff83941",
@@ -395,7 +395,7 @@
     "src/components/Phase8bGoogleInvitePanel.tsx": "11b45a70dd7d4ca907e5ef5434342954cc9d6d52",
     "src/components/Phase8bObserverManagementPanel.tsx": "151780f714851964852ad77185983dde53603a89",
     "src/components/Phase8bOwnerNominationPanel.tsx": "641b47315bbeca1bc54b2aa075d84fdb016436a3",
-    "src/components/Phase8bSafariGoogleHelp.tsx": "d35a680afa0b8bfd861694885f03bd516c756024",
+    "src/components/Phase8bSafariGoogleHelp.tsx": "32e5a1974fde0f4172ffd16b08eff6fbb2231a38",
     "src/components/Phase9ExamDraftPanel.tsx": "29a3cb0c9884b2b28a901bfcba9927008caa3ff2",
     "src/components/Phase9ExamPreviewPanel.tsx": "2aaba3e99303c21e1923d1e2c692845019329b26",
     "src/components/Phase9ExamPublicationPanel.tsx": "76cf0ca790181ce8318c515ff6d1b0468621ebea",
@@ -452,6 +452,8 @@
     "vite.config.ts": "ea3a6cfb9216bea95783a8594cdd72f20284fecf",
     "scripts/phase12b-owner-checkpoint-history.mjs": "a18501cd960c7e40d0a23dbf8bd2119eddb5dd4d",
     "scripts/phase12b-owner-checkpoint-recovery.mjs": "128e70023752efb4be6d4a07ff35fcb95af7e6c6",
-    "serverless/d1-phase12b-preview-owner-return.sql": "917ee1584743d6333ad10910b5f4964f7fa2ad30"
+    "serverless/d1-phase12b-preview-owner-return.sql": "917ee1584743d6333ad10910b5f4964f7fa2ad30",
+    "src/utils/phase12bOwnerWorkspace.mjs": "52b9cadea9dd241d40f52a1bfe24227bd3501761",
+    "src/components/Phase12bOwnerWorkspace.tsx": "13317b6fc53df06a1ddf22303179cd4f89c8a14e"
   }
 }

@@ -12,7 +12,9 @@ import {ownerCutoverConfigured,readCutoverAuthority} from './phase8b-owner-cutov
 export const ownerRoleDiscoveryPilot=env=>ownerInviteTenurePilot(env)&&env.PHASE8B_OWNER_ROLE_DISCOVERY_PILOT_ENABLED==='true';
 export async function discoverOwnerRole(request,env,db,data){
  if(!ownerRoleDiscoveryPilot(env)||!db?.prepare)return ownerReadDenied();
- if(!data||typeof data!=='object'||Array.isArray(data)||Object.keys(data).length!==1||data.action!=='inspect-role')return json({error:'INVALID_REQUEST'},400);
+ if(!data||typeof data!=='object'||Array.isArray(data)||Object.keys(data).length!==1||!['inspect-role','inspect-locked-role'].includes(data.action))return json({error:'INVALID_REQUEST'},400);
+ const locked=data.action==='inspect-locked-role';
+ if(locked&&(env.PHASE8B_OWNER_CUTOVER_LOCK!=='locked'||typeof env.PHASE8B_OWNER_CUTOVER_CHECKPOINT!=='string'||!env.PHASE8B_OWNER_CUTOVER_CHECKPOINT))return ownerReadDenied();
  try{
   const authorization=request.headers.get('authorization')||'';
   const m=/^Bearer ([A-Za-z0-9_.-]+)$/.exec(authorization);
@@ -38,7 +40,7 @@ export async function discoverOwnerRole(request,env,db,data){
   }
   const fence={uid:r.owner_uid,epoch:r.authority_epoch,changedAt:r.changed_at,notBefore:finished,deadline:Math.min(start+5,c.exp-1,c.auth_time+299)};
   if(fence.deadline<finished)return ownerReadDenied();
-  const ok=role=>json({mode:'preview-owner-role-diagnostic',role,authorityEpoch:fence.epoch,authorityGranted:false});
+  const ok=role=>json({mode:'preview-owner-role-diagnostic',role,authorityEpoch:fence.epoch,authorityGranted:false,...(locked?{cutoverLocked:true}:{})});
   if(identity.uid===fence.uid){
    const rows=await readOwnerDirectoryRows(db,'SELECT 1 AS matched',[],'',fence);
    return rows?.length===1&&rows[0].matched===1?ok('owner'):ownerReadDenied();

@@ -79,7 +79,10 @@ export async function handleRuntimeOwnerDiagnostic(request,env){
   const fields=Object.keys(data).sort().join(',');
   const proofMode=['diagnostic-proof','draft-write-pilot'].includes(env.PHASE8B_OWNER_AUTHORITY_MODE);
   const inspect=fields==='action'&&data.action==='inspect-owner'&&!proofMode;
-  const issue=proofMode&&fields==='action'&&data.action==='issue-owner-proof';
+  const lockedIssue=proofMode&&fields==='action'&&data.action==='issue-locked-owner-proof'&&
+    env.PHASE8B_OWNER_AUTHORITY_MODE==='draft-write-pilot'&&env.PHASE8B_OWNER_CUTOVER_LOCK==='locked'&&
+    typeof env.PHASE8B_OWNER_CUTOVER_CHECKPOINT==='string'&&!!env.PHASE8B_OWNER_CUTOVER_CHECKPOINT;
+  const issue=proofMode&&fields==='action'&&(data.action==='issue-owner-proof'||lockedIssue);
   const verify=proofMode&&fields==='action,proof'&&data.action==='verify-owner-proof'&&
     typeof data.proof==='string'&&data.proof.length>0&&data.proof.length<=2048;
   if(!inspect&&!issue&&!verify)return ownerMaintenanceResponse();
@@ -90,7 +93,7 @@ export async function handleRuntimeOwnerDiagnostic(request,env){
   if(inspect)return json(safe);
   const proofResult=issue?await issueRuntimeDiagnosticProof(request,env,result):
     await verifyRuntimeDiagnosticProof(request,env,data.proof,result);
-  return proofResult?json({...safe,...proofResult}):denied();
+  return proofResult?json({...safe,...proofResult,...(lockedIssue?{cutoverLocked:true}:{})}):denied();
 }
 
 // Server-only: a proof by itself never grants a write. This context is valid

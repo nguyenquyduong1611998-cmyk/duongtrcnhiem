@@ -1,5 +1,5 @@
 {
-  "base": "1ef87e397ae184e8487a8f629851e1c888467c50",
+  "base": "fe750e16c3b4ca8c90c825618132a92334b63c74",
   "scope": "Tracked files under functions/, src/, serverless/, public/, scripts/ and repository root files; excludes tests/docs and workflow files.",
   "endpoints": [
     {
@@ -34,9 +34,9 @@
       "method": "POST",
       "principal": "fixed-owner-or-candidate",
       "effect": "mixed",
-      "actions": "create/status/cancel/accept/transfer (independently default-OFF, explicit confirmation)",
+      "actions": "create/status/cancel/accept/transfer (independently default-OFF, explicit confirmation); prepare-transfer (locked read-only, proof required)",
       "gate": "fence create/cancel and bind acceptance/consumption to tenure",
-      "diagnosticMode": "Current-tenure nomination consent and separate locked transfer pilot; current Owner proof, fresh candidate Firebase lookup, exact nomination snapshot and atomic PR124 receipt/authority CAS; old checkpoint intentionally denies subsequent Owner requests until independently reviewed checkpoint update. PR131 requires exact independently retained operator reservation bound to prior checkpoint, operation, nomination, candidate and acceptance timestamp; offline recovery only. PR132 permits return of bootstrap UID only under a fresh locked successor nomination, exact independent reservation and separately applied trigger migration; nomination limit scoped to current tenure; epoch cap retained. PR136 default-OFF isolated Owner role management UI, fresh locked proof for Owner actions, explicit locked-only candidate consent routes (no Owner proof), separate signed Observer approval, current-tenure management. No transfer UI or activation."
+      "diagnosticMode": "Current-tenure nomination consent and separate locked transfer pilot; current Owner proof, fresh candidate Firebase lookup, exact nomination snapshot and atomic PR124 receipt/authority CAS; old checkpoint intentionally denies subsequent Owner requests until independently reviewed checkpoint update. PR131 requires exact independently retained operator reservation bound to prior checkpoint, operation, nomination, candidate and acceptance timestamp; offline recovery only. PR132 permits return of bootstrap UID only under a fresh locked successor nomination, exact independent reservation and separately applied trigger migration; nomination limit scoped to current tenure; epoch cap retained. PR136 default-OFF isolated Owner role management UI, fresh locked proof for Owner actions, explicit locked-only candidate consent routes (no Owner proof), separate signed Observer approval, current-tenure management. No transfer UI or activation. PR137 adds locked read-only prepare-transfer action with current nomination, candidate account/revocation and final SQL snapshot fence checks. Independent reservation readiness only, no checkpoint disclosure. Separately default-OFF Owner transfer UI, exact one-shot receipt validation and session closure on recorded or uncertain commit. No automatic checkpoint update, retry or activation."
     },
     {
       "path": "functions/api/auth/admin/preview-role.js",
@@ -281,7 +281,7 @@
     "functions/_shared/phase8b-owner-cutover-lock.mjs": "c5bea88a32bc38cbb9319966173e0399828e5620",
     "functions/_shared/phase8b-owner-directory-results-read.mjs": "544093ff8a9b88f8e5f0dbeaee4ea2396e3f7518",
     "functions/_shared/phase8b-owner-invite-tenure.mjs": "94bfdab71bcb5856ec175343d9f97eb535503503",
-    "functions/_shared/phase8b-owner-nomination-tenure.mjs": "349c55afe5cc4a0c8f90d7329fa0d4edf7630cbb",
+    "functions/_shared/phase8b-owner-nomination-tenure.mjs": "5b948c1b31325f193b48380672d142ab3830b852",
     "functions/_shared/phase8b-owner-nominations.mjs": "2cb977e9c919e1ff93ae17c77a4fa7b35ad50c35",
     "functions/_shared/phase8b-owner-observer-management.mjs": "584547d02286726143a899def1b7677af217b2ef",
     "functions/_shared/phase8b-owner-role-discovery.mjs": "bdfc0e12c41b343d1aa2a815d2c7c3be306f06e7",
@@ -456,12 +456,14 @@
     "src/utils/phase12bOwnerWorkspace.mjs": "cc77d34033b26ca8738e2824c1547e9f58ccc7a9",
     "src/components/Phase12bOwnerWorkspace.tsx": "af9779524553c3b52f44a2e3a4c902c04d4f7762",
     "src/utils/phase12bOwnerPanelContext.ts": "9cb01f0f1c0d1d8a5d66523673ec85e474e27ab8",
-    "src/utils/phase12bOwnerAdminTransport.mjs": "7b6f9a51f4ba38e46d8645a55cdc8ecd9569833e",
-    "src/components/Phase12bOwnerAdminPanel.tsx": "81294b9aca827b566d1d84bf75996d32a3101688",
+    "src/utils/phase12bOwnerAdminTransport.mjs": "fd4f1c5fc761bbf41f4673716e6a2271df97127c",
+    "src/components/Phase12bOwnerAdminPanel.tsx": "690d4b2942e7705c89510bfaf1cff822f1c097cb",
     "src/utils/phase12bOwnerAccountsClient.mjs": "a01028329dc8aabaee4114c216518f4047552ffa",
     "src/components/Phase12bOwnerAccountsPanel.tsx": "8d344d1924dcd9fdcd27127c176025ed0043b764",
     "src/utils/phase12bOwnerRolesClient.mjs": "019df1b828724a6e94a97abbe2ff8bb1c8b49609",
     "src/components/Phase12bOwnerRolesPanel.tsx": "f44d7da4fa14c5800f2b9b48c650a82abacea964",
-    "src/components/Phase12bCandidateConsentPanel.tsx": "933503005c1c2047929bb2358a2c6870179a4e5a"
+    "src/components/Phase12bCandidateConsentPanel.tsx": "933503005c1c2047929bb2358a2c6870179a4e5a",
+    "src/utils/phase12bOwnerTransferClient.mjs": "8f71ee79cc3bee45c44fbd6b3d8da2acf9e3c6d8",
+    "src/components/Phase12bOwnerTransferPanel.tsx": "40e0765f156edacc764395060ec0d4cdd8b29768"
   }
 }

@@ -1,14 +1,14 @@
 {
   "baseline": "e71041e759e571c2678d2a848d839d536711f1d5",
   "branch": "feature/staging-demo-quiz-pilot",
-  "sourceInventoryBlob": "664e2d8d818ced9b344e9a3bc569bc63f6759c99",
+  "sourceInventoryBlob": "0c2f733fac95a6212c76648ddbad84b4488d86ee",
   "scopeCounts": {
     "root": 17,
     "functions": 67,
     "public": 11,
     "scripts": 13,
     "serverless": 26,
-    "src": 86
+    "src": 88
   },
   "endpointCount": 28,
   "releaseDecision": "NO_GO",
@@ -27,7 +27,7 @@
       "id": "AUTH-02",
       "phase": "12B",
       "status": "BLOCKED",
-      "finding": "PR136 adds independently default-OFF Owner Observer invitation/list/revoke/approval and nomination create/status/cancel UI, separate in-memory candidate acceptance and signed consent, exact locked-only candidate routes and current-tenure filters. Transfer UI/control plane, durable independent checkpoint retention, rollback protection and live device/remote role matrix remain blocked; no activation.",
+      "finding": "PR137 adds default-OFF scoped Owner transfer UI, locked read-only preparation with exact nomination snapshot and candidate revalidation, independent reservation readiness, separately confirmed one-shot transfer and old session closure on recorded or uncertain receipt. Independent durable checkpoint/control plane, deployment rollback defense, actual remote transfer and live device/role matrix remain blocked; no activation.",
       "evidence": "functions/api/phase9/admin/exam-drafts.js",
       "exit": "role matrix, owner transfer/revocation and stale token denial across every route"
     },
@@ -97,5 +97,5 @@
     }
   ],
   "originalSourceInventoryBlob": "8172ba07d13b2724f258dccf96c8e0948364efc6",
-  "inventoryReviewedAtBase": "1ef87e397ae184e8487a8f629851e1c888467c50"
+  "inventoryReviewedAtBase": "fe750e16c3b4ca8c90c825618132a92334b63c74"
 }

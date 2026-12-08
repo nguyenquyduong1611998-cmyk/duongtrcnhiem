@@ -915,3 +915,52 @@ test('retained cutover lock or checkpoint prevents legacy fallback at all 15 act
    assert.deepEqual(f.snapshot(),snap);
   }finally{lookupMock=null;f.sqlite.close();}
  });
+
+ import {requestTransferPreparation,decodeTransferIntent,transferBody,dispatchPreparedTransfer} from '../src/utils/phase12bOwnerTransferClient.mjs';
+ test('PR137 actual signed HTTP prepare and reserved commit through scoped client; old session closes and checkpoint recovery remains independent',async()=>{
+  const f=await lockedFixture();try{
+   const {body,candidate}=await acceptedNomination(f),config=await config131(f,body),reservation=await reservation131(f,body);
+   const preparation={action:'prepare-transfer',nominationId:body.nominationId,operationId:body.operationId};
+   const before=f.snapshot();
+   dualLookup(f);const unready=await f.call(nominationRoute,root,{...preparation,proof:body.proof});assert.equal(unready.status,200);assert.equal((await unready.json()).reservationReady,false);
+   dualLookup(f);const wrong=await f.call(nominationRoute,root,{...preparation,proof:body.proof},{...config,PHASE8B_OWNER_TRANSFER_RESERVATION:'mismatch'});assert.equal(wrong.status,200);assert.equal((await wrong.json()).reservationReady,false);
+   assert.deepEqual(f.snapshot(),before);
+   const outcomes=[],calls=[];let closed=0;
+   const session=new AbortController();
+   const send=createOwnerAdminTransport({enabled:()=>true,rolesEnabled:()=>true,transferEnabled:()=>true,isCurrent:()=>true,getToken:async()=>root,epoch:1,sessionSignal:session.signal,onInvalidate:()=>{closed++;},onTransferOutcome:x=>outcomes.push(x),
+    send:async(path,init)=>{const p=JSON.parse(init.body);calls.push(p.action);assert.equal(new Headers(init.headers).get('authorization'),'Bearer '+root);dualLookup(f);return f.call('functions'+path+'.js',root,p,config);}});
+   const args={getToken:async()=>root,isCurrent:()=>true,signal:session.signal,send};
+   const intent=decodeTransferIntent(await requestTransferPreparation({...args,body:preparation}),preparation,1,ADMIN_UID,Math.floor(Date.now()/1000));
+   assert.equal(intent.reservationReady,true);assert.deepEqual(f.snapshot(),before);assert.equal(closed,0);
+   const commit=transferBody(intent,'TRANSFER_OWNER',Math.floor(Date.now()/1000));
+   await dispatchPreparedTransfer({...args,body:commit});
+   assert.equal(closed,1);assert.deepEqual(outcomes,[{status:'recorded',operationId:body.operationId,nominationId:body.nominationId,authorityEpoch:2}]);
+   assert.deepEqual(calls,['inspect-locked-role','issue-locked-owner-proof','prepare-transfer','inspect-locked-role','inspect-locked-role','issue-locked-owner-proof','transfer']);
+   const after=f.snapshot();await assert.rejects(()=>dispatchPreparedTransfer({...args,body:commit}));assert.deepEqual(f.snapshot(),after);
+   f.account(ADMIN_UID);assert.equal((await f.call(phase7Route,root,issueBody)).status,403);
+   f.account(next,{email:candidateEmail});assert.equal((await f.call(phase7Route,candidate,issueBody)).status,403);
+   const recovered=await recoverCheckpoint131(reservation,history131(f));assert.ok(recovered);assert.equal(recovered.configurationChanged,false);assert.equal(recovered.authorityGranted,false);
+   assert.equal(f.counts().wrong,0);assert.deepEqual(f.sqlite.prepare('PRAGMA foreign_key_check').all(),[]);
+  }finally{lookupMock=null;f.sqlite.close();}
+ });
+ test('PR137 preparation denies candidate, bad checkpoint, revoked nominee and changed consent; no receipt or authority write',async()=>{
+  const f=await lockedFixture();try{
+   const {body,candidate}=await acceptedNomination(f),config=await config131(f,body);
+   const prep={action:'prepare-transfer',nominationId:body.nominationId,operationId:body.operationId,proof:body.proof};
+   const before=f.snapshot();
+   for(const over of [{PHASE8B_OWNER_CUTOVER_LOCK:'off'},{PHASE8B_OWNER_CUTOVER_CHECKPOINT:'bad'}]){
+    dualLookup(f);assert.equal((await f.call(nominationRoute,root,prep,{...config,...over})).status,403);
+   }
+   dualLookup(f);assert.equal((await f.call(nominationRoute,candidate,prep,config)).status,403);
+   for(const over of [{disabled:true},{email:'changed@example.invalid'},{emailVerified:false},{validSince:String(body.acceptedAt)}]){
+    dualLookup(f,over);assert.equal((await f.call(nominationRoute,root,prep,config)).status,403);
+   }
+   assert.deepEqual(f.snapshot(),before);
+   dualLookup(f);const original=lookupMock;
+   lookupMock=async(url,init)=>{const r=await original(url,init);if(url===lookupUrl&&JSON.parse(init.body).localId[0]===next)f.sqlite.prepare("UPDATE preview_owner_nominations SET state='cancelled' WHERE nomination_id=?").run(body.nominationId);return r;};
+   assert.equal((await f.call(nominationRoute,root,prep,config)).status,409);
+   assert.equal(f.sqlite.prepare('SELECT count(*) n FROM preview_owner_transfer_receipts').get().n,0);
+   assert.equal(f.sqlite.prepare('SELECT authority_epoch FROM preview_owner_authority').get().authority_epoch,1);
+   assert.equal(f.counts().wrong,0);
+  }finally{lookupMock=null;f.sqlite.close();}
+ });

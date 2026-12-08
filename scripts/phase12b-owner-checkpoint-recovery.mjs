@@ -17,14 +17,14 @@ function parseCheckpoint(raw){
  const parts=raw.split(':');if(parts.length!==4)return null;
  const [e,u,c,d]=parts,epoch=Number(e),changedAt=Number(c);
  if(!pos(epoch)||epoch>100||String(epoch)!==e||!uid(u)||!pos(changedAt)||String(changedAt)!==c||!hash(d)||
-    (epoch===1?u!==ADMIN_UID:u===ADMIN_UID))return null;
+    (epoch===1&&u!==ADMIN_UID))return null;
  return {epoch,uid:u,changedAt,historyDigest:d};
 }
 function parseReservation(value){
  if(!Array.isArray(value)||value.length!==6||value[0]!==tag)return null;
  const [,checkpoint,operationId,nominationId,candidateUid,acceptedAt]=value,prior=parseCheckpoint(checkpoint);
  if(!prior||prior.epoch>=100||!id(operationId)||!id(nominationId)||!uid(candidateUid)||
-    candidateUid===prior.uid||candidateUid===ADMIN_UID||!pos(acceptedAt)||acceptedAt<=prior.changedAt)return null;
+    candidateUid===prior.uid||(candidateUid===ADMIN_UID&&prior.epoch<2)||!pos(acceptedAt)||acceptedAt<=prior.changedAt)return null;
  return {prior,checkpoint,operationId,nominationId,candidateUid,acceptedAt};
 }
 async function inspect(rows){

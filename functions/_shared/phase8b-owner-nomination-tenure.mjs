@@ -33,7 +33,7 @@ async function commitOwnerTransfer(request,env,db,data){
   return ownerReadDenied(); // Preserve pre-PR130 denial contract, no SQL or auth.
  const fields=['action','nominationId','candidateUid','acceptedAt','operationId','confirmation'];
  if(!exact(data,[...fields,'proof'])||!validId(data.nominationId)||!validId(data.operationId)||
-    !uidOK(data.candidateUid)||data.candidateUid===ADMIN_UID||!positive(data.acceptedAt)||
+    !uidOK(data.candidateUid)||!positive(data.acceptedAt)||
     data.confirmation!=='TRANSFER_OWNER')return invalid();
  // Independently retained operator reservation, never supplied by the browser
  // or inferred from D1. The exact prior checkpoint and consent are bound.
@@ -43,7 +43,7 @@ async function commitOwnerTransfer(request,env,db,data){
  const v=await verifyOwnerDirectoryRead(request,env,data,{transfer:fields});
  if(!v)return ownerReadDenied();
  const {payload:p,fence}=v,args=ownerDraftFenceBindings(fence);
- if(!args||fence.epoch>=100||p.candidateUid===fence.uid)return blocked();
+ if(!args||fence.epoch>=100||p.candidateUid===fence.uid||(p.candidateUid===ADMIN_UID&&fence.epoch<2))return blocked();
  const rows=await readOwnerDirectoryRows(db,
    `SELECT nomination_id,candidate_uid,state,created_at,accepted_at,expires_at,code_hash,email_hash
     FROM preview_owner_nominations WHERE nomination_id=? AND nominated_by=?
@@ -98,7 +98,7 @@ export async function handleOwnerTenureNomination(request,env,db,data){
  if(data?.action==='transfer')return commitOwnerTransfer(request,env,db,data);
  if(data?.action==='accept'){
   if(!exact(data,['action','nominationId','code','tenure'])||!validId(data.nominationId)||!validCode(data.code)||!validTenure(data.tenure))return invalid();
-  const t=data.tenure,a=await candidateContext(request,env,t,true);
+  const t=data.tenure,a=await candidateContext(request,env,t,true,'owner-nomination');
   if(!a)return ownerReadDenied();
   const r=await db.prepare(`UPDATE preview_owner_nominations SET state='accepted',candidate_uid=?,accepted_at=unixepoch()
     WHERE nomination_id=? AND nominated_by=? AND state='pending' AND created_at>? AND expires_at>unixepoch()
@@ -117,9 +117,9 @@ export async function handleOwnerTenureNomination(request,env,db,data){
   const tenure={ownerUid:fence.uid,epoch:fence.epoch,changedAt:fence.changedAt},nominationId=hex(random(16)),code=encodeB64(random(32));
   const r=await db.prepare(`INSERT INTO preview_owner_nominations(nomination_id,code_hash,email_hash,nominated_by,created_at,expires_at)
     SELECT ?,?,?,?,unixepoch(),unixepoch()+1800
-    WHERE NOT EXISTS(SELECT 1 FROM preview_owner_nominations WHERE nominated_by=? AND state IN ('pending','accepted') AND expires_at>unixepoch())
+    WHERE NOT EXISTS(SELECT 1 FROM preview_owner_nominations WHERE nominated_by=? AND created_at>? AND state IN ('pending','accepted') AND expires_at>unixepoch())
     AND ${OWNER_FENCE} AND unixepoch()>?`)
-    .bind(nominationId,await digest('code',nominationId,tenure,code),await digest('email',nominationId,tenure,address),fence.uid,fence.uid,...args,fence.changedAt).run();
+    .bind(nominationId,await digest('code',nominationId,tenure,code),await digest('email',nominationId,tenure,address),fence.uid,fence.uid,fence.changedAt,...args,fence.changedAt).run();
   return changed(r)?ok({nominationId,code,tenure,state:'pending',ttlSeconds:1800}):blocked();
  }
  if(!validId(payload.nominationId))return invalid();

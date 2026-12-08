@@ -5,6 +5,7 @@ import stagingConfig from '../../firebase-staging-config.json';
 import {auth,IS_FIREBASE_STAGING} from '../firebase';
 import {isLegacyFirestorePausedNow} from '../utils/phase8bLegacyFirestorePause';
 import {needsPreviewSafariNow} from '../utils/phase8bIosGoogleAuth';
+import {Phase12bCandidateConsentPanel} from './Phase12bCandidateConsentPanel';
 import {Phase12bOwnerAdminPanel} from './Phase12bOwnerAdminPanel';
 import {Phase8bSafariGoogleHelp} from './Phase8bSafariGoogleHelp';
 import {ownerWorkspaceEnabled,readOwnerWorkspace} from '../utils/phase12bOwnerWorkspace.mjs';
@@ -70,5 +71,6 @@ export function Phase12bOwnerWorkspace({disabled}:{disabled:boolean}){
   </div>}
   {notice&&<p role="status" className="text-xs">{notice}</p>}
   <Phase12bOwnerAdminPanel disabled={disabled||busy}/>
+  <Phase12bCandidateConsentPanel disabled={disabled||busy}/>
  </section>;
 }

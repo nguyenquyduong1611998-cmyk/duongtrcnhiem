@@ -238,3 +238,66 @@ test('PR135 account result never delivered after epoch changes; gate and observe
  const o=mock134([response134(role133('observer'))],{accountsEnabled:()=>true});await assert.rejects(()=>o.send(unit135,init134({action:'create'})));assert.equal(o.calls.length,1);
  let on=true;const g=mock134([()=>{on=false;return response134(role133());}],{accountsEnabled:()=>on});await assert.rejects(()=>g.send(demo135,init134({action:'list'})));assert.equal(g.calls.length,1);
 });
+
+import {ownerRolesEnabled} from '../src/utils/phase12bOwnerAdminTransport.mjs';
+import {candidateConsentEnabled,parseCandidatePackage,decodeRoleCreated,decodeRoleStatus,decodeObserverList,decodeRoleMutation,requestOwnerRoles,requestCandidateConsent} from '../src/utils/phase12bOwnerRolesClient.mjs';
+const invite136='/api/auth/admin/preview-invite',nom136='/api/auth/admin/preview-owner-nomination',obs136='/api/auth/admin/preview-observers';
+const id136='a'.repeat(32),tenure136={ownerUid:'futureOwner',epoch:2,changedAt:900};
+const pack136={kind:'invite',id:id136,code:'x'.repeat(43),tenure:tenure136};
+const im136='preview-owner-invite-tenure-pilot',nm136='preview-owner-nomination-tenure-pilot',om136='preview-google-observer-management';
+const candidate136={host:host133,staging:true,paused:true,flag:'true',rolesFlag:'true',package:pack136,prepare:false,getToken:async()=>'candidate-token',isCurrent:()=>true,signal:new AbortController().signal,clock:()=>1000};
+test('PR136 distinct default-off Owner and candidate gates; separate isolated Auth, no transfer or persistent secret',()=>{
+ assert.equal(ownerRolesEnabled(host133,true,true,'true','true','true'),true);
+ assert.equal(ownerRolesEnabled(host133,true,true,'true','true',undefined),false);
+ assert.equal(candidateConsentEnabled(host133,true,true,'true','true'),true);
+ for(const a of [[host133,true,true,'true',undefined],[host133,true,false,'true','true'],[host133+'.evil',true,true,'true','true']])assert.equal(candidateConsentEnabled(...a),false);
+ const ui=read('src/components/Phase12bOwnerRolesPanel.tsx'),c=read('src/components/Phase12bCandidateConsentPanel.tsx');
+ assert.match(ui,/send:context.send/);assert.match(ui,/expectedGrantedAt:x.grantedAt/);
+ assert.match(c,/inMemoryPersistence,popupRedirectResolver:browserPopupRedirectResolver/);assert.match(c,/await signOut\(secondary\)/);
+ assert.match(c,/await deleteApp\(app\)/);assert.match(c,/type="checkbox" checked=\{consent\}/);
+ assert.doesNotMatch(ui+c,/action:'transfer'|localStorage|sessionStorage|console\.log/);
+});
+test('PR136 exact tenure package and Owner receipt; no authority, wrong epoch or legacy receipt accepted',()=>{
+ const d={mode:im136,authorityGranted:false,inviteId:id136,code:pack136.code,tenure:tenure136,state:'pending',ttlSeconds:1800};
+ assert.deepEqual(decodeRoleCreated('invite',d,2,'futureOwner'),pack136);
+ const {inviteId,...rest}=d;assert.equal(decodeRoleCreated('nomination',{...rest,mode:nm136,nominationId:id136},2,'futureOwner').kind,'nomination');
+ for(const x of [{...d,authorityGranted:true},{...d,tenure:{...tenure136,epoch:3}},{...d,proof:'leak'},{...d,mode:'preview-google-observer-invite'}])assert.throws(()=>decodeRoleCreated('invite',x,2,'futureOwner'));
+ assert.deepEqual(parseCandidatePackage(JSON.stringify(pack136)),pack136);
+ assert.throws(()=>parseCandidatePackage(JSON.stringify({...pack136,proof:'leak'})));
+});
+test('PR136 strict observer pagination and revoke receipt; accepted nomination is never a grant',()=>{
+ const row={uid:'observerA',role:'observer',active:true,grantedAt:950};
+ assert.deepEqual(decodeObserverList({mode:om136,observers:[row],nextAfterUid:null}).rows,[{uid:'observerA',active:true,grantedAt:950}]);
+ assert.throws(()=>decodeObserverList({mode:om136,observers:[row,row],nextAfterUid:null}));
+ assert.throws(()=>decodeObserverList({mode:om136,observers:[row],nextAfterUid:'observerA'}));
+ assert.equal(decodeRoleMutation('observer',{action:'revoke',uid:'observerA',expectedGrantedAt:950},{...row,mode:om136,active:false}),true);
+ assert.throws(()=>decodeRoleMutation('observer',{action:'revoke',uid:'observerA',expectedGrantedAt:951},{...row,mode:om136,active:false}));
+ const status={mode:nm136,authorityGranted:false,nominationId:id136,state:'accepted',candidateUid:'observerA',expiresAt:1200,acceptedAt:980,expired:false};
+ assert.equal(decodeRoleStatus('nomination',id136,status).state,'accepted');
+ assert.throws(()=>decodeRoleStatus('nomination',id136,{...status,authorityGranted:true}));
+});
+test('PR136 Owner transport excludes candidate and transfer actions, malformed approval and disabled roles',async()=>{
+ const off=mock134([]);await assert.rejects(()=>off.send(invite136,init134({action:'create',email:'a@example.invalid'})));
+ const f=mock134([],{rolesEnabled:()=>true});
+ for(const [path,body] of [[nom136,{action:'transfer',nominationId:id136}],[invite136,{action:'accept-locked',inviteId:id136}],[invite136,{action:'approve',inviteId:id136,consent:'bad'}],[obs136,{action:'revoke',uid:'observerA'}],[nom136,{action:'create',email:'not an email'}],[invite136,{action:'status',inviteId:id136,proof:'fake'}]])await assert.rejects(()=>f.send(path,init134(body)));
+ assert.equal(f.calls.length,0);assert.equal(off.calls.length,0);
+ const a=mock134([response134(role133()),response134(proof133),response134({mode:om136,observers:[],nextAfterUid:null}),response134(role133())],{rolesEnabled:()=>true});
+ await requestOwnerRoles({kind:'observer',body:{action:'list',afterUid:''},getToken:async()=>'mock-token',isCurrent:()=>true,signal:new AbortController().signal,send:a.send});
+ assert.deepEqual(a.calls.map(x=>x.body.action),['inspect-locked-role','issue-locked-owner-proof','list','inspect-locked-role']);
+});
+test('PR136 candidate exact locked-only action and no Owner proof; signed consent separate and time bounded',async()=>{
+ const calls=[],send=async(path,init)=>{const body=JSON.parse(init.body);calls.push({path,body,token:new Headers(init.headers).get('authorization')});return response134(body.action==='prepare-locked-approval'?{mode:im136,authorityGranted:false,inviteId:id136,consent:'signed.consent',expiresAt:1080}:{mode:im136,authorityGranted:false,inviteId:id136,state:'accepted'});};
+ assert.equal((await requestCandidateConsent({...candidate136,send})).state,'accepted');
+ assert.equal((await requestCandidateConsent({...candidate136,prepare:true,send})).consent,'signed.consent');
+ assert.deepEqual(calls.map(x=>x.body.action),['accept-locked','prepare-locked-approval']);
+ assert.ok(calls.every(x=>x.token==='Bearer candidate-token'&&!Object.hasOwn(x.body,'proof')));
+ await assert.rejects(()=>requestCandidateConsent({...candidate136,prepare:true,package:{...pack136,kind:'nomination'},send}));
+ await assert.rejects(()=>requestCandidateConsent({...candidate136,rolesFlag:undefined,send}));
+ assert.equal(calls.length,2);
+});
+test('PR136 never return stale signed consent or unexpected grant; no automatic candidate retry',async()=>{
+ for(const response of [{mode:im136,authorityGranted:true,inviteId:id136,state:'accepted'},{mode:im136,authorityGranted:false,inviteId:id136,consent:'signed.consent',expiresAt:1000}]){
+  let calls=0;await assert.rejects(()=>requestCandidateConsent({...candidate136,prepare:!!response.consent,send:async()=>{calls++;return response134(response);}}));assert.equal(calls,1);
+ }
+ let current=true;await assert.rejects(()=>requestCandidateConsent({...candidate136,isCurrent:()=>current,send:async()=>{current=false;return response134({mode:im136,authorityGranted:false,inviteId:id136,state:'accepted'});}}));
+});

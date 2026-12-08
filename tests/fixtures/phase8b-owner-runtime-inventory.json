@@ -1,5 +1,5 @@
 {
-  "base": "17c6dae72182da6694ec8cb15bd1906da0a7c128",
+  "base": "1ef87e397ae184e8487a8f629851e1c888467c50",
   "scope": "Tracked files under functions/, src/, serverless/, public/, scripts/ and repository root files; excludes tests/docs and workflow files.",
   "endpoints": [
     {
@@ -18,7 +18,7 @@
       "effect": "mixed",
       "actions": "create/status/cancel/approve/accept",
       "gate": "fence owner mutations; candidate acceptance bound to tenure; observer grants atomic",
-      "diagnosticMode": "Owner tenure invitation pilot, independently gated candidate consent and atomic Observer approval; recheck current account/email and epoch/deadline; no activation until rollback and discovery policy reviewed Original UID remains ineligible for Observer consent; PR132 exception applies only to Owner nomination."
+      "diagnosticMode": "Owner tenure invitation pilot, independently gated candidate consent and atomic Observer approval; recheck current account/email and epoch/deadline; no activation until rollback and discovery policy reviewed Original UID remains ineligible for Observer consent; PR132 exception applies only to Owner nomination. PR136 default-OFF isolated Owner role management UI, fresh locked proof for Owner actions, explicit locked-only candidate consent routes (no Owner proof), separate signed Observer approval, current-tenure management. No transfer UI or activation."
     },
     {
       "path": "functions/api/auth/admin/preview-observers.js",
@@ -27,7 +27,7 @@
       "effect": "mixed",
       "actions": "list/revoke",
       "gate": "fence revocation; determine observer tenure policy",
-      "diagnosticMode": "independent Owner observer-management pilot: grantor-scoped list and conditional revocation only"
+      "diagnosticMode": "independent Owner observer-management pilot: grantor-scoped list and conditional revocation only PR136 default-OFF isolated Owner role management UI, fresh locked proof for Owner actions, explicit locked-only candidate consent routes (no Owner proof), separate signed Observer approval, current-tenure management. No transfer UI or activation."
     },
     {
       "path": "functions/api/auth/admin/preview-owner-nomination.js",
@@ -36,7 +36,7 @@
       "effect": "mixed",
       "actions": "create/status/cancel/accept/transfer (independently default-OFF, explicit confirmation)",
       "gate": "fence create/cancel and bind acceptance/consumption to tenure",
-      "diagnosticMode": "Current-tenure nomination consent and separate locked transfer pilot; current Owner proof, fresh candidate Firebase lookup, exact nomination snapshot and atomic PR124 receipt/authority CAS; old checkpoint intentionally denies subsequent Owner requests until independently reviewed checkpoint update. PR131 requires exact independently retained operator reservation bound to prior checkpoint, operation, nomination, candidate and acceptance timestamp; offline recovery only. PR132 permits return of bootstrap UID only under a fresh locked successor nomination, exact independent reservation and separately applied trigger migration; nomination limit scoped to current tenure; epoch cap retained."
+      "diagnosticMode": "Current-tenure nomination consent and separate locked transfer pilot; current Owner proof, fresh candidate Firebase lookup, exact nomination snapshot and atomic PR124 receipt/authority CAS; old checkpoint intentionally denies subsequent Owner requests until independently reviewed checkpoint update. PR131 requires exact independently retained operator reservation bound to prior checkpoint, operation, nomination, candidate and acceptance timestamp; offline recovery only. PR132 permits return of bootstrap UID only under a fresh locked successor nomination, exact independent reservation and separately applied trigger migration; nomination limit scoped to current tenure; epoch cap retained. PR136 default-OFF isolated Owner role management UI, fresh locked proof for Owner actions, explicit locked-only candidate consent routes (no Owner proof), separate signed Observer approval, current-tenure management. No transfer UI or activation."
     },
     {
       "path": "functions/api/auth/admin/preview-role.js",
@@ -280,10 +280,10 @@
     "functions/_shared/phase8b-owner-authority-shadow.mjs": "46115900f2865df954df93d0dc2daf590fa35391",
     "functions/_shared/phase8b-owner-cutover-lock.mjs": "c5bea88a32bc38cbb9319966173e0399828e5620",
     "functions/_shared/phase8b-owner-directory-results-read.mjs": "544093ff8a9b88f8e5f0dbeaee4ea2396e3f7518",
-    "functions/_shared/phase8b-owner-invite-tenure.mjs": "e1b5fd70de7e11b2827fa7c174a92bc7ff32d63e",
+    "functions/_shared/phase8b-owner-invite-tenure.mjs": "94bfdab71bcb5856ec175343d9f97eb535503503",
     "functions/_shared/phase8b-owner-nomination-tenure.mjs": "349c55afe5cc4a0c8f90d7329fa0d4edf7630cbb",
     "functions/_shared/phase8b-owner-nominations.mjs": "2cb977e9c919e1ff93ae17c77a4fa7b35ad50c35",
-    "functions/_shared/phase8b-owner-observer-management.mjs": "06233d8666d9bbaa4bfa816572ecf5a11f2b5879",
+    "functions/_shared/phase8b-owner-observer-management.mjs": "584547d02286726143a899def1b7677af217b2ef",
     "functions/_shared/phase8b-owner-role-discovery.mjs": "bdfc0e12c41b343d1aa2a815d2c7c3be306f06e7",
     "functions/_shared/phase8b-owner-runtime-account.mjs": "3bdef8667848685e450b91e98b298a5e100172dd",
     "functions/_shared/phase8b-owner-runtime-diagnostic.mjs": "8756a7ddfbabb0deebe651cb46eaba86ba1300fe",
@@ -294,9 +294,9 @@
     "functions/_shared/staging-db-binding.mjs": "2fe938628f44d3cb556126d84d701def59e30193",
     "functions/_shared/synthetic-quiz.mjs": "3a99ff3a02d82709f182ddbfea7dea56602e35ad",
     "functions/api/auth/admin/demo.js": "3c8012a36f9ff0e94ddc0952dddebc9c2ae87928",
-    "functions/api/auth/admin/preview-invite.js": "3b4acccee4950b26131739bd4f142c12d713622e",
+    "functions/api/auth/admin/preview-invite.js": "44b966f96a9bfc5ab366d967c269c3e0290d032c",
     "functions/api/auth/admin/preview-observers.js": "5300171265564f3aa7a508662ed9308eb978843e",
-    "functions/api/auth/admin/preview-owner-nomination.js": "0ca7db00408ab954211cb8c062900fb4f6189963",
+    "functions/api/auth/admin/preview-owner-nomination.js": "85ccdfd0e4e618b1095cf5c8998955abc2146966",
     "functions/api/auth/admin/preview-role.js": "22a4f070cb091db891048f2628df354968692689",
     "functions/api/auth/admin/unit-accounts.js": "1d728b8ff350ba917960fc87895135dcd2e1b85f",
     "functions/api/auth/status.js": "0b72761e44e60ee51c3da04ec0b39fe857b1f25b",
@@ -454,11 +454,14 @@
     "scripts/phase12b-owner-checkpoint-recovery.mjs": "128e70023752efb4be6d4a07ff35fcb95af7e6c6",
     "serverless/d1-phase12b-preview-owner-return.sql": "917ee1584743d6333ad10910b5f4964f7fa2ad30",
     "src/utils/phase12bOwnerWorkspace.mjs": "cc77d34033b26ca8738e2824c1547e9f58ccc7a9",
-    "src/components/Phase12bOwnerWorkspace.tsx": "b5108aaf541f76d401a5f2b10a6956f6c1d1fa72",
+    "src/components/Phase12bOwnerWorkspace.tsx": "af9779524553c3b52f44a2e3a4c902c04d4f7762",
     "src/utils/phase12bOwnerPanelContext.ts": "9cb01f0f1c0d1d8a5d66523673ec85e474e27ab8",
-    "src/utils/phase12bOwnerAdminTransport.mjs": "87bd40e0abf8bf1075ee96c205205a11b0ac12a6",
-    "src/components/Phase12bOwnerAdminPanel.tsx": "76d05168edb0283d94f72dfbe5c2936b6ecdb7eb",
+    "src/utils/phase12bOwnerAdminTransport.mjs": "7b6f9a51f4ba38e46d8645a55cdc8ecd9569833e",
+    "src/components/Phase12bOwnerAdminPanel.tsx": "81294b9aca827b566d1d84bf75996d32a3101688",
     "src/utils/phase12bOwnerAccountsClient.mjs": "a01028329dc8aabaee4114c216518f4047552ffa",
-    "src/components/Phase12bOwnerAccountsPanel.tsx": "8d344d1924dcd9fdcd27127c176025ed0043b764"
+    "src/components/Phase12bOwnerAccountsPanel.tsx": "8d344d1924dcd9fdcd27127c176025ed0043b764",
+    "src/utils/phase12bOwnerRolesClient.mjs": "019df1b828724a6e94a97abbe2ff8bb1c8b49609",
+    "src/components/Phase12bOwnerRolesPanel.tsx": "f44d7da4fa14c5800f2b9b48c650a82abacea964",
+    "src/components/Phase12bCandidateConsentPanel.tsx": "933503005c1c2047929bb2358a2c6870179a4e5a"
   }
 }

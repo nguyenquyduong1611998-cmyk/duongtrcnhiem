@@ -1,14 +1,14 @@
 {
   "baseline": "e71041e759e571c2678d2a848d839d536711f1d5",
   "branch": "feature/staging-demo-quiz-pilot",
-  "sourceInventoryBlob": "f861d355f18dffd5dabaef030d71087f3ef181f5",
+  "sourceInventoryBlob": "664e2d8d818ced9b344e9a3bc569bc63f6759c99",
   "scopeCounts": {
     "root": 17,
     "functions": 67,
     "public": 11,
     "scripts": 13,
     "serverless": 26,
-    "src": 83
+    "src": 86
   },
   "endpointCount": 28,
   "releaseDecision": "NO_GO",
@@ -27,7 +27,7 @@
       "id": "AUTH-02",
       "phase": "12B",
       "status": "BLOCKED",
-      "finding": "PR135 adds separately default-OFF synthetic DEMO/unit account administration to PR134 isolated Owner workspace with strict versioned proof transport and one-time credential handling; locked Phase10 history and active exam protection, managed Firebase credentials remain protected. Observer/invitation/nomination UI, transfer control, independent durable checkpoint retention, rollback protection, live device and remote role matrix remain blocked; no activation.",
+      "finding": "PR136 adds independently default-OFF Owner Observer invitation/list/revoke/approval and nomination create/status/cancel UI, separate in-memory candidate acceptance and signed consent, exact locked-only candidate routes and current-tenure filters. Transfer UI/control plane, durable independent checkpoint retention, rollback protection and live device/remote role matrix remain blocked; no activation.",
       "evidence": "functions/api/phase9/admin/exam-drafts.js",
       "exit": "role matrix, owner transfer/revocation and stale token denial across every route"
     },
@@ -97,5 +97,5 @@
     }
   ],
   "originalSourceInventoryBlob": "8172ba07d13b2724f258dccf96c8e0948364efc6",
-  "inventoryReviewedAtBase": "17c6dae72182da6694ec8cb15bd1906da0a7c128"
+  "inventoryReviewedAtBase": "1ef87e397ae184e8487a8f629851e1c888467c50"
 }

@@ -301,3 +301,55 @@ test('PR136 never return stale signed consent or unexpected grant; no automatic 
  }
  let current=true;await assert.rejects(()=>requestCandidateConsent({...candidate136,isCurrent:()=>current,send:async()=>{current=false;return response134({mode:im136,authorityGranted:false,inviteId:id136,state:'accepted'});}}));
 });
+
+import {ownerTransferEnabled} from '../src/utils/phase12bOwnerAdminTransport.mjs';
+import {validTransferBody,decodeTransferIntent,decodeTransferReceipt,transferBody,requestTransferPreparation,dispatchPreparedTransfer} from '../src/utils/phase12bOwnerTransferClient.mjs';
+const prep137={action:'prepare-transfer',nominationId:'a'.repeat(32),operationId:'b'.repeat(32)};
+const reply137={mode:'preview-owner-nomination-tenure-pilot',authorityGranted:false,receiptRecorded:false,nominationId:prep137.nominationId,operationId:prep137.operationId,candidateUid:'candidate137',ownerUid:'owner137',authorityEpoch:2,changedAt:900,acceptedAt:980,expiresAt:1100,reservationReady:true};
+const intent137=decodeTransferIntent(reply137,prep137,2,'owner137',1000);
+const commit137=transferBody(intent137,'TRANSFER_OWNER',1000);
+const receipt137={mode:reply137.mode,authorityGranted:false,receiptRecorded:true,checkpointUpdateRequired:true,nominationId:prep137.nominationId,operationId:prep137.operationId,authorityEpoch:3};
+test('PR137 explicit transfer gate, isolated Owner panel and no browser checkpoint mutation',()=>{
+ assert.equal(ownerTransferEnabled(host133,true,true,'true','true','true','true'),true);
+ for(const a of [[host133,true,true,'true','true','true',undefined],[host133,true,true,'true','true',undefined,'true'],[host133,true,false,'true','true','true','true'],[host133+'.evil',true,true,'true','true','true','true']])assert.equal(ownerTransferEnabled(...a),false);
+ const panel=read('src/components/Phase12bOwnerTransferPanel.tsx'),parent=read('src/components/Phase12bOwnerAdminPanel.tsx');
+ assert.match(parent,/transferEnabled\(\)&&<Phase12bOwnerTransferPanel/);
+ assert.match(panel,/sent.current=true;await dispatchPreparedTransfer/);assert.match(panel,/window.confirm/);
+ assert.doesNotMatch(panel,/localStorage|sessionStorage|console\.log|PHASE8B_OWNER_CUTOVER_CHECKPOINT|PHASE8B_OWNER_TRANSFER_RESERVATION/);
+});
+test('PR137 exact intent and receipt contracts; no authority, stale tenure or foreign operation',()=>{
+ assert.equal(validTransferBody(prep137),true);assert.equal(validTransferBody(commit137),true);
+ assert.deepEqual(decodeTransferReceipt(receipt137,commit137,2),{operationId:prep137.operationId,nominationId:prep137.nominationId,authorityEpoch:3});
+ for(const d of [{...reply137,authorityGranted:true},{...reply137,receiptRecorded:true},{...reply137,authorityEpoch:3},{...reply137,ownerUid:'other'},{...reply137,expiresAt:1000},{...reply137,proof:'secret'},{...reply137,operationId:'c'.repeat(32)}])assert.throws(()=>decodeTransferIntent(d,prep137,2,'owner137',1000));
+ for(const d of [{...receipt137,authorityGranted:true},{...receipt137,checkpointUpdateRequired:false},{...receipt137,authorityEpoch:2},{...receipt137,operationId:'c'.repeat(32)}])assert.throws(()=>decodeTransferReceipt(d,commit137,2));
+ assert.throws(()=>transferBody({...intent137,reservationReady:false},'TRANSFER_OWNER',1000));
+ assert.throws(()=>transferBody(intent137,'YES',1000));assert.throws(()=>transferBody(intent137,'TRANSFER_OWNER',1100));
+});
+test('PR137 transport denies transfer without independent UI gate or exact fields',async()=>{
+ const f=mock134([],{rolesEnabled:()=>true});await assert.rejects(()=>f.send(nom136,init134(prep137)));await assert.rejects(()=>f.send(nom136,init134(commit137)));assert.equal(f.calls.length,0);
+ const t=mock134([],{rolesEnabled:()=>true,transferEnabled:()=>true});
+ for(const body of [{...commit137,confirmation:'YES'},{...commit137,proof:'fake'},{...commit137,checkpoint:'injected'},{...prep137,consent:'bad'},{...commit137,candidateUid:'student_abc'}])await assert.rejects(()=>t.send(nom136,init134(body)));
+ assert.equal(t.calls.length,0);
+});
+test('PR137 preparation retains final role check and does not close session or dispatch commit',async()=>{
+ const f=mock134([response134(role133()),response134(proof133),response134(reply137),response134(role133())],{rolesEnabled:()=>true,transferEnabled:()=>true});
+ const d=await requestTransferPreparation({body:prep137,getToken:async()=>'mock-token',isCurrent:()=>true,signal:new AbortController().signal,send:f.send});
+ assert.equal(decodeTransferIntent(d,prep137,2,'owner137',1000).reservationReady,true);
+ assert.deepEqual(f.calls.map(x=>x.body.action),['inspect-locked-role','issue-locked-owner-proof','prepare-transfer','inspect-locked-role']);assert.equal(f.invalidations(),0);
+});
+test('PR137 successful transfer closes old session without probing old epoch; receipt only, no repeat',async()=>{
+ const outcomes=[],f=mock134([response134(role133()),response134(proof133),response134(receipt137)],{rolesEnabled:()=>true,transferEnabled:()=>true,onTransferOutcome:x=>outcomes.push(x)});
+ const args={body:commit137,getToken:async()=>'mock-token',isCurrent:()=>true,signal:new AbortController().signal,send:f.send};
+ await dispatchPreparedTransfer(args);
+ assert.deepEqual(f.calls.map(x=>x.body.action),['inspect-locked-role','issue-locked-owner-proof','transfer']);
+ assert.equal(f.invalidations(),1);assert.deepEqual(outcomes,[{status:'recorded',operationId:prep137.operationId,nominationId:prep137.nominationId,authorityEpoch:3}]);
+ await assert.rejects(()=>dispatchPreparedTransfer(args));assert.equal(f.calls.length,3);
+});
+test('PR137 lost, invalid or denied transfer reply closes session and never retries',async()=>{
+ for(const result of [()=>{throw Error('lost');},response134({...receipt137,authorityGranted:true}),response134({error:'ADMIN_AUTH_REQUIRED'},403)]){
+  const outcomes=[],f=mock134([response134(role133()),response134(proof133),result],{rolesEnabled:()=>true,transferEnabled:()=>true,onTransferOutcome:x=>outcomes.push(x)});
+  await assert.rejects(()=>f.send(nom136,init134(commit137)));assert.equal(f.invalidations(),1);assert.equal(f.calls.length,3);
+  assert.deepEqual(outcomes,[{status:'unconfirmed',operationId:prep137.operationId,nominationId:prep137.nominationId}]);
+  await assert.rejects(()=>f.send(nom136,init134(commit137)));assert.equal(f.calls.length,3);
+ }
+});

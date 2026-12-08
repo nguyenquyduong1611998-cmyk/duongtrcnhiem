@@ -22,6 +22,63 @@ function changed(r){
  if(r?.success!==true||![0,1].includes(r.meta?.changes))throw Error('NOMINATION_WRITE_UNCONFIRMED');
  return r.meta.changes===1;
 }
+// Same eligibility and candidate revocation checks for preparation and commit.
+// Preparation does not reserve, write, issue authority, or change configuration.
+async function transferSnapshot(request,env,db,v){
+ const {payload:p,fence}=v,args=ownerDraftFenceBindings(fence);
+ if(!args||fence.epoch>=100)return blocked();
+ const preparing=p.action==='prepare-transfer';
+ const rows=await readOwnerDirectoryRows(db,
+   `SELECT nomination_id,candidate_uid,state,created_at,accepted_at,expires_at,code_hash,email_hash
+    FROM preview_owner_nominations WHERE nomination_id=? AND nominated_by=?
+    AND state='accepted' AND created_at>? AND expires_at=created_at+1800
+    AND accepted_at>=created_at AND accepted_at<=unixepoch() AND expires_at>unixepoch()
+    AND NOT EXISTS(SELECT 1 FROM preview_owner_transfer_receipts r
+      WHERE r.nomination_id=preview_owner_nominations.nomination_id OR r.operation_id=?)`,
+   [p.nominationId,fence.uid,fence.changedAt,p.operationId],'',fence);
+ if(!rows)return ownerReadDenied();
+ if(rows.length!==1)return blocked();
+ const row=rows[0],hex64=x=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x);
+ if(row.nomination_id!==p.nominationId||!uidOK(row.candidate_uid)||row.candidate_uid===fence.uid||
+    (row.candidate_uid===ADMIN_UID&&fence.epoch<2)||row.state!=='accepted'||
+    !positive(row.accepted_at)||!positive(row.created_at)||!positive(row.expires_at)||
+    (!preparing&&(row.candidate_uid!==p.candidateUid||row.accepted_at!==p.acceptedAt))||
+    !hex64(row.code_hash)||!hex64(row.email_hash))return blocked();
+ const account=await readRuntimeOwnerAccount(request,env,row.candidate_uid,true);
+ const t=Math.floor(Date.now()/1000),address=email(account?.email);
+ const tenure={ownerUid:fence.uid,epoch:fence.epoch,changedAt:fence.changedAt};
+ if(!account||account.projectId!==PROJECT_ID||account.uid!==row.candidate_uid||
+    account.disabled!==false||account.emailVerified!==true||!address||
+    !positive(account.validSince)||account.validSince>=row.accepted_at||
+    !positive(account.checkedAt)||account.checkedAt<fence.notBefore||
+    account.checkedAt>t||t>fence.deadline||t<fence.notBefore||
+    await digest('email',p.nominationId,tenure,address)!==row.email_hash)return ownerReadDenied();
+ return {p,fence,args,row};
+}
+const lockedTransferScope=(env,db)=>env.PHASE8B_OWNER_CUTOVER_LOCK==='locked'&&
+ typeof env.PHASE8B_OWNER_CUTOVER_CHECKPOINT==='string'&&!!env.PHASE8B_OWNER_CUTOVER_CHECKPOINT&&db===env.AUTH_DB_PREVIEW;
+const reservationFor=(env,p)=>JSON.stringify(['preview-owner-transfer-reservation-v1',
+ env.PHASE8B_OWNER_CUTOVER_CHECKPOINT,p.operationId,p.nominationId,p.candidateUid,p.acceptedAt]);
+async function prepareOwnerTransfer(request,env,db,data){
+ if(!lockedTransferScope(env,db))return ownerReadDenied();
+ if(!exact(data,['action','nominationId','operationId','proof'])||!validId(data.nominationId)||!validId(data.operationId))return invalid();
+ const v=await verifyOwnerDirectoryRead(request,env,data,{ 'prepare-transfer':['action','nominationId','operationId'] });
+ if(!v)return ownerReadDenied();
+ const checked=await transferSnapshot(request,env,db,v);
+ if(checked instanceof Response)return checked;
+ const {p,fence,row}=checked;
+ // Recheck the exact nomination and SQL fence after the Firebase lookup.
+ const rows=await readOwnerDirectoryRows(db,`SELECT 1 AS matched FROM preview_owner_nominations
+  WHERE nomination_id=? AND nominated_by=? AND candidate_uid=? AND accepted_at=? AND state='accepted'
+  AND created_at=? AND expires_at=? AND code_hash=? AND email_hash=? AND expires_at>unixepoch()
+  AND NOT EXISTS(SELECT 1 FROM preview_owner_transfer_receipts r WHERE r.nomination_id=preview_owner_nominations.nomination_id OR r.operation_id=?)`,
+  [p.nominationId,fence.uid,row.candidate_uid,row.accepted_at,row.created_at,row.expires_at,row.code_hash,row.email_hash,p.operationId],'',fence);
+ if(!rows)return ownerReadDenied();
+ if(rows.length!==1||rows[0].matched!==1)return blocked();
+ const intent={operationId:p.operationId,nominationId:p.nominationId,candidateUid:row.candidate_uid,acceptedAt:row.accepted_at};
+ return ok({...intent,ownerUid:fence.uid,authorityEpoch:fence.epoch,changedAt:fence.changedAt,expiresAt:row.expires_at,
+   receiptRecorded:false,reservationReady:env.PHASE8B_OWNER_TRANSFER_PILOT_ENABLED==='true'&&env.PHASE8B_OWNER_TRANSFER_RESERVATION===reservationFor(env,intent)});
+}
 // Only the current Owner can commit an accepted, current-tenure nomination.
 // A committed receipt intentionally invalidates the old independent checkpoint.
 // Never change environment/checkpoint or claim that the new Owner can log in here.
@@ -37,41 +94,13 @@ async function commitOwnerTransfer(request,env,db,data){
     data.confirmation!=='TRANSFER_OWNER')return invalid();
  // Independently retained operator reservation, never supplied by the browser
  // or inferred from D1. The exact prior checkpoint and consent are bound.
- const reservation=JSON.stringify(['preview-owner-transfer-reservation-v1',
-   env.PHASE8B_OWNER_CUTOVER_CHECKPOINT,data.operationId,data.nominationId,data.candidateUid,data.acceptedAt]);
+ const reservation=reservationFor(env,data);
  if(env.PHASE8B_OWNER_TRANSFER_RESERVATION!==reservation)return ownerReadDenied();
  const v=await verifyOwnerDirectoryRead(request,env,data,{transfer:fields});
  if(!v)return ownerReadDenied();
- const {payload:p,fence}=v,args=ownerDraftFenceBindings(fence);
- if(!args||fence.epoch>=100||p.candidateUid===fence.uid||(p.candidateUid===ADMIN_UID&&fence.epoch<2))return blocked();
- const rows=await readOwnerDirectoryRows(db,
-   `SELECT nomination_id,candidate_uid,state,created_at,accepted_at,expires_at,code_hash,email_hash
-    FROM preview_owner_nominations WHERE nomination_id=? AND nominated_by=?
-    AND candidate_uid=? AND accepted_at=? AND state='accepted'
-    AND created_at>? AND expires_at=created_at+1800
-    AND accepted_at>=created_at AND accepted_at<=unixepoch() AND expires_at>unixepoch()
-    AND NOT EXISTS(SELECT 1 FROM preview_owner_transfer_receipts r
-      WHERE r.nomination_id=preview_owner_nominations.nomination_id OR r.operation_id=?)`,
-   [p.nominationId,fence.uid,p.candidateUid,p.acceptedAt,fence.changedAt,p.operationId],'',fence);
- if(!rows)return ownerReadDenied();
- if(rows.length!==1)return blocked();
- const row=rows[0],hex64=x=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x);
- if(row.nomination_id!==p.nominationId||row.candidate_uid!==p.candidateUid||row.state!=='accepted'||
-    row.accepted_at!==p.acceptedAt||!positive(row.created_at)||!positive(row.expires_at)||
-    !hex64(row.code_hash)||!hex64(row.email_hash))return blocked();
- // Consent is not a perpetual grant. Re-read the candidate from Firebase
- // using the existing separately scoped lookup credential; no candidate JWT
- // is transmitted to the Owner. Require current verified email and no reset
- // or revocation at/after the recorded consent.
- const account=await readRuntimeOwnerAccount(request,env,p.candidateUid,true);
- const t=Math.floor(Date.now()/1000),address=email(account?.email);
- const tenure={ownerUid:fence.uid,epoch:fence.epoch,changedAt:fence.changedAt};
- if(!account||account.projectId!==PROJECT_ID||account.uid!==p.candidateUid||
-    account.disabled!==false||account.emailVerified!==true||!address||
-    !positive(account.validSince)||account.validSince>=row.accepted_at||
-    !positive(account.checkedAt)||account.checkedAt<fence.notBefore||
-    account.checkedAt>t||t>fence.deadline||t<fence.notBefore||
-    await digest('email',p.nominationId,tenure,address)!==row.email_hash)return ownerReadDenied();
+ const checked=await transferSnapshot(request,env,db,v);
+ if(checked instanceof Response)return checked;
+ const {p,fence,args,row}=checked;
  // One conditional INSERT, PR124 triggers perform CAS and protect history.
  // Recheck the exact accepted nomination snapshot and Owner fence in SQL.
  // No replay success: zero changes, ambiguity or trigger errors fail closed.
@@ -96,6 +125,7 @@ async function commitOwnerTransfer(request,env,db,data){
 export async function handleOwnerTenureNomination(request,env,db,data){
  if(!ownerNominationTenurePilot(env)||!db?.prepare)return ownerReadDenied();
  if(data?.action==='transfer')return commitOwnerTransfer(request,env,db,data);
+ if(data?.action==='prepare-transfer')return prepareOwnerTransfer(request,env,db,data);
  if(data?.action==='accept'){
   if(!exact(data,['action','nominationId','code','tenure'])||!validId(data.nominationId)||!validCode(data.code)||!validTenure(data.tenure))return invalid();
   const t=data.tenure,a=await candidateContext(request,env,t,true,'owner-nomination');

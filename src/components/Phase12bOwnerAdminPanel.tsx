@@ -6,11 +6,12 @@ import {auth as primaryAuth,IS_FIREBASE_STAGING} from '../firebase';
 import {isLegacyFirestorePausedNow} from '../utils/phase8bLegacyFirestorePause';
 import {needsPreviewSafariNow} from '../utils/phase8bIosGoogleAuth';
 import {readOwnerWorkspace} from '../utils/phase12bOwnerWorkspace.mjs';
-import {ownerAdminEnabled,ownerAccountsEnabled,ownerRolesEnabled,createOwnerAdminTransport} from '../utils/phase12bOwnerAdminTransport.mjs';
+import {ownerAdminEnabled,ownerAccountsEnabled,ownerRolesEnabled,ownerTransferEnabled,createOwnerAdminTransport} from '../utils/phase12bOwnerAdminTransport.mjs';
 import {OwnerPanelContext,type OwnerPanelContextValue} from '../utils/phase12bOwnerPanelContext';
 import {Phase9QuestionBankImportPanel} from './Phase9QuestionBankImportPanel';
 import {Phase12bOwnerAccountsPanel} from './Phase12bOwnerAccountsPanel';
 import {Phase12bOwnerRolesPanel} from './Phase12bOwnerRolesPanel';
+import {Phase12bOwnerTransferPanel} from './Phase12bOwnerTransferPanel';
 import {Phase10AdminResultsPanel} from './Phase10AdminResultsPanel';
 
 const config=()=>({host:typeof window==='undefined'?'':window.location.hostname,staging:IS_FIREBASE_STAGING,
@@ -18,6 +19,7 @@ const config=()=>({host:typeof window==='undefined'?'':window.location.hostname,
 const enabled=()=>{const c=config();return ownerAdminEnabled(c.host,c.staging,c.paused,c.flag,c.adminFlag);};
 const accountsEnabled=()=>{const c=config();return ownerAccountsEnabled(c.host,c.staging,c.paused,c.flag,c.adminFlag,import.meta.env.VITE_PHASE12B_OWNER_ACCOUNTS_UI);};
 const rolesEnabled=()=>{const c=config();return ownerRolesEnabled(c.host,c.staging,c.paused,c.flag,c.adminFlag,import.meta.env.VITE_PHASE12B_OWNER_ROLES_UI);};
+const transferEnabled=()=>{const c=config();return ownerTransferEnabled(c.host,c.staging,c.paused,c.flag,c.adminFlag,import.meta.env.VITE_PHASE12B_OWNER_ROLES_UI,import.meta.env.VITE_PHASE12B_OWNER_TRANSFER_UI);};
 const ui=(flag:unknown)=>flag==='true';
 type Resources={app:FirebaseApp|null;secondary:Auth|null;abort:AbortController;live:boolean;timer?:number;unsubscribe?:()=>void;unsubscribeSecondary?:()=>void};
 type Session={user:User;epoch:number;context:OwnerPanelContextValue};
@@ -72,7 +74,7 @@ export function Phase12bOwnerAdminPanel({disabled}:{disabled:boolean}){
    if(!current()||result.role!=='owner')throw Error('ADMIN_AUTH_REQUIRED');
    r.unsubscribe=onAuthStateChanged(primaryAuth,u=>{if(u!==original)invalidate(r);});
    r.unsubscribeSecondary=onAuthStateChanged(r.secondary,u=>{if(u!==user)invalidate(r);});
-   const send=createOwnerAdminTransport({enabled,accountsEnabled,rolesEnabled,isCurrent:current,getToken:()=>user.getIdToken(),epoch:result.epoch,sessionSignal:r.abort.signal,onInvalidate:()=>invalidate(r)});
+   const send=createOwnerAdminTransport({enabled,accountsEnabled,rolesEnabled,transferEnabled,onTransferOutcome:outcome=>{if(mounted.current)setNotice((outcome.status==='recorded'?'Máy chủ đã trả biên nhận ghi chuyển giao. Chưa cấp quyền Owner mới; cần đối chiếu lịch sử và cập nhật checkpoint độc lập.':'Kết quả chuyển giao chưa xác định. Không gửi lại; đối chiếu biên nhận và checkpoint độc lập.')+' Mã thao tác: '+outcome.operationId);},isCurrent:current,getToken:()=>user.getIdToken(),epoch:result.epoch,sessionSignal:r.abort.signal,onInvalidate:()=>invalidate(r)});
    if(!current())throw Error('SESSION_CHANGED');
    setSession({user,epoch:result.epoch,context:{auth:r.secondary,send,isCurrent:current}});
    setNotice('Đã xác minh Owner. Mỗi thao tác D1 sẽ được xác minh lại.');
@@ -90,7 +92,7 @@ export function Phase12bOwnerAdminPanel({disabled}:{disabled:boolean}){
  if(!enabled()||needsPreviewSafariNow(IS_FIREBASE_STAGING))return null;
  return <section className="mt-4 border-t pt-3 space-y-2">
   <button type="button" disabled={disabled||busy} onClick={()=>void start()} className="w-full rounded-lg border px-3 py-2 text-sm font-semibold disabled:opacity-50">Mở quản trị Owner (Preview)</button>
-  <p className="text-xs">Phiên quản trị độc lập, tối đa 4 phút từ xác thực Google. Chỉ dữ liệu DEMO. Không có chức năng chuyển giao quyền.</p>
+  <p className="text-xs">Phiên quản trị độc lập, tối đa 4 phút từ xác thực Google. Chỉ Preview. Chuyển giao yêu cầu reservation độc lập; không tự kích hoạt.</p>
   <dialog ref={dialog} aria-label="Quản trị Owner tập trung" className="m-auto max-h-[90dvh] w-[calc(100%_-_1rem)] max-w-6xl overflow-y-auto rounded-xl border bg-white p-4 text-left text-[#152019] shadow-xl backdrop:bg-black/55"
    onCancel={e=>{e.preventDefault();close();}} onClose={()=>{const r=resources.current;if(r)closeResources(r);setSession(null);}}>
    <div className="flex flex-wrap items-center justify-between gap-2">
@@ -106,6 +108,7 @@ export function Phase12bOwnerAdminPanel({disabled}:{disabled:boolean}){
       examManageEnabled={ui(import.meta.env.VITE_PHASE9_EXAM_MANAGE_UI)} examPublicationEnabled={ui(import.meta.env.VITE_PHASE9_EXAM_PUBLICATION_UI)}
       examPolicyEnabled={ui(import.meta.env.VITE_PHASE10_EXAM_POLICY_UI)}/>}
     {rolesEnabled()&&<Phase12bOwnerRolesPanel user={session.user} epoch={session.epoch}/>}
+    {transferEnabled()&&<Phase12bOwnerTransferPanel user={session.user} epoch={session.epoch}/>}
     {accountsEnabled()&&<Phase12bOwnerAccountsPanel user={session.user}/>}
     {ui(import.meta.env.VITE_PHASE10_ADMIN_RESULTS_UI)&&<Phase10AdminResultsPanel user={session.user}/>}
    </OwnerPanelContext.Provider>}

@@ -51,7 +51,7 @@
       "id": "CAP-01",
       "phase": "12C",
       "status": "NOT_CHECKED",
-      "finding": "Local synthetic rehearsals are not live throughput or quota measurements; Phase 10 session limit is 2000. PR candidate adds a bounded local Miniflare rehearsal of current Phase10 handlers; results require exact-head CI. No live throughput measurement.",
+      "finding": "Local synthetic rehearsals are not live throughput or quota measurements; Phase 10 session limit is 2000. PR candidate adds a bounded local Miniflare rehearsal of current Phase10 handlers; results require exact-head CI. No live throughput measurement. PR140 merged 611454b; exact merge CI #1069 all three checks successful, offline Phase10 100-student rehearsal step passed. Publication cap 100 lifetime rows (withdrawn rows retained), session cap 2000, student list cap 100 and admin report cap 2000 require coordinated paged replacement. Candidate offline SQLite pagination rehearsal only; live capacity and retention plan still unverified.",
       "evidence": "functions/_shared/phase10-exam-session.mjs",
       "exit": "measure intended 10–20 concurrency; 30/60/100 offline first, authorized bounded remote test only, review quotas and retention"
     },

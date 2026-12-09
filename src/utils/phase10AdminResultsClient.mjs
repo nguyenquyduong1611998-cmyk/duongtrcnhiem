@@ -37,12 +37,32 @@ export function makeAdminResultsCsv(rows){
  const header=['Học viên DEMO','Trạng thái tài khoản','Đề thi','Mã công bố','Mã phiên','Đã thu hồi','Trạng thái phiên','Số câu','Đã trả lời','Số đúng','Điểm / 10','Lý do nộp','Bắt đầu (UTC)','Hết hạn (UTC)','Nộp (UTC)'];
  return '\uFEFF'+[header,...rows.map(r=>[r.username??'Không còn tài khoản',r.studentActive===null?'Không rõ':r.studentActive?'Hoạt động':'Đã khóa',r.title,r.publicationId,r.sessionId,r.withdrawn?'Có':'Không',r.status==='submitted'?'Đã nộp':r.status==='active'?'Đang thi':'Hết giờ chưa chốt',r.questionCount,r.result?.answeredCount??'',r.result?.correctCount??'',r.result?.score.toFixed(1)??'',r.result?.reason??'',iso(r.startedAt),iso(r.expiresAt),r.result?iso(r.result.submittedAt):''])].map(row=>row.map(cell).join(',')).join('\r\n')+'\r\n';
 }
+/** @typedef {{startedAt:number,sessionId:string}} AdminHistoryCursor */
+/** @typedef {{serverNow:number,rows:ReportRow[],nextCursor:AdminHistoryCursor|null}} AdminHistoryPage */
+const cursorOK=x=>exact(x,'sessionId,startedAt')&&stamp(x.startedAt)&&typeof x.sessionId==='string'&&/^p10_session_[0-9a-f]{32}$/.test(x.sessionId);
+/** @param {any} x @param {AdminHistoryCursor|null} cursor @returns {AdminHistoryPage} */
+export function decodeAdminHistoryPage(x,cursor=null){
+ if(cursor!==null&&!cursorOK(cursor)||!exact(x,'nextCursor,rows,serverNow')||!Array.isArray(x.rows)||x.rows.length>50)return bad();
+ const report=decodeAdminResults({serverNow:x.serverNow,rows:x.rows});
+ let prior=cursor;
+ for(const row of report.rows){if(prior&&!(row.startedAt<prior.startedAt||row.startedAt===prior.startedAt&&row.sessionId>prior.sessionId))return bad();prior=row;}
+ const next=x.nextCursor;
+ if(next!==null&&(!cursorOK(next)||report.rows.length!==50||next.startedAt!==prior?.startedAt||next.sessionId!==prior?.sessionId))return bad();
+ return {...report,nextCursor:next};
+}
 export async function requestPhase10AdminResults({getToken,isCurrent,signal,send=globalThis.fetch}){
+ return decodeAdminResults(await requestAdminReport({getToken,isCurrent,signal,send,body:{action:'results-list'},limit:4194304}));
+}
+export async function requestAdminHistoryPage({getToken,isCurrent,signal,send=globalThis.fetch,cursor=null}){
+ if(cursor!==null&&!cursorOK(cursor))return bad();
+ return decodeAdminHistoryPage(await requestAdminReport({getToken,isCurrent,signal,send,body:{action:'results-page',cursor},limit:262144}),cursor);
+}
+async function requestAdminReport({getToken,isCurrent,signal,send,body,limit}){
  const check=()=>{if(!isCurrent()||signal?.aborted)throw Error('SESSION_CHANGED');};
  check();const token=await getToken();check();
  if(typeof token!=='string'||!token||token.length>8192)throw Error('SESSION_CHANGED');
- const r=await send('/api/phase9/admin/exam-drafts',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+token},body:JSON.stringify({action:'results-list'}),credentials:'same-origin',cache:'no-store',redirect:'error',signal});check();
+ const r=await send('/api/phase9/admin/exam-drafts',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+token},body:JSON.stringify(body),credentials:'same-origin',cache:'no-store',redirect:'error',signal});check();
  if(!r.ok||r.redirected||!(r.headers.get('content-type')||'').toLowerCase().startsWith('application/json'))throw Error('REQUEST_FAILED');
- const raw=await r.text();check();if(new TextEncoder().encode(raw).byteLength>4194304)return bad();
- let data;try{data=JSON.parse(raw);}catch{return bad();}return decodeAdminResults(data);
+ const raw=await r.text();check();if(new TextEncoder().encode(raw).byteLength>limit)return bad();
+ let data;try{data=JSON.parse(raw);}catch{return bad();}return data;
 }

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {decodeAdminResults,filterAdminResults,summarizeAdminResults,makeAdminResultsCsv,requestPhase10AdminResults,isPhase10AdminResultsUiEnabled} from '../src/utils/phase10AdminResultsClient.mjs';
+import {decodeAdminResults,decodeAdminHistoryPage,requestAdminHistoryPage,filterAdminResults,summarizeAdminResults,makeAdminResultsCsv,requestPhase10AdminResults,isPhase10AdminResultsUiEnabled} from '../src/utils/phase10AdminResultsClient.mjs';
 const p='p9_exam_'+'a'.repeat(32)+':1',sid=n=>'p10_session_'+String(n).padStart(32,'0');
 const base={sessionId:sid(1),publicationId:p,title:'Đề DEMO',username:'test_hv_000000000001',studentActive:true,withdrawn:true,questionCount:2,startedAt:1000,expiresAt:1060,status:'submitted',result:{answeredCount:2,correctCount:2,score:10,reason:'manual',submittedAt:1040}};
 const pending={...base,sessionId:sid(2),username:null,studentActive:null,status:'expired-pending',result:null};
@@ -38,4 +38,35 @@ test('only exact Preview UI and fixed Admin current session; explicit no-store t
  const app=readFileSync('src/App.tsx','utf8'),ui=readFileSync('src/components/Phase10AdminResultsPanel.tsx','utf8');
  assert.match(app,/firebaseUser\.uid===BOOTSTRAPPED_ADMIN_UID && isPhase10AdminResultsUiEnabled/);assert.match(app,/VITE_PHASE10_ADMIN_RESULTS_UI/);assert.match(ui,/window\.confirm/);assert.match(ui,/auth\.currentUser===user/);assert.match(ui,/lock\.current\?\.abort/);
  assert.doesNotMatch(ui,/\b(?:localStorage|sessionStorage|indexedDB|dangerouslySetInnerHTML|correctIndex)\b/);
+});
+
+test('PR144 page contract validates order, cursor, row limits and privacy',()=>{
+ const rows=Array.from({length:50},(_,i)=>({...base,sessionId:sid(i+1)}));
+ const cursor={startedAt:base.startedAt,sessionId:rows.at(-1).sessionId};
+ const page={serverNow:1100,rows,nextCursor:cursor};
+ assert.deepEqual(decodeAdminHistoryPage(page),page);
+ const second={serverNow:1100,rows:[{...base,sessionId:sid(51)}],nextCursor:null};
+ assert.deepEqual(decodeAdminHistoryPage(second,cursor),second);
+ assert.deepEqual(decodeAdminHistoryPage({serverNow:1100,rows:[],nextCursor:null},cursor).rows,[]);
+ for(const bad of [{...page,rows:rows.concat(rows[0])},{...page,rows:[rows[1],rows[0]],nextCursor:null},{...page,nextCursor:{...cursor,sessionId:rows[0].sessionId}},{...page,rows:rows.slice(0,49)},{...page,rows:[{...base,answers:[]}],nextCursor:null},{...page,extra:true}])assert.throws(()=>decodeAdminHistoryPage(bad),/BAD_RESPONSE/);
+ assert.throws(()=>decodeAdminHistoryPage(page,cursor),/BAD_RESPONSE/);
+});
+test('PR144 separate explicit page action and current identity fencing',async()=>{
+ const page={serverNow:1100,rows:[base],nextCursor:null};let current=true,calls=0;
+ const opt={getToken:async()=> 'token',isCurrent:()=>current,cursor:null,send:async(path,init)=>{calls++;assert.equal(path,'/api/phase9/admin/exam-drafts');assert.deepEqual(JSON.parse(init.body),{action:'results-page',cursor:null});assert.equal(init.cache,'no-store');return new Response(JSON.stringify(page),{headers:{'content-type':'application/json'}});}};
+ assert.deepEqual(await requestAdminHistoryPage(opt),page);
+ current=false;await assert.rejects(requestAdminHistoryPage(opt),/SESSION_CHANGED/);assert.equal(calls,1);
+});
+test('PR144 complete report filter, stats and CSV remain independent of visible page',()=>{
+ const rows=Array.from({length:101},(_,i)=>({...base,sessionId:sid(i+1),result:{...base.result,correctCount:i%2?0:2,score:i%2?0:10}}));
+ const filtered=filterAdminResults(rows,{publicationId:p,query:'đề demo',status:'submitted'});
+ assert.equal(filtered.length,101);assert.equal(summarizeAdminResults(filtered).total,101);
+ assert.equal(makeAdminResultsCsv(filtered).split('\r\n').filter(Boolean).length,102);
+ assert.notEqual(summarizeAdminResults(filtered.slice(0,20)).total,summarizeAdminResults(filtered).total);
+ const ui=readFileSync('src/components/Phase10AdminResultsPanel.tsx','utf8');
+ assert.match(ui,/paged=historyPageEnabled&&!send/);
+ assert.match(ui,/setReport\(null\);setNotice/);
+ assert.match(ui,/if\(!report\|\|!rows.length/);
+ assert.match(ui,/makeAdminResultsCsv\(rows\)/);
+ assert.match(ui,/summarizeAdminResults\(rows\)/);
 });

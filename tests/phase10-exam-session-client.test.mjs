@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {buildSessionMapping,validSessionMapping,shuffledIndices} from '../functions/_shared/phase10-exam-session.mjs';
-import {decodeSessionList,decodeSessionView,remainingSeconds,requestPhase10Session,isPhase10SessionUiEnabled} from '../src/utils/phase10ExamSessionClient.mjs';
+import {decodeSessionList,decodeSessionPage,decodeSessionView,remainingSeconds,requestPhase10Session,isPhase10SessionUiEnabled} from '../src/utils/phase10ExamSessionClient.mjs';
 const host='feature-staging-demo-quiz-pi.duongtrcnhiem-test.pages.dev',publicationId='p9_exam_'+'a'.repeat(32)+':1';
 const session={sessionId:'p10_session_'+'a'.repeat(32),publicationId,title:'DEMO',questionCount:1,startedAt:1796389793,expiresAt:1796389853,serverNow:1796389794,revision:1,status:'active'};
 const view={session,questions:[{text:'DEMO?',options:['1','2','3','4']}],answers:[null]};
@@ -39,4 +39,28 @@ test('UI flags, explicit consent, manual progress, no answer key, no grading or 
  assert.match(app,/VITE_PHASE10_EXAM_SESSION_UI/);
  assert.match(panel,/window\.confirm/);assert.match(panel,/auth\.currentUser===user/);assert.match(panel,/lock\.current\?\.abort/);assert.match(panel,/Lưu tiến độ/);assert.match(panel,/clock\(anchor\)<=0/);
  assert.doesNotMatch(panel,/\b(?:correctIndex|explanation|localStorage|sessionStorage|indexedDB|dangerouslySetInnerHTML)\b/);
+});
+
+test('PR143 bounded student history page decoder rejects bad cursors, ordering and extra data',()=>{
+ const rows=Array.from({length:50},(_,i)=>({...session,sessionId:'p10_session_'+(i+1).toString(16).padStart(32,'0'),publicationId:'p9_exam_'+(i+1).toString(16).padStart(32,'0')+':1'}));
+ const cursor={startedAt:session.startedAt,sessionId:rows.at(-1).sessionId};
+ const valid={sessions:rows,nextCursor:cursor};
+ assert.deepEqual(decodeSessionPage(valid),valid);
+ const older={...rows[0],startedAt:session.startedAt-1,expiresAt:session.expiresAt-1};
+ assert.deepEqual(decodeSessionPage({sessions:[older],nextCursor:null},cursor).sessions,[older]);
+ assert.deepEqual(decodeSessionPage({sessions:[],nextCursor:null},cursor).sessions,[]);
+ for(const input of [{...valid,nextCursor:{...cursor,extra:true}},{...valid,nextCursor:{...cursor,sessionId:rows[0].sessionId}},{sessions:rows.slice(0,49),nextCursor:cursor},{sessions:rows.concat(older),nextCursor:null},{sessions:[rows[1],rows[0]],nextCursor:null},{sessions:[{...rows[0],answers:[]}],nextCursor:null},{sessions:[],nextCursor:cursor},{...valid,total:50}])assert.throws(()=>decodeSessionPage(input),/BAD_RESPONSE/);
+ assert.throws(()=>decodeSessionPage(valid,cursor),/BAD_RESPONSE/);
+ assert.throws(()=>decodeSessionPage(valid,{startedAt:0,sessionId:cursor.sessionId}),/BAD_RESPONSE/);
+});
+test('PR143 page requests are explicit and fenced; no history cache or automatic fallback',async()=>{
+ let current=true,calls=0;
+ const opt={getToken:async()=> 'synthetic-token',isCurrent:()=>current,body:{action:'list-page',cursor:null},send:async(path,init)=>{calls++;assert.equal(path,'/api/phase10/session');assert.deepEqual(JSON.parse(init.body),{action:'list-page',cursor:null});assert.equal(init.cache,'no-store');current=false;return json({sessions:[],nextCursor:null});}};
+ await assert.rejects(requestPhase10Session(opt),/SESSION_CHANGED/);assert.equal(calls,1);
+ const app=readFileSync('src/App.tsx','utf8'),panel=readFileSync('src/components/Phase10StudentSessionPanel.tsx','utf8');
+ assert.match(app,/VITE_PHASE12C_STUDENT_HISTORY_UI/);
+ assert.match(panel,/historyPageEnabled&&submissionEnabled/);
+ assert.match(panel,/decodeSessionPage\(x,cursor\)/);
+ assert.match(panel,/setHistoryCursor\(null\)/);
+ assert.match(panel,/Trang đầu/);assert.match(panel,/Trang sau/);
 });

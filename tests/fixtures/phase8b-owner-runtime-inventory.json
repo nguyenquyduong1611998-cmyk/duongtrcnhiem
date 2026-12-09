@@ -1,5 +1,5 @@
 {
-  "base": "d0ea9c8cb0af4dc2d12cd6cf1d0325924d2ea292",
+  "base": "edef5f90321fce468f06aa3a7343372385c2f80b",
   "scope": "Tracked files under functions/, src/, serverless/, public/, scripts/ and repository root files; excludes tests/docs and workflow files.",
   "endpoints": [
     {
@@ -378,7 +378,7 @@
     "serverless/d1-phase9c-exam-management.sql": "65c77d404d4341843857751287bb0d4d498aabb2",
     "serverless/d1-phase9c-exam-publication.sql": "9655b791688d61922cd9b1b769e292a6dc297db6",
     "serverless/d1-staging-schema.sql": "3e7fad26d982551bff254199dd8d23cfff9d647b",
-    "src/App.tsx": "fe6d6159c5452817d64508ade57c8182e1176398",
+    "src/App.tsx": "24afe77790a0f25b65626a510c2cc18adc279a3a",
     "src/components/AdminPanel.tsx": "2bcdb568728ad4f44a2986be5868e42de19edb68",
     "src/components/CandidateDetailModal.tsx": "ab4f6586971e1bbce071f64e164aac3b84bd0422",
     "src/components/CloudStorageModal.tsx": "390a31d63a025383d924e264e0566363ac546f2e",
@@ -388,7 +388,7 @@
     "src/components/LoginScreen.tsx": "f1c952c743d569c89a3d4423df5cc1f46d31b69a",
     "src/components/Navbar.tsx": "00bd2633d738c6665542781cfaf3df11cec3b8cd",
     "src/components/Phase10AdminResultsPanel.tsx": "5a77be5960dc74439a9818528d9709dfea739c39",
-    "src/components/Phase10StudentSessionPanel.tsx": "45478a587586ff59d9c5d3bbdeee58b1fff83941",
+    "src/components/Phase10StudentSessionPanel.tsx": "283ef3b87e2a377a222955391683bb5a1fab765b",
     "src/components/Phase11AdminWorkspace.tsx": "ab9037a043c8cdff3d578b6654cc3a5c1f3e447a",
     "src/components/Phase11SingleView.tsx": "806632cba1f7027e5c29073884eee8a16010cd30",
     "src/components/Phase11ThemeToggle.tsx": "8b49569a7b8e20185b25c898061c5c12a5c93160",
@@ -426,7 +426,7 @@
     "src/utils/firebaseSync.ts": "a72643482de781c41f717f167ff65e0f42a6e421",
     "src/utils/grading.ts": "668246ad6b519fc6f605b6545cabbc11087c3945",
     "src/utils/phase10AdminResultsClient.mjs": "37265cbedf40a5a9449067120f7dd473d2676da8",
-    "src/utils/phase10ExamSessionClient.mjs": "179ef8affc1f7b42ebd34e187b47e5a00c68335e",
+    "src/utils/phase10ExamSessionClient.mjs": "f77b5266c7e57f005a50e609ed7387c72cbb89f7",
     "src/utils/phase11AdminUi.mjs": "ce3625a9e303b6543613080c6374b6a428463842",
     "src/utils/phase11DarkMode.mjs": "53664acaba8156f674056bb61648b78986f42349",
     "src/utils/phase11ShellUi.mjs": "b5aa94983ee13088faf60aebdbbf275a81eeec21",

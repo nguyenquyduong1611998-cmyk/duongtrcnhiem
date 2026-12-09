@@ -55,3 +55,22 @@ export async function requestPhase10Session({getToken,isCurrent,body,signal,send
  if(!r.ok){const code=exact(data,'error')?data.error:null;if(r.status===409&&['PROGRESS_CONFLICT','PROGRESS_LIMIT','DEADLINE_EXPIRED','SESSION_LIMIT_REACHED','SESSION_SUBMITTED'].includes(code))throw Error(code);if(r.status===404)throw Error('NOT_FOUND');if(r.status===401)throw Error('UNAUTHORIZED');throw Error('REQUEST_FAILED');}
  return data;
 }
+
+/** @typedef {{startedAt:number,sessionId:string}} HistoryCursor */
+/** @typedef {{sessions:SessionMeta[],nextCursor:HistoryCursor|null}} SessionPage */
+const cursorOK=x=>exact(x,'sessionId,startedAt')&&sidOK(x.sessionId)&&stamp(x.startedAt);
+const follows=(row,cursor)=>row.startedAt<cursor.startedAt||row.startedAt===cursor.startedAt&&row.sessionId>cursor.sessionId;
+/** @param {unknown} x @param {HistoryCursor|null} cursor @returns {SessionPage} */
+export function decodeSessionPage(x,cursor=null){
+ if(cursor!==null&&!cursorOK(cursor))return bad();
+ if(!exact(x,'nextCursor,sessions')||!Array.isArray(x.sessions)||x.sessions.length>50)return bad();
+ const sessions=decodeSessionList({sessions:x.sessions});
+ let previous=cursor;
+ for(const row of sessions){
+  if(previous&&!follows(row,previous))return bad();
+  previous=row;
+ }
+ const next=x.nextCursor;
+ if(next!==null&&(!cursorOK(next)||sessions.length!==50||next.sessionId!==previous?.sessionId||next.startedAt!==previous?.startedAt))return bad();
+ return {sessions,nextCursor:next};
+}

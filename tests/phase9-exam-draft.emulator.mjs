@@ -6,7 +6,7 @@ import {webcrypto} from 'node:crypto';
 import {ADMIN_UID,PROJECT_ID} from '../functions/_shared/auth.mjs';
 import {PHASE4_PILOT_PREVIEW_HOST as HOST} from '../functions/_shared/phase4-host-guard.mjs';
 import {onRequestPost as bankRoute} from '../functions/api/phase9/admin/question-bank.js';
-import {decodeAdminResults,requestPhase10AdminResults,filterAdminResults,summarizeAdminResults} from '../src/utils/phase10AdminResultsClient.mjs';
+import {decodeAdminResults,requestPhase10AdminResults,requestAdminRangeReport,makeAdminResultsCsv,filterAdminResults,summarizeAdminResults} from '../src/utils/phase10AdminResultsClient.mjs';
 import {onRequestPost as sessionRoute} from '../functions/api/phase10/session.js';
 import {decodeSessionList,decodeSessionView,requestPhase10Session} from '../src/utils/phase10ExamSessionClient.mjs';
 import {onRequestPost as catalogRoute} from '../functions/api/phase9/catalog.js';
@@ -608,6 +608,30 @@ test('PR142 authenticated history pages: bounded reads, tied cursors, student is
   await db.prepare('UPDATE demo_students SET credential_version=1 WHERE firebase_uid=?').bind(uid1).run();
   assert.equal((await sp({...first,cursor:expected1[49]},jwt1)).status,401);
   assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM phase10_exam_sessions').first()).n,202);
+  assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM phase10_exam_results').first()).n,100);
+  // PR145: actual fixed Admin route, exact one-query report over an explicit interval.
+  const rangeFlags={...flags,PHASE12C_REPORT_RANGE_ENABLED:'true'};
+  const interval={action:'results-range',from:t,to:t+34};
+  assert.equal((await ap(interval,admin,flags)).status,404);
+  assert.equal((await ap(interval,admin,{PHASE12C_REPORT_RANGE_ENABLED:'true'})).status,404);
+  for(const jwt of [jwt1,observer,null])assert.equal((await ap(interval,jwt,rangeFlags)).status,403);
+  for(const b of [{...interval,from:0},{...interval,to:t},{...interval,to:t+32*86400},{...interval,extra:true}])assert.equal((await ap(b,admin,rangeFlags)).status,400);
+  // Cross the old global report cap using synthetic immutable historical rows only.
+  for(let i=0;i<18;i++){
+   await db.batch(Array.from({length:100},(_,j)=>{
+    const n=i*100+j+10000;
+    return db.prepare("INSERT INTO phase10_exam_sessions(session_id,student_uid,publication_id,question_count,started_at,expires_at,mapping_json,answers_json) VALUES(?,?,?,1,?,?, '[[0,0,1,2,3]]','[null]')").bind(sid(n),'student_'+n.toString(16).padStart(32,'0'),id(1)+':1',t+100,t+160);
+   }));
+  }
+  assert.equal((await ap({action:'results-list'},admin)).status,503);
+  const tooLarge=await ap({...interval,to:t+101},admin,rangeFlags);assert.equal(tooLarge.status,409);assert.deepEqual(await tooLarge.json(),{error:'REPORT_RANGE_TOO_LARGE'});
+  const reportRange=await requestAdminRangeReport({from:t,to:t+34,getToken:async()=>admin,isCurrent:()=>true,send:(path,init)=>route({request:new Request('https://'+HOST+path,init),env:{...env,...rangeFlags}})});
+  assert.deepEqual(projection(reportRange.rows),[...expected1,...expected2].sort(sort));
+  assert.equal(summarizeAdminResults(reportRange.rows).submitted,100);
+  assert.equal(makeAdminResultsCsv(reportRange.rows).split('\r\n').filter(Boolean).length,203);
+  const boundary=decodeAdminResults(await (await ap({action:'results-range',from:t+100,to:t+101},admin,rangeFlags)).json());assert.equal(boundary.rows.length,1800);
+  const empty=decodeAdminResults(await (await ap({action:'results-range',from:t+34,to:t+100},admin,rangeFlags)).json());assert.deepEqual(empty.rows,[]);
+  assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM phase10_exam_sessions').first()).n,2002);
   assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM phase10_exam_results').first()).n,100);
   assert.equal((await db.prepare('PRAGMA foreign_key_check').all()).results.length,0);
  }finally{await mf.dispose();}

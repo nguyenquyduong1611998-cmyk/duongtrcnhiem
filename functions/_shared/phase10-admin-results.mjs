@@ -22,6 +22,7 @@ export async function handlePhase10AdminResults(db,data,fence){
 }
 async function handle(db,data,scope){
  if(data?.action==='results-page')return page(db,data,scope);
+ if(data?.action==='results-range')return range(db,data,scope);
  if(!data||typeof data!=='object'||Array.isArray(data)||Object.keys(data).join(',')!=='action'||data.action!=='results-list')return json({error:'INVALID_REQUEST'},400);
  const r=await readRows(db,SQL,[],scope,' ORDER BY q.started_at DESC,q.session_id ASC');
  if(r?.success!==true||!Array.isArray(r.results)||r.results.length<1||r.results.length>2000)return failSafe();
@@ -54,4 +55,22 @@ async function page(db,data,scope){
  if(new Set(rows.map(x=>x.sessionId)).size!==rows.length)return failSafe();
  const last=rows.at(-1);
  return json({serverNow:now,rows,nextCursor:r.results.length>50?{startedAt:last.startedAt,sessionId:last.sessionId}:null});
+}
+
+// PR145: one SQL snapshot for an explicit half-open UTC start-time interval.
+// No multi-request pseudo-snapshot, no finalization, no partial reports.
+async function range(db,data,scope){
+ const bad=()=>json({error:'INVALID_REQUEST'},400);
+ if(!data||typeof data!=='object'||Array.isArray(data)||Object.keys(data).sort().join(',')!=='action,from,to'||!stamp(data.from)||!stamp(data.to)||data.to<=data.from||data.to-data.from>31*86400)return bad();
+ const bounded='(SELECT session_id,student_uid,publication_id,question_count,started_at,expires_at,progress_revision FROM phase10_exam_sessions INDEXED BY phase12c_admin_history_idx WHERE started_at>=? AND started_at<? ORDER BY started_at DESC,session_id ASC LIMIT 2001) s ON 1=1';
+ const sql=SQL.replace('phase10_exam_sessions s ON 1=1',bounded);
+ const r=await readRows(db,sql,[data.from,data.to],scope,' ORDER BY q.started_at DESC,q.session_id ASC');
+ if(r?.success!==true||!Array.isArray(r.results)||r.results.length<1||r.results.length>2001)return failSafe();
+ const now=r.results[0].now;
+ if(!stamp(now)||r.results.some(x=>x.now!==now))return failSafe();
+ if(r.results.length===2001)return json({error:'REPORT_RANGE_TOO_LARGE'},409);
+ if(r.results.length===1&&r.results[0].session_id===null)return json({serverNow:now,rows:[]});
+ const rows=r.results.map(x=>project(x,now));
+ if(new Set(rows.map(x=>x.sessionId)).size!==rows.length||rows.some(x=>x.startedAt<data.from||x.startedAt>=data.to))return failSafe();
+ return json({serverNow:now,rows});
 }

@@ -3,21 +3,23 @@ import type {User} from 'firebase/auth';
 import {auth} from '../firebase';
 import type {CatalogEntry} from '../utils/phase9ExamPublicationClient.mjs';
 import {decodeStudentCatalog,requestPhase9Publication} from '../utils/phase9ExamPublicationClient.mjs';
-import type {SessionMeta,SessionView} from '../utils/phase10ExamSessionClient.mjs';
-import {decodeSessionList,decodeSessionView,remainingSeconds,requestPhase10Session} from '../utils/phase10ExamSessionClient.mjs';
+import type {SessionMeta,SessionView,HistoryCursor} from '../utils/phase10ExamSessionClient.mjs';
+import {decodeSessionList,decodeSessionPage,decodeSessionView,remainingSeconds,requestPhase10Session} from '../utils/phase10ExamSessionClient.mjs';
 const btn='rounded-md border border-[#1F4D36] bg-white px-3 py-2 text-sm font-semibold text-[#1F4D36] disabled:opacity-40';
-type Body={action:'list'}|{action:'start'|'read',publicationId:string}|{action:'save'|'submit',publicationId:string,sessionId:string,revision:number,answers:(number|null)[]};
+type Body={action:'list'}|{action:'list-page',cursor:HistoryCursor|null}|{action:'start'|'read',publicationId:string}|{action:'save'|'submit',publicationId:string,sessionId:string,revision:number,answers:(number|null)[]};
 type Anchor={serverNow:number,expiresAt:number,perf:number,wall:number};
 const clock=(a:Anchor|null)=>a?remainingSeconds(a.serverNow,a.expiresAt,Math.max(0,performance.now()-a.perf,Date.now()-a.wall)):0;
 const format=(n:number)=>[Math.floor(n/3600),Math.floor(n/60)%60,n%60].map(v=>String(v).padStart(2,'0')).join(':');
-export function Phase10StudentSessionPanel({user,submissionEnabled=false,polished=false}:{user:User,submissionEnabled?:boolean,polished?:boolean}){
+export function Phase10StudentSessionPanel({user,submissionEnabled=false,polished=false,historyPageEnabled=false}:{user:User,submissionEnabled?:boolean,polished?:boolean,historyPageEnabled?:boolean}){
  const [catalog,setCatalog]=React.useState<CatalogEntry[]|null>(null),[sessions,setSessions]=React.useState<SessionMeta[]|null>(null);
+ const paged=historyPageEnabled&&submissionEnabled;
+ const [historyCursor,setHistoryCursor]=React.useState<HistoryCursor|null>(null),[historyPage,setHistoryPage]=React.useState(1);
  const [view,setView]=React.useState<SessionView|null>(null),[answers,setAnswers]=React.useState<(number|null)[]>([]);
  const [anchor,setAnchor]=React.useState<Anchor|null>(null),[remaining,setRemaining]=React.useState(0),[page,setPage]=React.useState(0);
  const [busy,setBusy]=React.useState(false),[notice,setNotice]=React.useState(''),[blocked,setBlocked]=React.useState(false);
  const lock=React.useRef<AbortController|null>(null),expiryAttempt=React.useRef<string|null>(null);
  const dirty=!!view&&JSON.stringify(answers)!==JSON.stringify(view.answers);
- React.useLayoutEffect(()=>{setCatalog(null);setSessions(null);setView(null);setAnswers([]);setAnchor(null);setRemaining(0);setPage(0);setBusy(false);setNotice('');setBlocked(false);expiryAttempt.current=null;return ()=>{lock.current?.abort();lock.current=null;};},[user,submissionEnabled]);
+ React.useLayoutEffect(()=>{setCatalog(null);setSessions(null);setHistoryCursor(null);setHistoryPage(1);setView(null);setAnswers([]);setAnchor(null);setRemaining(0);setPage(0);setBusy(false);setNotice('');setBlocked(false);expiryAttempt.current=null;return ()=>{lock.current?.abort();lock.current=null;};},[user,submissionEnabled,paged]);
  React.useEffect(()=>{if(!anchor)return;const tick=()=>setRemaining(clock(anchor));tick();const id=window.setInterval(tick,250);window.addEventListener('focus',tick);document.addEventListener('visibilitychange',tick);return ()=>{window.clearInterval(id);window.removeEventListener('focus',tick);document.removeEventListener('visibilitychange',tick);};},[anchor]);
  React.useEffect(()=>{if(!dirty&&!busy)return;const warn=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue='';};window.addEventListener('beforeunload',warn);return ()=>window.removeEventListener('beforeunload',warn);},[dirty,busy]);
  const run=async(body:Body,receive:(data:unknown,elapsed:number)=>void,catalogRequest=false)=>{
@@ -31,8 +33,9 @@ export function Phase10StudentSessionPanel({user,submissionEnabled=false,polishe
    if(active())receive(data,Math.max(0,performance.now()-started));
   }catch(e){
    if(!active())return;
-   if(body.action!=='list')setBlocked(true);
+   if(body.action!=='list'&&body.action!=='list-page')setBlocked(true);
    const code=e instanceof Error?e.message:'REQUEST_FAILED';
+   if(body.action==='list-page'){setNotice('Không tải được trang lịch sử. Tải lại từ đầu hoặc thử trang sau; không tự gửi lại.');return;}
    setNotice(code==='PROGRESS_CONFLICT'?'Bài đã thay đổi trên thiết bị khác. Tải lại phiên để đọc bản đã lưu; không tự ghi đè.':code==='SESSION_SUBMITTED'?'Phiên đã nộp trên thiết bị khác. Tải lại để xem kết quả.':code==='DEADLINE_EXPIRED'?'Đã hết thời gian theo máy chủ. Tải lại phiên để kiểm tra.':code==='NOT_FOUND'?'Đề chưa công bố, đã thu hồi hoặc phiên không tồn tại. Tải lại danh sách.':code==='SESSION_LIMIT_REACHED'?'Đã đạt giới hạn phiên DEMO.':'Chưa xác nhận được kết quả. Tải lại phiên hoặc danh sách trước khi thao tác tiếp; không tự gửi lại.');
   }finally{window.clearTimeout(timer);if(lock.current===ac){lock.current=null;if(auth.currentUser===user)setBusy(false);}}
  };
@@ -40,8 +43,16 @@ export function Phase10StudentSessionPanel({user,submissionEnabled=false,polishe
   const loaded=decodeSessionView(data,id);
   const a={serverNow:loaded.session.serverNow,expiresAt:loaded.session.expiresAt,perf:performance.now()-elapsed,wall:Date.now()-elapsed};
   setView(loaded);setAnswers([...loaded.answers]);setAnchor(loaded.session.status==='active'?a:null);setRemaining(loaded.session.status==='active'?clock(a):0);setPage(0);setBlocked(false);
-  setSessions(old=>old?old.some(s=>s.publicationId===id)?old.map(s=>s.publicationId===id?loaded.session:s):[loaded.session,...old]:null);
+  setSessions(old=>old?old.some(s=>s.publicationId===id)?old.map(s=>s.publicationId===id?loaded.session:s):paged?old:[loaded.session,...old]:null);
   setNotice(loaded.session.status==='submitted'?'Đã nhận kết quả từ máy chủ.':loaded.session.status==='expired'?'Phiên đã hết thời gian.':'Đã tải phiên và tiến độ lưu trên máy chủ.');
+ };
+ const loadHistory=(cursor:HistoryCursor|null,number:number)=>{
+  if(busy||lock.current||auth.currentUser!==user)return;
+  if(!paged){setSessions(null);void run({action:'list'},x=>setSessions(decodeSessionList(x)));return;}
+  void run({action:'list-page',cursor},x=>{
+   const loaded=decodeSessionPage(x,cursor);
+   setSessions(loaded.sessions);setHistoryCursor(loaded.nextCursor);setHistoryPage(number);
+  });
  };
  const open=(id:string,start:boolean)=>{
   if(busy||lock.current||auth.currentUser!==user)return;
@@ -91,10 +102,10 @@ export function Phase10StudentSessionPanel({user,submissionEnabled=false,polishe
  const cx=(original:string,extra:string)=>polished?original+' '+extra:original;
  return <section className={cx("mt-4 space-y-3 rounded-lg border bg-white p-3 text-sm","td3-student-workspace")} aria-label="Phiên thi DEMO Phase 10">
   <h3 className={cx("font-bold","td3-student-heading")}>{polished?"Đề thi & bài làm":"Phiên thi DEMO — Phase 10"}</h3><p className={cx("","td3-student-intro")}>Thời gian do máy chủ quản lý. Mỗi tài khoản có một phiên cho mỗi bản công bố. {polished?"Thứ tự câu hỏi và phương án theo cấu hình đề, được cố định khi bắt đầu.":"Câu hỏi và phương án được xáo một lần khi bắt đầu."} {submissionEnabled?'Lưu tiến độ thủ công hoặc nộp bài để chấm điểm. Hết giờ chỉ chấm lựa chọn đã lưu; mở lại phiên để nhận kết quả nếu mất mạng.':'Chỉ lưu tiến độ thủ công; chưa nộp bài, chưa chấm điểm.'}</p>
-  <div className={cx("flex flex-wrap gap-2","td3-student-load")}><button type="button" className={cx(btn,"td3-student-primary")} disabled={busy} onClick={()=>{setCatalog(null);void run({action:'list'},x=>setCatalog(decodeStudentCatalog(x)),true);}}>Tải đề đã công bố</button><button type="button" className={btn} disabled={busy} onClick={()=>{setSessions(null);void run({action:'list'},x=>setSessions(decodeSessionList(x)));}}>Tải phiên của tôi</button></div>
+  <div className={cx("flex flex-wrap gap-2","td3-student-load")}><button type="button" className={cx(btn,"td3-student-primary")} disabled={busy} onClick={()=>{setCatalog(null);void run({action:'list'},x=>setCatalog(decodeStudentCatalog(x)),true);}}>Tải đề đã công bố</button><button type="button" className={btn} disabled={busy} onClick={()=>loadHistory(null,1)}>Tải phiên của tôi</button></div>
   <p role="status">{busy?'Đang kết nối…':notice}</p>
   {catalog&&<div className={cx("space-y-2","td3-student-list")}><h4 className="font-semibold">{catalog.length} đề đang công bố</h4>{polished&&catalog.length===0&&<p className="td3-student-empty">Hiện chưa có đề đang công bố.</p>}{catalog.map(p=><article key={p.publicationId} className={cx("rounded border p-2 break-words","td3-student-entry")}><p>{polished?<><strong>{p.title}</strong><span className="td3-student-meta">{p.questionCount} câu · {p.minutes} phút</span></>:<>{p.title} · {p.questionCount} câu · {p.minutes} phút</>}</p><button type="button" className={btn} disabled={busy} onClick={()=>open(p.publicationId,true)}>Bắt đầu / mở phiên DEMO</button></article>)}</div>}
-  {sessions&&<div className={cx("space-y-2","td3-student-list")}><h4 className="font-semibold">{sessions.length} phiên của tôi</h4>{polished&&sessions.length===0&&<p className="td3-student-empty">Chưa có phiên thi.</p>}{sessions.map(s=><article key={s.sessionId} className={cx("rounded border p-2 break-words","td3-student-entry")}><p><span className={cx("","td3-student-entry-title")}>{s.title}</span>{polished?"":" · "}<span className={cx("","td3-student-meta")}>{s.status==='submitted'?'Đã nộp bài':s.status==='expired'?'Đã hết giờ':'Đã bắt đầu (tại lúc tải)'}</span></p><button type="button" className={btn} disabled={busy} onClick={()=>open(s.publicationId,false)}>Mở phiên đã có</button></article>)}</div>}
+  {sessions&&<div className={cx("space-y-2","td3-student-list")}><h4 className="font-semibold">{paged?'Trang '+historyPage+' · '+sessions.length+' phiên trên trang':sessions.length+' phiên của tôi'}</h4>{polished&&sessions.length===0&&<p className="td3-student-empty">Chưa có phiên thi.</p>}{sessions.map(s=><article key={s.sessionId} className={cx("rounded border p-2 break-words","td3-student-entry")}><p><span className={cx("","td3-student-entry-title")}>{s.title}</span>{polished?"":" · "}<span className={cx("","td3-student-meta")}>{s.status==='submitted'?'Đã nộp bài':s.status==='expired'?'Đã hết giờ':'Đã bắt đầu (tại lúc tải)'}</span></p><button type="button" className={btn} disabled={busy} onClick={()=>open(s.publicationId,false)}>Mở phiên đã có</button></article>)}{paged&&<div className={cx('flex flex-wrap items-center gap-2','td3-student-pagination')} aria-label="Phân trang lịch sử thi"><button type="button" className={btn} disabled={busy||historyPage===1} onClick={()=>loadHistory(null,1)}>Trang đầu</button><button type="button" className={btn} disabled={busy||historyCursor===null} onClick={()=>{if(historyCursor)loadHistory(historyCursor,historyPage+1);}}>Trang sau</button><span>{historyCursor?'Còn phiên cũ hơn':'Đã tới cuối lịch sử'}</span></div>}</div>}
   {view&&<div className={cx("space-y-3 rounded-lg border p-3","td3-student-view")}><h4 className={cx("font-bold break-words","td3-student-title")}>{view.session.title}</h4><p className="break-all text-xs">{view.session.sessionId}</p><p>Hạn kết thúc: {new Date(view.session.expiresAt*1000).toLocaleString('vi-VN')}</p><p className={cx("text-lg font-bold","td3-student-clock"+(active&&remaining<=60?" td3-student-clock-low":""))}>{view.session.status==='submitted'?'Đã nộp bài':`Còn ${format(remaining)}`}</p><p className="text-xs">Đồng hồ ước tính; máy chủ quyết định thời hạn. Revision tiến độ {view.session.revision}.</p><button type="button" className={btn} disabled={busy} onClick={()=>open(view.session.publicationId,false)}>Tải lại phiên</button>
    {view.result?<div className={cx("rounded border p-3 space-y-2","td3-student-result")} aria-label="Kết quả thi DEMO"><h4 className="font-bold">Kết quả thi DEMO</h4><p className={cx("text-2xl font-bold","td3-student-score")}>{view.result.score.toFixed(1)}/10</p><p>Đúng {view.result.correctCount}/{view.result.questionCount} câu · Đã trả lời {view.result.answeredCount}/{view.result.questionCount}</p><p>{view.result.reason==='expired'?'Hết giờ – chấm tiến độ đã lưu':'Nộp bài chủ động'} · {new Date(view.result.submittedAt*1000).toLocaleString('vi-VN')}</p><p>Kết quả đã khóa, không thể sửa đáp án.</p></div>:active?<><div className={polished?"td3-student-progress":"contents"}><p>Đã chọn {answered}/{view.session.questionCount} câu · {dirty?'Có thay đổi chưa lưu':'Tiến độ đã đồng bộ'}</p>{polished&&<progress aria-label="Số câu đã chọn trên thiết bị" value={answered} max={view.session.questionCount}/>}</div>
     {view.questions.slice(page*10,page*10+10).map((q,j)=>{const i=page*10+j;return <fieldset disabled={busy||blocked} key={view.session.sessionId+':'+i} className={cx("space-y-2 border-b pb-3","td3-student-question")}><legend className={cx("font-semibold whitespace-pre-wrap","td3-student-question-text")}>{i+1}. {q.text}</legend>{q.options.map((o,k)=><label key={k} className={cx("flex items-start gap-2 whitespace-pre-wrap break-words","td3-student-option"+(answers[i]===k?" td3-student-selected":""))}><input type="radio" name={view.session.sessionId+':'+i} checked={answers[i]===k} onChange={()=>setAnswers(old=>old.map((a,n)=>n===i?k:a))}/><span>{'ABCD'[k]}. {o}</span></label>)}<button type="button" className={cx(btn,"td3-student-clear")} onClick={()=>setAnswers(old=>old.map((a,n)=>n===i?null:a))}>Bỏ lựa chọn</button></fieldset>;})}

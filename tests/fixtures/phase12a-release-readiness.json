@@ -27,7 +27,7 @@
       "id": "AUTH-02",
       "phase": "12B",
       "status": "BLOCKED",
-      "finding": "PR138 adds independent offline SQLite append-only checkpoint journal with external head CAS, one claim, exact receipt reconciliation, reviewed descendant build admission and a retained runtime floor that denies mismatch/legacy fallback. Actual independent anchor provisioning, operator enforcement before deployment, simultaneous rollback of floor/config or old binary, remote transfer and live role matrix remain release blockers; no activation. PR139 accepts optional allowlisted runtime/UI flag packs; invalid/conflicting pack fails closed. Operator has provisioned and locally rehearsed independent journal per chat report; live config, deploy approval/rollback and remote role matrix still require verification. No activation.",
+      "finding": "PR138 adds independent offline SQLite append-only checkpoint journal with external head CAS, one claim, exact receipt reconciliation, reviewed descendant build admission and a retained runtime floor that denies mismatch/legacy fallback. Actual independent anchor provisioning, operator enforcement before deployment, simultaneous rollback of floor/config or old binary, remote transfer and live role matrix remain release blockers; no activation. PR139 accepts optional allowlisted runtime/UI flag packs; invalid/conflicting pack fails closed. Operator has provisioned and locally rehearsed independent journal per chat report; live config, deploy approval/rollback and remote role matrix still require verification. No activation. Operator 2026-12-09 reported dedicated staging Firebase Authentication Viewer, separate JSON key, local OAuth and two accounts:lookup HTTP 200 responses, 9/9 local Reader checks; OFF restored and Preview regression 4/4 reported. No deployed Secret or signed Owner session verified, no authority change.",
       "evidence": "functions/api/phase9/admin/exam-drafts.js",
       "exit": "role matrix, owner transfer/revocation and stale token denial across every route"
     },
@@ -51,7 +51,7 @@
       "id": "CAP-01",
       "phase": "12C",
       "status": "NOT_CHECKED",
-      "finding": "Local synthetic rehearsals are not live throughput or quota measurements; Phase 10 session limit is 2000.",
+      "finding": "Local synthetic rehearsals are not live throughput or quota measurements; Phase 10 session limit is 2000. PR candidate adds a bounded local Miniflare rehearsal of current Phase10 handlers; results require exact-head CI. No live throughput measurement.",
       "evidence": "functions/_shared/phase10-exam-session.mjs",
       "exit": "measure intended 10–20 concurrency; 30/60/100 offline first, authorized bounded remote test only, review quotas and retention"
     },

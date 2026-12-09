@@ -3,7 +3,7 @@ import {json,checkRequest,requireStaging,noSecrets,failSafe,smallJson} from '../
 import {PHASE4_PILOT_PREVIEW_HOST as HOST,isApprovedPhase4StagingHost} from '../../_shared/phase4-host-guard.mjs';
 import {bindStagingDatabaseForRequest} from '../../_shared/staging-db-binding.mjs';
 import {readVerifiedActiveDemoStudent} from '../../_shared/synthetic-quiz.mjs';
-import {handlePhase10Session} from '../../_shared/phase10-exam-session.mjs';
+import {handlePhase10Session,handlePhase10SessionPage} from '../../_shared/phase10-exam-session.mjs';
 export async function onRequestPost({request,env}){
  if(env?.PHASE10_EXAM_SESSION_ENABLED!=='true'||env.PHASE9_EXAM_PUBLICATION_ENABLED!=='true'||env.PHASE9_STUDENT_CATALOG_ENABLED!=='true'||env.PHASE4_STAGING_HOSTNAME!==HOST||!isApprovedPhase4StagingHost(request,env))return json({error:'NOT_FOUND'},404);
  if(new URL(request.url).search)return json({error:'INVALID_REQUEST'},400);
@@ -14,6 +14,10 @@ export async function onRequestPost({request,env}){
   const identity=await readVerifiedActiveDemoStudent(bound.AUTH_DB,request);
   if(!identity)return json({error:'UNAUTHORIZED'},401);
   let data;try{data=await smallJson(request);}catch{return json({error:'INVALID_REQUEST'},400);}
+  if(data?.action==='list-page'){
+   if(env.PHASE12C_HISTORY_PAGE_ENABLED!=='true'||env.PHASE10_EXAM_SUBMISSION_ENABLED!=='true')return json({error:'NOT_FOUND'},404);
+   return await handlePhase10SessionPage(bound.AUTH_DB,identity,data);
+  }
   return await handlePhase10Session(bound.AUTH_DB,identity,data,env.PHASE10_EXAM_SUBMISSION_ENABLED==='true');
  }catch{return failSafe();}
 }

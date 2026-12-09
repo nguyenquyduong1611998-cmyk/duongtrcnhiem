@@ -540,3 +540,75 @@ test('Phase 12C local current exam rehearsal: 10/20/30/60/100 synthetic students
   assert.equal((await db.prepare('PRAGMA foreign_key_check').all()).results.length,0);
  }finally{await mf.dispose();}
 });
+
+test('PR142 authenticated history pages: bounded reads, tied cursors, student isolation, default OFF and no writes',async()=>{
+ const mf=new Miniflare({modules:true,script:"export default {fetch(){return new Response('offline only',{status:404})}}",host:'127.0.0.1',port:0,cf:false,compatibilityDate:'2026-01-28',d1Persist:false,d1Databases:{TARGET:'00000000-0000-4000-8000-000000000142'}});
+ try{
+  const db=await mf.getD1Database('TARGET');
+  const migration=f=>readFileSync('serverless/'+f,'utf8').replace(/^--.*$/gm,'').trim().split(/\n(?=CREATE (?:TABLE|TRIGGER) )/).map(s=>db.prepare(s.trim()));
+  for(const f of ['d1-phase9c-exam-publication.sql','d1-phase10a-exam-sessions.sql','d1-phase10b-exam-results.sql'])await db.batch(migration(f));
+  await db.prepare('CREATE TABLE demo_students(firebase_uid TEXT PRIMARY KEY, username TEXT, credential_version INTEGER, active INTEGER)').run();
+  const uid1='student_'+'a'.repeat(32),uid2='student_'+'b'.repeat(32),uid3='student_'+'c'.repeat(32);
+  for(const [i,u] of [uid1,uid2,uid3].entries())await db.prepare('INSERT INTO demo_students VALUES(?,?,0,1)').bind(u,'test_hv_'+String(i+1).padStart(12,'0')).run();
+  const jwt1=await token(uid1,'custom'),jwt2=await token(uid2,'custom'),jwt3=await token(uid3,'custom');
+  const sid=n=>'p10_session_'+n.toString(16).padStart(32,'0');
+  const t=1700000000,expected1=[],expected2=[];
+  for(let i=1;i<=101;i++){
+   const pid=id(i)+':1',started=t+Math.floor(i/3);
+   await db.prepare("INSERT INTO phase9_exam_publications VALUES(?,?,1,1,'DEMO',1,'manual','[0]',?, ?, ?,NULL)").bind(pid,id(i),JSON.stringify([q]),t-120,t-60).run();
+   for(const [j,uid] of [uid1,uid2].entries()){
+    const sessionId=sid(i*2+j);
+    await db.prepare("INSERT INTO phase10_exam_sessions(session_id,student_uid,publication_id,question_count,started_at,expires_at,mapping_json,answers_json) VALUES(?,?,?,1,?,?, '[[0,0,1,2,3]]','[null]')").bind(sessionId,uid,pid,started,started+60).run();
+    (j?expected2:expected1).push({sessionId,startedAt:started});
+    if(i%2===0)await db.prepare("INSERT INTO phase10_exam_results VALUES(?,1,'[null]',1,0,0,0,'expired',?)").bind(sessionId,started+60).run();
+   }
+  }
+  const sort=(a,b)=>b.startedAt-a.startedAt||a.sessionId.localeCompare(b.sessionId);
+  expected1.sort(sort);expected2.sort(sort);
+  const env={AUTH_DB_PREVIEW:db,AUTH_DB:{prepare(){throw Error('wrong binding');}},STAGING_AUTH_ENABLED:'true',FIREBASE_PROJECT_ID:PROJECT_ID,FIREBASE_SERVICE_ACCOUNT_EMAIL:'fake@example.invalid',FIREBASE_PRIVATE_KEY:'FAKE',PHASE4_STAGING_HOSTNAME:HOST,PHASE4_PREVIEW_HOST_OPT_IN:'true',PHASE9_EXAM_DRAFT_ENABLED:'true',PHASE9_EXAM_PUBLICATION_ENABLED:'true',PHASE9_STUDENT_CATALOG_ENABLED:'true',PHASE10_EXAM_SESSION_ENABLED:'true',PHASE10_EXAM_SUBMISSION_ENABLED:'true',PHASE10_ADMIN_RESULTS_ENABLED:'true'};
+  const send=(handler,path,body,jwt,extra={})=>handler({request:new Request('https://'+HOST+path,{method:'POST',headers:{'content-type':'application/json',...(jwt?{authorization:'Bearer '+jwt}:{})},body:JSON.stringify(body)}),env:{...env,...extra}});
+  const flags={PHASE12C_HISTORY_PAGE_ENABLED:'true'};
+  const sp=(body,jwt=jwt1,extra=flags)=>send(sessionRoute,'/api/phase10/session',body,jwt,extra);
+  const ap=(body,jwt=admin,extra=flags)=>send(route,'/api/phase9/admin/exam-drafts',body,jwt,extra);
+  const first={action:'list-page',cursor:null},report={action:'results-page',cursor:null};
+  assert.equal((await sp(first,jwt1,{})).status,404);
+  assert.equal((await ap(report,admin,{})).status,404);
+  assert.equal((await sp(first)).status,503);
+  assert.equal((await ap(report)).status,503);
+  for(const sql of readFileSync('serverless/d1-phase12c-history-page-indexes.sql','utf8').replace(/^--.*$/gm,'').split(';').map(x=>x.trim()).filter(Boolean))await db.prepare(sql).run();
+  assert.equal((await sp(first,jwt1,{...flags,PHASE10_EXAM_SUBMISSION_ENABLED:'false'})).status,404);
+  assert.equal((await ap(report,admin,{...flags,PHASE10_ADMIN_RESULTS_ENABLED:'false'})).status,404);
+  for(const jwt of [observer,admin,null])assert.equal((await sp(first,jwt)).status,401);
+  for(const jwt of [jwt1,observer,null])assert.equal((await ap(report,jwt)).status,403);
+  for(const cursor of [{},{startedAt:0,sessionId:sid(2)},{startedAt:t,sessionId:'bad'},{startedAt:t,sessionId:sid(2),extra:1}]){
+   assert.equal((await sp({...first,cursor})).status,400);assert.equal((await ap({...report,cursor})).status,400);
+  }
+  const traverse=async(fn,body,jwt,kind)=>{
+   let cursor=null,rows=[],pages=0;
+   do{
+    const r=await fn({...body,cursor},jwt);assert.equal(r.status,200);assert.match(r.headers.get('cache-control'),/no-store/);
+    const data=await r.json();
+    const part=kind==='sessions'?decodeSessionList({sessions:data.sessions}):decodeAdminResults({serverNow:data.serverNow,rows:data.rows}).rows;
+    assert.ok(part.length<=50);
+    if(data.nextCursor)assert.deepEqual(data.nextCursor,{startedAt:part.at(-1).startedAt,sessionId:part.at(-1).sessionId});
+    rows.push(...part);cursor=data.nextCursor;assert.ok(++pages<=6);
+   }while(cursor!==null);
+   return rows;
+  };
+  const projection=rows=>rows.map(({sessionId,startedAt})=>({sessionId,startedAt}));
+  const mine=await traverse(sp,first,jwt1,'sessions'),other=await traverse(sp,first,jwt2,'sessions'),all=await traverse(ap,report,admin,'rows');
+  assert.deepEqual(projection(mine),expected1);assert.deepEqual(projection(other),expected2);assert.deepEqual(projection(all),[...expected1,...expected2].sort(sort));
+  assert.equal(mine.filter(x=>x.status==='submitted').length,50);
+  assert.equal(all.filter(x=>x.status==='submitted').length,100);
+  assert.deepEqual(await traverse(sp,first,jwt3,'sessions'),[]);
+  assert.equal((await sp({...first,cursor:expected2[0]},jwt1)).status,400);
+  assert.equal((await sp({...first,cursor:{...expected1[0],startedAt:t-1}},jwt1)).status,400);
+  assert.equal((await sp({action:'list'},jwt1)).status,503);
+  const old=await ap({action:'results-list'},admin);assert.equal(old.status,200);assert.equal(decodeAdminResults(await old.json()).rows.length,202);
+  await db.prepare('UPDATE demo_students SET credential_version=1 WHERE firebase_uid=?').bind(uid1).run();
+  assert.equal((await sp({...first,cursor:expected1[49]},jwt1)).status,401);
+  assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM phase10_exam_sessions').first()).n,202);
+  assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM phase10_exam_results').first()).n,100);
+  assert.equal((await db.prepare('PRAGMA foreign_key_check').all()).results.length,0);
+ }finally{await mf.dispose();}
+});

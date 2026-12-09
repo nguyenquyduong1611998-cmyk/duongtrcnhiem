@@ -38,14 +38,15 @@ export async function onRequestPost({request,env}){
   catch(e){return e?.message==='BODY_TOO_LARGE'?json({error:'BODY_TOO_LARGE'},413):json({error:'INVALID_REQUEST'},400);}
   let fence;
   if(pilot){
-   if(!['list','get','create','manage-get','edit','copy','delete','publication-list','publish','publish-configured','withdraw','results-list'].includes(data?.action))return ownerMaintenanceResponse();
+   if(!['list','get','create','manage-get','edit','copy','delete','publication-list','publish','publish-configured','withdraw','results-list','results-page'].includes(data?.action))return ownerMaintenanceResponse();
    if(typeof data.proof!=='string')return json({error:'ADMIN_AUTH_REQUIRED'},403);
    const {proof,...draft}=data;
    fence=await verifyOwnerDraftWriteContext(request,env,proof);
    if(!fence)return json({error:'ADMIN_AUTH_REQUIRED'},403);
    data=draft;
   }
-  if(data?.action==='results-list'){
+  if(data?.action==='results-list'||data?.action==='results-page'){
+   if(data.action==='results-page'&&env.PHASE12C_HISTORY_PAGE_ENABLED!=='true')return json({error:'NOT_FOUND'},404);
    if(env.PHASE10_ADMIN_RESULTS_ENABLED!=='true'||env.PHASE10_EXAM_SESSION_ENABLED!=='true'||env.PHASE10_EXAM_SUBMISSION_ENABLED!=='true')return json({error:'NOT_FOUND'},404);
    return await handlePhase10AdminResults(bound.AUTH_DB,data,fence);
   }

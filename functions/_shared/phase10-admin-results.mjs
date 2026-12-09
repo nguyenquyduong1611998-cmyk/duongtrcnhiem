@@ -21,6 +21,7 @@ export async function handlePhase10AdminResults(db,data,fence){
  return withOwnerDraftFence(fence,scope=>handle(db,data,scope));
 }
 async function handle(db,data,scope){
+ if(data?.action==='results-page')return page(db,data,scope);
  if(!data||typeof data!=='object'||Array.isArray(data)||Object.keys(data).join(',')!=='action'||data.action!=='results-list')return json({error:'INVALID_REQUEST'},400);
  const r=await readRows(db,SQL,[],scope,' ORDER BY q.started_at DESC,q.session_id ASC');
  if(r?.success!==true||!Array.isArray(r.results)||r.results.length<1||r.results.length>2000)return failSafe();
@@ -30,4 +31,27 @@ async function handle(db,data,scope){
  const rows=r.results.map(x=>project(x,now));
  if(new Set(rows.map(x=>x.sessionId)).size!==rows.length)return failSafe();
  return json({serverNow:now,rows});
+}
+
+/** PR142: same readRows/Owner fence and projection as legacy report.
+ * Separate action; no finalization, no private answer/mapping columns.
+ */
+async function page(db,data,scope){
+ const exact=(x,k)=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).sort().join(',')===k;
+ const bad=()=>json({error:'INVALID_REQUEST'},400);
+ if(!exact(data,'action,cursor'))return bad();
+ const c=data.cursor;
+ if(c!==null&&(!exact(c,'sessionId,startedAt')||!sidOK(c.sessionId)||!stamp(c.startedAt)))return bad();
+ const where=c?' WHERE (started_at<? OR (started_at=? AND session_id>?))':'';
+ const bounded='(SELECT session_id,student_uid,publication_id,question_count,started_at,expires_at,progress_revision FROM phase10_exam_sessions INDEXED BY phase12c_admin_history_idx'+where+' ORDER BY started_at DESC,session_id ASC LIMIT 51) s ON 1=1';
+ const sql=SQL.replace('phase10_exam_sessions s ON 1=1',bounded).replace('LIMIT 2001','LIMIT 51');
+ const r=await readRows(db,sql,c?[c.startedAt,c.startedAt,c.sessionId]:[],scope,' ORDER BY q.started_at DESC,q.session_id ASC');
+ if(r?.success!==true||!Array.isArray(r.results)||r.results.length<1||r.results.length>51)return failSafe();
+ const now=r.results[0].now;
+ if(!stamp(now)||r.results.some(x=>x.now!==now))return failSafe();
+ if(r.results.length===1&&r.results[0].session_id===null)return json({serverNow:now,rows:[],nextCursor:null});
+ const rows=r.results.slice(0,50).map(x=>project(x,now));
+ if(new Set(rows.map(x=>x.sessionId)).size!==rows.length)return failSafe();
+ const last=rows.at(-1);
+ return json({serverNow:now,rows,nextCursor:r.results.length>50?{startedAt:last.startedAt,sessionId:last.sessionId}:null});
 }

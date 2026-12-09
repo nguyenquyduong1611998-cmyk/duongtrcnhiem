@@ -162,3 +162,32 @@ export async function handlePhase10Session(db,identity,data,enabled=false){
  if(latest.progress_revision!==data.revision+1||latest.answers_json!==JSON.stringify(data.answers))return conflict('PROGRESS_CONFLICT');
  return response(db,latest,uid,ver,enabled,installed);
 }
+
+/** PR142: explicit bounded history reads, no changes to legacy list or exam state.
+ * Caller must pass the same verified active student identity as the existing route.
+ * The cursor is a position in this student's history, never an authorization token.
+ */
+export async function handlePhase10SessionPage(db,identity,data){
+ const uid=identity?.firebase_uid,ver=identity?.credential_version;
+ if(!uidOK(uid)||!Number.isInteger(ver)||ver<0||ver>2147483647)return denied();
+ if(!exact(data,'action,cursor')||data.action!=='list-page')return invalid();
+ const c=data.cursor;
+ if(c!==null&&(!exact(c,'sessionId,startedAt')||!sidOK(c.sessionId)||!int(c.startedAt)||c.startedAt>253402300799))return invalid();
+ if(!await authorized(db,uid,ver))return denied();
+ if(!await hasResults(db))return failSafe();
+ if(c){
+  const own=await db.prepare('SELECT 1 AS ok FROM phase10_exam_sessions WHERE session_id=? AND started_at=? AND student_uid=? AND '+fence).bind(c.sessionId,c.startedAt,uid,uid,ver).first();
+  if(!own)return await authorized(db,uid,ver)?invalid():denied();
+ }
+ const after=c?' AND (s.started_at<? OR (s.started_at=? AND s.session_id>?))':'';
+ const sql='SELECT s.session_id,s.publication_id,s.question_count,s.started_at,s.expires_at,s.progress_revision,p.title,p.minutes,unixepoch() AS now,r.session_id AS result_id FROM phase10_exam_sessions AS s INDEXED BY phase12c_student_history_idx JOIN phase9_exam_publications p ON p.publication_id=s.publication_id LEFT JOIN phase10_exam_results r ON r.session_id=s.session_id WHERE s.student_uid=? AND '+fence+after+' ORDER BY s.started_at DESC,s.session_id ASC LIMIT 51';
+ const r=await db.prepare(sql).bind(uid,uid,ver,...(c?[c.startedAt,c.startedAt,c.sessionId]:[])).all();
+ if(r?.success!==true||!Array.isArray(r.results)||r.results.length>51)return failSafe();
+ if(!await authorized(db,uid,ver))return denied();
+ const rows=r.results.slice(0,50).map(x=>{
+  if(x.result_id!==null&&x.result_id!==x.session_id)throw Error('SESSION_CORRUPT');
+  return {...meta(x),...(x.result_id===null?{}:{status:'submitted'})};
+ });
+ const last=rows.at(-1);
+ return json({sessions:rows,nextCursor:r.results.length>50?{startedAt:last.startedAt,sessionId:last.sessionId}:null});
+}

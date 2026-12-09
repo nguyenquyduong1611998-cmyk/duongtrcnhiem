@@ -1,13 +1,13 @@
 {
   "baseline": "e71041e759e571c2678d2a848d839d536711f1d5",
   "branch": "feature/staging-demo-quiz-pilot",
-  "sourceInventoryBlob": "d27ec59d20616715434bbd4d13dd0b8e1c5b164d",
+  "sourceInventoryBlob": "376ac37ad6e091bc9cb7f67921c4a2d5272e9f44",
   "scopeCounts": {
     "root": 17,
     "functions": 68,
     "public": 11,
     "scripts": 14,
-    "serverless": 26,
+    "serverless": 27,
     "src": 88
   },
   "endpointCount": 28,
@@ -51,7 +51,7 @@
       "id": "CAP-01",
       "phase": "12C",
       "status": "NOT_CHECKED",
-      "finding": "Local synthetic rehearsals are not live throughput or quota measurements; Phase 10 session limit is 2000. PR candidate adds a bounded local Miniflare rehearsal of current Phase10 handlers; results require exact-head CI. No live throughput measurement. PR140 merged 611454b; exact merge CI #1069 all three checks successful, offline Phase10 100-student rehearsal step passed. Publication cap 100 lifetime rows (withdrawn rows retained), session cap 2000, student list cap 100 and admin report cap 2000 require coordinated paged replacement. Candidate offline SQLite pagination rehearsal only; live capacity and retention plan still unverified.",
+      "finding": "Local synthetic rehearsals are not live throughput or quota measurements; Phase 10 session limit is 2000. PR candidate adds a bounded local Miniflare rehearsal of current Phase10 handlers; results require exact-head CI. No live throughput measurement. PR140 merged 611454b; exact merge CI #1069 all three checks successful, offline Phase10 100-student rehearsal step passed. Publication cap 100 lifetime rows (withdrawn rows retained), session cap 2000, student list cap 100 and admin report cap 2000 require coordinated paged replacement. Candidate offline SQLite pagination rehearsal only; live capacity and retention plan still unverified. PR141 SQLite pagination rehearsal merged and exact-head CI passed. PR142 introduces separate default-OFF paged backend actions and candidate additive indexes; not applied, not activated, no capacity cap change. Browser integration, consistent reporting/export, and live capacity still pending.",
       "evidence": "functions/_shared/phase10-exam-session.mjs",
       "exit": "measure intended 10–20 concurrency; 30/60/100 offline first, authorized bounded remote test only, review quotas and retention"
     },
@@ -97,5 +97,5 @@
     }
   ],
   "originalSourceInventoryBlob": "8172ba07d13b2724f258dccf96c8e0948364efc6",
-  "inventoryReviewedAtBase": "9f801b43fe050c86c28032d0dc15f167eeb662b5"
+  "inventoryReviewedAtBase": "d0ea9c8cb0af4dc2d12cd6cf1d0325924d2ea292"
 }

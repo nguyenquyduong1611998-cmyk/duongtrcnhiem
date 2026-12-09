@@ -53,6 +53,7 @@ export function decodeAdminHistoryPage(x,cursor=null){
 export async function requestPhase10AdminResults({getToken,isCurrent,signal,send=globalThis.fetch}){
  return decodeAdminResults(await requestAdminReport({getToken,isCurrent,signal,send,body:{action:'results-list'},limit:4194304}));
 }
+/** @param {{getToken:()=>Promise<string>,isCurrent:()=>boolean,signal?:AbortSignal,send?:typeof fetch,cursor?:AdminHistoryCursor|null}} options */
 export async function requestAdminHistoryPage({getToken,isCurrent,signal,send=globalThis.fetch,cursor=null}){
  if(cursor!==null&&!cursorOK(cursor))return bad();
  return decodeAdminHistoryPage(await requestAdminReport({getToken,isCurrent,signal,send,body:{action:'results-page',cursor},limit:262144}),cursor);

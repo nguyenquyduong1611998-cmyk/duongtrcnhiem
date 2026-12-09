@@ -425,7 +425,7 @@
     "src/utils/firebaseStagingHost.ts": "8362fa8977ee48449c303b4fae5e4e2180154874",
     "src/utils/firebaseSync.ts": "a72643482de781c41f717f167ff65e0f42a6e421",
     "src/utils/grading.ts": "668246ad6b519fc6f605b6545cabbc11087c3945",
-    "src/utils/phase10AdminResultsClient.mjs": "7bfb69840a7d798a7645badcc3c5c861784f342a",
+    "src/utils/phase10AdminResultsClient.mjs": "9da08a66568811648f3661ad349b6e3a82fe6f17",
     "src/utils/phase10ExamSessionClient.mjs": "f77b5266c7e57f005a50e609ed7387c72cbb89f7",
     "src/utils/phase11AdminUi.mjs": "ce3625a9e303b6543613080c6374b6a428463842",
     "src/utils/phase11DarkMode.mjs": "53664acaba8156f674056bb61648b78986f42349",

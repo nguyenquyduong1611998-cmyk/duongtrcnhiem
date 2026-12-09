@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {decodeAdminResults,decodeAdminHistoryPage,requestAdminHistoryPage,filterAdminResults,summarizeAdminResults,makeAdminResultsCsv,requestPhase10AdminResults,isPhase10AdminResultsUiEnabled} from '../src/utils/phase10AdminResultsClient.mjs';
+import {requestAdminRangeReport,decodeAdminResults,decodeAdminHistoryPage,requestAdminHistoryPage,filterAdminResults,summarizeAdminResults,makeAdminResultsCsv,requestPhase10AdminResults,isPhase10AdminResultsUiEnabled} from '../src/utils/phase10AdminResultsClient.mjs';
 const p='p9_exam_'+'a'.repeat(32)+':1',sid=n=>'p10_session_'+String(n).padStart(32,'0');
 const base={sessionId:sid(1),publicationId:p,title:'Đề DEMO',username:'test_hv_000000000001',studentActive:true,withdrawn:true,questionCount:2,startedAt:1000,expiresAt:1060,status:'submitted',result:{answeredCount:2,correctCount:2,score:10,reason:'manual',submittedAt:1040}};
 const pending={...base,sessionId:sid(2),username:null,studentActive:null,status:'expired-pending',result:null};
@@ -69,4 +69,12 @@ test('PR144 complete report filter, stats and CSV remain independent of visible 
  assert.match(ui,/if\(!report\|\|!rows.length/);
  assert.match(ui,/makeAdminResultsCsv\(rows\)/);
  assert.match(ui,/summarizeAdminResults\(rows\)/);
+});
+
+test('PR145 bounded range reports: strict interval and scoped data, no partial success on overflow',async()=>{
+ const opt={from:1000,to:1001,getToken:async()=> 'token',isCurrent:()=>true,send:async(path,init)=>{assert.deepEqual(JSON.parse(init.body),{action:'results-range',from:1000,to:1001});assert.equal(init.cache,'no-store');return new Response(JSON.stringify({serverNow:1100,rows:[base]}),{headers:{'content-type':'application/json'}});}};
+ assert.equal((await requestAdminRangeReport(opt)).rows.length,1);
+ for(const patch of [{from:0},{to:1000},{to:1000+32*86400}])await assert.rejects(requestAdminRangeReport({...opt,...patch}),/BAD_RESPONSE/);
+ await assert.rejects(requestAdminRangeReport({...opt,send:async()=>new Response(JSON.stringify({serverNow:1100,rows:[active]}),{headers:{'content-type':'application/json'}})}),/BAD_RESPONSE/);
+ await assert.rejects(requestAdminRangeReport({...opt,send:async()=>new Response(JSON.stringify({error:'REPORT_RANGE_TOO_LARGE'}),{status:409,headers:{'content-type':'application/json'}})}),/REPORT_RANGE_TOO_LARGE/);
 });

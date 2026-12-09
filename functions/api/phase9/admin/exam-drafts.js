@@ -45,7 +45,9 @@ export async function onRequestPost({request,env}){
    if(!fence)return json({error:'ADMIN_AUTH_REQUIRED'},403);
    data=draft;
   }
-  if(data?.action==='results-list'||data?.action==='results-page'){
+  if(data?.action==='results-list'||data?.action==='results-page'||data?.action==='results-range'){
+   // PR145 fixed Admin only. Locked Owner pilot deliberately does not allow this action yet.
+   if(data.action==='results-range'&&(pilot||env.PHASE12C_REPORT_RANGE_ENABLED!=='true'||env.PHASE12C_HISTORY_PAGE_ENABLED!=='true'))return json({error:'NOT_FOUND'},404);
    if(data.action==='results-page'&&env.PHASE12C_HISTORY_PAGE_ENABLED!=='true')return json({error:'NOT_FOUND'},404);
    if(env.PHASE10_ADMIN_RESULTS_ENABLED!=='true'||env.PHASE10_EXAM_SESSION_ENABLED!=='true'||env.PHASE10_EXAM_SUBMISSION_ENABLED!=='true')return json({error:'NOT_FOUND'},404);
    return await handlePhase10AdminResults(bound.AUTH_DB,data,fence);

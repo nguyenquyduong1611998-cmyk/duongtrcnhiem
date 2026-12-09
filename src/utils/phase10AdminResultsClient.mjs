@@ -58,12 +58,20 @@ export async function requestAdminHistoryPage({getToken,isCurrent,signal,send=gl
  if(cursor!==null&&!cursorOK(cursor))return bad();
  return decodeAdminHistoryPage(await requestAdminReport({getToken,isCurrent,signal,send,body:{action:'results-page',cursor},limit:262144}),cursor);
 }
+/** @param {{getToken:()=>Promise<string>,isCurrent:()=>boolean,signal?:AbortSignal,send?:typeof fetch,from:number,to:number}} options */
+export async function requestAdminRangeReport({getToken,isCurrent,signal,send=globalThis.fetch,from,to}){
+ if(!stamp(from)||!stamp(to)||to<=from||to-from>31*86400)return bad();
+ const report=decodeAdminResults(await requestAdminReport({getToken,isCurrent,signal,send,body:{action:'results-range',from,to},limit:4194304}));
+ if(report.rows.some(r=>r.startedAt<from||r.startedAt>=to))return bad();
+ return report;
+}
 async function requestAdminReport({getToken,isCurrent,signal,send,body,limit}){
  const check=()=>{if(!isCurrent()||signal?.aborted)throw Error('SESSION_CHANGED');};
  check();const token=await getToken();check();
  if(typeof token!=='string'||!token||token.length>8192)throw Error('SESSION_CHANGED');
  const r=await send('/api/phase9/admin/exam-drafts',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+token},body:JSON.stringify(body),credentials:'same-origin',cache:'no-store',redirect:'error',signal});check();
- if(!r.ok||r.redirected||!(r.headers.get('content-type')||'').toLowerCase().startsWith('application/json'))throw Error('REQUEST_FAILED');
+ if(r.redirected||!(r.headers.get('content-type')||'').toLowerCase().startsWith('application/json'))throw Error('REQUEST_FAILED');
+ if(!r.ok){if(body.action==='results-range'&&r.status===409){const raw=await r.text();check();if(raw.length<=256){let err;try{err=JSON.parse(raw);}catch{}if(exact(err,'error')&&err.error==='REPORT_RANGE_TOO_LARGE')throw Error('REPORT_RANGE_TOO_LARGE');}}throw Error('REQUEST_FAILED');}
  const raw=await r.text();check();if(new TextEncoder().encode(raw).byteLength>limit)return bad();
  let data;try{data=JSON.parse(raw);}catch{return bad();}return data;
 }

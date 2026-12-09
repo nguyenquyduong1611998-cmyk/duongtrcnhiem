@@ -1,5 +1,5 @@
 {
-  "base": "9edc40b2c0e909abde371987d22625f89b98bc17",
+  "base": "927d21f3edf1f3a5d591e6fc5238e377d74391e4",
   "scope": "Tracked files under functions/, src/, serverless/, public/, scripts/ and repository root files; excludes tests/docs and workflow files.",
   "endpoints": [
     {
@@ -220,8 +220,8 @@
       "method": "POST",
       "principal": "fixed-owner",
       "effect": "mixed",
-      "actions": "list/get/create/manage-get/edit/copy/delete/publication-list/publish/withdraw/results-list (read-only DEMO session and result metadata)/publish-configured; results-page (bounded read-only report)",
-      "gate": "exact opted-in Preview host, default-OFF independent draft/management/publication flags, isolated D1 binding, verified fixed Google Admin, bounded JSON, revision CAS, immutable publication snapshot and one-way withdrawal; separate default-OFF Admin results flag and session/submission prerequisites; bounded read-only snapshot, no private answers or automatic finalization; default-OFF immutable policy creation, exact count and independent shuffle booleans, publication CAS and replay; PR142 separately default-OFF PHASE12C_HISTORY_PAGE_ENABLED and submission prerequisites, fixed 50 rows, bound cursor and required history indexes; existing principal checks unchanged",
+      "actions": "list/get/create/manage-get/edit/copy/delete/publication-list/publish/withdraw/results-list (read-only DEMO session and result metadata)/publish-configured; results-page (bounded read-only report); results-range (fixed Admin only, bounded single UTC interval snapshot)",
+      "gate": "exact opted-in Preview host, default-OFF independent draft/management/publication flags, isolated D1 binding, verified fixed Google Admin, bounded JSON, revision CAS, immutable publication snapshot and one-way withdrawal; separate default-OFF Admin results flag and session/submission prerequisites; bounded read-only snapshot, no private answers or automatic finalization; default-OFF immutable policy creation, exact count and independent shuffle booleans, publication CAS and replay; PR142 separately default-OFF PHASE12C_HISTORY_PAGE_ENABLED and submission prerequisites, fixed 50 rows, bound cursor and required history indexes; existing principal checks unchanged; PR145 separate default-OFF PHASE12C_REPORT_RANGE_ENABLED plus existing history page gate, existing index, fixed Admin only; 31-day half-open range, overflow 409 with no rows",
       "diagnosticMode": "locked checkpoint proof pilot for all allowlisted draft/publication/results actions; atomic SQL tuple/deadline on data reads and publication writes; legacy unchanged PR134 reuses the existing modern UI with an isolated, separately default-OFF Owner context; fresh locked role and token-bound proof per action, final epoch verification, no legacy fallback. PR138 optional retained independent checkpoint floor denies legacy fallback and mismatched locked checkpoint. Offline operator journal does not authorize requests."
     },
     {
@@ -257,7 +257,7 @@
     "functions/_shared/auth.mjs": "7c012ed44c557abcde07dc70a46bbba6138a0999",
     "functions/_shared/demo-quiz-token.mjs": "3ac02d2b633c8e417e357e595e054c0e4c78e8a7",
     "functions/_shared/login-failure-counter.mjs": "3d65d551d11a2c09b2d4154216b190cacbda7b10",
-    "functions/_shared/phase10-admin-results.mjs": "85adaece152ee300f588e52b5ed8a502a3dd2e24",
+    "functions/_shared/phase10-admin-results.mjs": "f4ecaf0c3f5c5980d56a56264ac076e83f6e3e46",
     "functions/_shared/phase10-exam-policy.mjs": "5a60501195e40c070e37654499d11ae21e03559f",
     "functions/_shared/phase10-exam-session.mjs": "f72075eba0b31157b6c5722dafcf8e1b3fdd67f6",
     "functions/_shared/phase12b-packed-config.mjs": "bc6228413636a1afe28c09a87587830503061b73",
@@ -319,7 +319,7 @@
     "functions/api/phase6/results/admin.js": "10c8963fcdcff0f295d6c5bfb971b565f2841b35",
     "functions/api/phase6/results/student.js": "b0d7e541b0fab774bce58f4af7414de67ef89272",
     "functions/api/phase7/preflight.js": "3685f6779390c4772d2a6c1b230490cfcba76b07",
-    "functions/api/phase9/admin/exam-drafts.js": "8108cbcc2782473fa9ba5e4470e96e04cf71655b",
+    "functions/api/phase9/admin/exam-drafts.js": "36d384766c7eefe2b80f7ff6f42d9051f60088a2",
     "functions/api/phase9/admin/question-bank.js": "55fc9b52f451f37acf3b60082a6a6284c9827beb",
     "functions/api/phase9/catalog.js": "41ddcae5bebed81232a9ae1610dab223f86ec3aa",
     "index.html": "699d4f4355f9daf66be5ebb7ce1171384c21abc8",
@@ -425,7 +425,7 @@
     "src/utils/firebaseStagingHost.ts": "8362fa8977ee48449c303b4fae5e4e2180154874",
     "src/utils/firebaseSync.ts": "a72643482de781c41f717f167ff65e0f42a6e421",
     "src/utils/grading.ts": "668246ad6b519fc6f605b6545cabbc11087c3945",
-    "src/utils/phase10AdminResultsClient.mjs": "9da08a66568811648f3661ad349b6e3a82fe6f17",
+    "src/utils/phase10AdminResultsClient.mjs": "3c82fab27ad989c7eaf13764c8b6fe8a260bb6c2",
     "src/utils/phase10ExamSessionClient.mjs": "f77b5266c7e57f005a50e609ed7387c72cbb89f7",
     "src/utils/phase11AdminUi.mjs": "ce3625a9e303b6543613080c6374b6a428463842",
     "src/utils/phase11DarkMode.mjs": "53664acaba8156f674056bb61648b78986f42349",

@@ -58,6 +58,20 @@ export async function requestAdminHistoryPage({getToken,isCurrent,signal,send=gl
  if(cursor!==null&&!cursorOK(cursor))return bad();
  return decodeAdminHistoryPage(await requestAdminReport({getToken,isCurrent,signal,send,body:{action:'results-page',cursor},limit:262144}),cursor);
 }
+/** PR146: inclusive Vietnam calendar dates, independent of device timezone.
+ * @param {string} start
+ * @param {string} end
+ * @returns {{from:number,to:number}|null}
+ */
+export function parseAdminReportRange(start,end){
+ const day=s=>{
+  if(typeof s!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(s))return NaN;
+  const n=Date.parse(s+'T00:00:00Z');
+  return Number.isFinite(n)&&new Date(n).toISOString().slice(0,10)===s?n/1000:NaN;
+ };
+ const from=day(start)-7*3600,to=day(end)+86400-7*3600;
+ return stamp(from)&&stamp(to)&&to>from&&to-from<=31*86400?{from,to}:null;
+}
 /** @param {{getToken:()=>Promise<string>,isCurrent:()=>boolean,signal?:AbortSignal,send?:typeof fetch,from:number,to:number}} options */
 export async function requestAdminRangeReport({getToken,isCurrent,signal,send=globalThis.fetch,from,to}){
  if(!stamp(from)||!stamp(to)||to<=from||to-from>31*86400)return bad();

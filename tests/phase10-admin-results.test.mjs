@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {requestAdminRangeReport,decodeAdminResults,decodeAdminHistoryPage,requestAdminHistoryPage,filterAdminResults,summarizeAdminResults,makeAdminResultsCsv,requestPhase10AdminResults,isPhase10AdminResultsUiEnabled} from '../src/utils/phase10AdminResultsClient.mjs';
+import {parseAdminReportRange,requestAdminRangeReport,decodeAdminResults,decodeAdminHistoryPage,requestAdminHistoryPage,filterAdminResults,summarizeAdminResults,makeAdminResultsCsv,requestPhase10AdminResults,isPhase10AdminResultsUiEnabled} from '../src/utils/phase10AdminResultsClient.mjs';
 const p='p9_exam_'+'a'.repeat(32)+':1',sid=n=>'p10_session_'+String(n).padStart(32,'0');
 const base={sessionId:sid(1),publicationId:p,title:'Đề DEMO',username:'test_hv_000000000001',studentActive:true,withdrawn:true,questionCount:2,startedAt:1000,expiresAt:1060,status:'submitted',result:{answeredCount:2,correctCount:2,score:10,reason:'manual',submittedAt:1040}};
 const pending={...base,sessionId:sid(2),username:null,studentActive:null,status:'expired-pending',result:null};
@@ -77,4 +77,21 @@ test('PR145 bounded range reports: strict interval and scoped data, no partial s
  for(const patch of [{from:0},{to:1000},{to:1000+32*86400}])await assert.rejects(requestAdminRangeReport({...opt,...patch}),/BAD_RESPONSE/);
  await assert.rejects(requestAdminRangeReport({...opt,send:async()=>new Response(JSON.stringify({serverNow:1100,rows:[active]}),{headers:{'content-type':'application/json'}})}),/BAD_RESPONSE/);
  await assert.rejects(requestAdminRangeReport({...opt,send:async()=>new Response(JSON.stringify({error:'REPORT_RANGE_TOO_LARGE'}),{status:409,headers:{'content-type':'application/json'}})}),/REPORT_RANGE_TOO_LARGE/);
+});
+
+test('PR146 inclusive Vietnam calendar dates, strict leap days and 31-day limit',()=>{
+ const midnight=Date.parse('2026-11-30T17:00:00Z')/1000;
+ assert.deepEqual(parseAdminReportRange('2026-12-01','2026-12-01'),{from:midnight,to:midnight+86400});
+ assert.deepEqual(parseAdminReportRange('2026-12-01','2026-12-31'),{from:midnight,to:midnight+31*86400});
+ assert.equal(parseAdminReportRange('2026-12-01','2027-01-01'),null);
+ assert.equal(parseAdminReportRange('2026-12-02','2026-12-01'),null);
+ assert.equal(parseAdminReportRange('2026-02-29','2026-03-01'),null);
+ assert.equal(parseAdminReportRange('2026-04-31','2026-05-01'),null);
+ assert.ok(parseAdminReportRange('2028-02-29','2028-03-01'));
+ for(const s of ['','2026-2-01','2026-12-01T00:00:00Z','0000-01-01'])assert.equal(parseAdminReportRange(s,'2026-12-01'),null);
+ const ui=readFileSync('src/components/Phase10AdminResultsPanel.tsx','utf8'),app=readFileSync('src/App.tsx','utf8');
+ assert.ok(app.includes('VITE_PHASE12C_ADMIN_RANGE_UI'));
+ assert.ok(ui.includes('ranged=rangeReportEnabled&&paged'));
+ assert.ok(ui.includes('if(rangeSnapshot){setReport(null);setRangeSnapshot(null)'));
+ assert.ok(ui.includes('makeAdminResultsCsv(rows)'));
 });

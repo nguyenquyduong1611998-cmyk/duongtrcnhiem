@@ -101,3 +101,57 @@ test('PR143 actual student panel: opt-in paging, invalid page rejection, refresh
   const calls=await page.evaluate(()=>globalThis.calls);assert.equal(calls.length,6);assert.deepEqual(calls[0].body,{action:'list'});assert.equal(calls.at(-1).who,'b');assert.equal(calls.at(-1).body.cursor,null);assert.deepEqual(errors,[]);
  }finally{await browser.close();}
 });
+
+test('PR146 actual Admin range UI: opt-in, Vietnam date bounds, complete CSV, overflow and account switch (local fixture only)',async()=>{
+ const fakeContext={name:'local-admin-context',setup(b){
+  b.onResolve({filter:/^\.\.\/utils\/phase12bOwnerPanelContext$/},()=>({path:'context',namespace:'local-admin-context'}));
+  b.onLoad({filter:/.*/,namespace:'local-admin-context'},()=>({loader:'js',contents:'export function useOwnerPanelContext(){return {auth:globalThis.mockAuth,isCurrent:()=>true}}'}));
+ }};
+ const {outputFiles}=await build({stdin:{contents:`
+ import React,{useState} from 'react';
+ import {createRoot} from 'react-dom/client';
+ import {Phase10AdminResultsPanel} from './src/components/Phase10AdminResultsPanel';
+ const users=['a','b'].map(uid=>({uid,getIdToken:async()=>uid}));
+ globalThis.mockAuth={currentUser:users[0]};
+ globalThis.calls=[];globalThis.overflow=false;globalThis.csv=null;globalThis.filename=null;
+ const row=(i,who,startedAt)=>({sessionId:'p10_session_'+i.toString(16).padStart(32,'0'),publicationId:'p9_exam_'+'a'.repeat(32)+':1',title:'Fixture '+who,username:'test_hv_'+String(i).padStart(12,'0'),studentActive:true,withdrawn:false,questionCount:1,startedAt,expiresAt:startedAt+60,status:'expired-pending',result:null});
+ globalThis.fetch=async(path,init)=>{
+  if(path!=='/api/phase9/admin/exam-drafts')throw Error('unexpected network');
+  const body=JSON.parse(init.body),who=init.headers.authorization.slice(7);globalThis.calls.push({body,who});
+  if(body.action==='results-range'&&globalThis.overflow)return new Response(JSON.stringify({error:'REPORT_RANGE_TOO_LARGE'}),{status:409,headers:{'content-type':'application/json'}});
+  const t=body.from??1796058000,rows=Array.from({length:body.action==='results-range'?21:1},(_,i)=>row(i+1,who,t));
+  const data={serverNow:t+120,rows};if(body.action==='results-page')data.nextCursor=null;
+  return new Response(JSON.stringify(data),{headers:{'content-type':'application/json'}});
+ };
+ window.confirm=()=>true;
+ URL.createObjectURL=blob=>{void blob.text().then(s=>globalThis.csv=s);return 'blob:fixture'};
+ URL.revokeObjectURL=()=>{};HTMLAnchorElement.prototype.click=function(){globalThis.filename=this.download;};
+ function Harness(){const [user,setUser]=useState(users[0]),[enabled,setEnabled]=useState(false);return <><button onClick={()=>setEnabled(x=>!x)}>Toggle range</button><button onClick={()=>{globalThis.mockAuth.currentUser=users[1];setUser(users[1]);}}>Switch account</button><Phase10AdminResultsPanel user={user} historyPageEnabled rangeReportEnabled={enabled} polished/></>}
+ createRoot(document.getElementById('root')).render(<Harness/>);
+ `,resolveDir:process.cwd(),loader:'tsx'},plugins:[fakeContext],bundle:true,write:false,format:'iife',platform:'browser',jsx:'automatic',define:{'process.env.NODE_ENV':'"production"'}});
+ const browser=await chromium.launch({headless:true});
+ try{
+  const page=await browser.newPage({viewport:{width:390,height:844},timezoneId:'America/Los_Angeles'}),errors=[];
+  page.on('pageerror',e=>errors.push(e.message));await page.route('**/*',r=>r.abort());
+  await page.setContent('<div id="root"></div>');await page.addScriptTag({content:outputFiles[0].text});
+  const range=page.getByRole('button',{name:'Tải báo cáo theo ngày',exact:true}),csv=page.getByRole('button',{name:/Xuất CSV/});
+  await page.getByRole('button',{name:'Toggle range'}).waitFor();
+  assert.equal(await range.count(),0);
+  await page.getByRole('button',{name:'Toggle range'}).click();assert.equal(await range.isDisabled(),true);
+  const start=page.getByLabel('Từ ngày',{exact:true}),end=page.getByLabel('Đến ngày',{exact:true});
+  await start.fill('2026-12-01');await end.fill('2027-01-01');assert.equal(await range.isDisabled(),true);
+  assert.deepEqual(await page.evaluate(()=>globalThis.calls),[]);
+  await end.fill('2026-12-01');await range.click();
+  await page.getByText('Đã tải báo cáo theo ngày từ D1.',{exact:true}).waitFor();
+  assert.equal(await csv.textContent(),'Xuất CSV (21 phiên)');
+  await csv.click();await page.waitForFunction(()=>globalThis.csv!==null);
+  const exported=await page.evaluate(()=>({csv:globalThis.csv,filename:globalThis.filename,calls:globalThis.calls}));
+  assert.equal(exported.csv.split('\r\n').filter(Boolean).length,22);assert.equal(exported.filename,'ket-qua-thi-demo-2026-12-01-den-2026-12-01.csv');
+  const from=Date.parse('2026-11-30T17:00:00Z')/1000;assert.deepEqual(exported.calls,[{body:{action:'results-range',from,to:from+86400},who:'a'}]);
+  await end.fill('2026-12-02');assert.equal(await csv.count(),0);
+  await page.evaluate(()=>globalThis.overflow=true);await range.click();await page.getByText('Khoảng thời gian có hơn 2.000 phiên.',{exact:false}).waitFor();assert.equal(await csv.count(),0);
+  await page.getByRole('button',{name:'Tải kết quả thi',exact:true}).click();await page.getByText('Đã tải kết quả từ D1.',{exact:true}).waitFor();assert.equal(await csv.textContent(),'Xuất CSV (1 phiên)');
+  await page.getByRole('button',{name:'Switch account'}).click();assert.equal(await csv.count(),0);assert.equal(await start.inputValue(),'');assert.equal(await end.inputValue(),'');
+  assert.deepEqual(errors,[]);
+ }finally{await browser.close();}
+});

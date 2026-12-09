@@ -53,3 +53,51 @@ test('actual React view and layout: rapid tab clicks, repeated loads, one panel,
   assert.deepEqual(errors,[]);
  }finally{await browser.close();}
 });
+
+test('PR143 actual student panel: opt-in paging, invalid page rejection, refresh and identity change (local fixture only)',async()=>{
+ const fakeAuth={name:'local-student-auth',setup(b){
+  b.onResolve({filter:/^\.\.\/firebase$/},()=>({path:'auth',namespace:'local-student-auth'}));
+  b.onLoad({filter:/.*/,namespace:'local-student-auth'},()=>({loader:'js',contents:'export const auth={currentUser:null};'}));
+ }};
+ const {outputFiles}=await build({stdin:{contents:`
+ import React,{useState} from 'react';
+ import {createRoot} from 'react-dom/client';
+ import {Phase10StudentSessionPanel} from './src/components/Phase10StudentSessionPanel';
+ import {auth} from '../firebase';
+ const users=['a','b'].map(uid=>({uid,getIdToken:async()=>uid}));
+ auth.currentUser=users[0];
+ const row=(i,who)=>({sessionId:'p10_session_'+i.toString(16).padStart(32,'0'),publicationId:'p9_exam_'+i.toString(16).padStart(32,'0')+':1',title:'Fixture '+who+' '+i,questionCount:1,startedAt:1700000000,expiresAt:1700000060,serverNow:1700000100,revision:1,status:'submitted'});
+ globalThis.calls=[];globalThis.fail=false;
+ globalThis.fetch=async(path,init)=>{
+  if(path!=='/api/phase10/session')throw Error('unexpected network');
+  const body=JSON.parse(init.body),who=init.headers.authorization.slice(7);
+  globalThis.calls.push({body,who});
+  let result;
+  if(body.action==='list')result={sessions:[row(1,who)]};
+  else if(body.action==='list-page'){
+   if(body.cursor===null){const sessions=who==='a'?Array.from({length:50},(_,i)=>row(i+1,who)):[row(1,who)];const last=sessions.at(-1);result={sessions,nextCursor:who==='a'?{startedAt:last.startedAt,sessionId:last.sessionId}:null};}
+   else result=globalThis.fail?{sessions:[row(1,who)],nextCursor:null}:{sessions:[row(51,who)],nextCursor:null};
+  }else throw Error('unexpected action');
+  return new Response(JSON.stringify(result),{headers:{'content-type':'application/json'}});
+ };
+ function Harness(){const [user,setUser]=useState(users[0]),[enabled,setEnabled]=useState(false);return <><button onClick={()=>setEnabled(x=>!x)}>Toggle paging</button><button onClick={()=>{auth.currentUser=users[1];setUser(users[1]);}}>Switch account</button><Phase10StudentSessionPanel user={user} submissionEnabled historyPageEnabled={enabled} polished/></>}
+ createRoot(document.getElementById('root')).render(<Harness/>);
+ `,resolveDir:process.cwd(),loader:'tsx'},plugins:[fakeAuth],bundle:true,write:false,format:'iife',platform:'browser',jsx:'automatic',define:{'process.env.NODE_ENV':'"production"'}});
+ const browser=await chromium.launch({headless:true});
+ try{
+  const page=await browser.newPage({viewport:{width:390,height:844}}),errors=[];
+  page.on('pageerror',e=>errors.push(e.message));await page.route('**/*',r=>r.abort());
+  await page.setContent('<div id="root"></div>');await page.addScriptTag({content:outputFiles[0].text});
+  const load=page.getByRole('button',{name:'Tải phiên của tôi',exact:true}),next=page.getByRole('button',{name:'Trang sau',exact:true}),first=page.getByRole('button',{name:'Trang đầu',exact:true});
+  await load.click();await page.getByText('1 phiên của tôi',{exact:true}).waitFor();assert.equal(await next.count(),0);
+  await page.getByRole('button',{name:'Toggle paging'}).click();assert.equal(await page.getByText('Fixture a 1',{exact:true}).count(),0);
+  await load.click();await page.getByText('Trang 1 · 50 phiên trên trang',{exact:true}).waitFor();
+  assert.equal(await page.getByRole('button',{name:'Mở phiên đã có'}).count(),50);assert.equal(await first.isDisabled(),true);
+  await page.evaluate(()=>globalThis.fail=true);await next.click();await page.getByText('Không tải được trang lịch sử.',{exact:false}).waitFor();assert.equal(await page.getByRole('button',{name:'Mở phiên đã có'}).count(),50);
+  await page.evaluate(()=>globalThis.fail=false);await next.click();await page.getByText('Trang 2 · 1 phiên trên trang',{exact:true}).waitFor();assert.equal(await next.isDisabled(),true);assert.equal(await page.getByText('Fixture a 51',{exact:true}).count(),1);assert.equal(await page.getByText('Fixture a 1',{exact:true}).count(),0);
+  await first.click();await page.getByText('Trang 1 · 50 phiên trên trang',{exact:true}).waitFor();
+  await page.getByRole('button',{name:'Switch account'}).click();await page.getByText('Fixture a 1',{exact:true}).waitFor({state:'detached'});
+  await load.click();await page.getByText('Trang 1 · 1 phiên trên trang',{exact:true}).waitFor();assert.equal(await page.getByText('Fixture b 1',{exact:true}).count(),1);assert.equal(await next.isDisabled(),true);
+  const calls=await page.evaluate(()=>globalThis.calls);assert.equal(calls.length,6);assert.deepEqual(calls[0].body,{action:'list'});assert.equal(calls.at(-1).who,'b');assert.equal(calls.at(-1).body.cursor,null);assert.deepEqual(errors,[]);
+ }finally{await browser.close();}
+});

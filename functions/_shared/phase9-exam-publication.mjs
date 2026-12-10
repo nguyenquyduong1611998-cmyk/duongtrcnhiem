@@ -27,6 +27,24 @@ async function list(db,student,scope=null){
  if(student)return json({publications:out.map(({withdrawnAt,policy,...x})=>x)});
  return json({publications:out});
 }
+// PR147: bounded read-only Admin history; independent of the lifetime creation cap.
+const HISTORY_INDEX='phase12c_publication_history_idx';
+const after=(row,c)=>row.publishedAt<c.publishedAt||row.publishedAt===c.publishedAt&&row.publicationId>c.publicationId;
+async function publicationPage(db,data,scope){
+ if(!exact(data,'action,cursor'))return invalid();
+ const c=data.cursor;
+ if(c!==null&&(!exact(c,'publicationId,publishedAt')||!pubOK(c.publicationId)||!timestamp(c.publishedAt)))return invalid();
+ const select='SELECT '+await project(db)+' FROM phase9_exam_publications INDEXED BY '+HISTORY_INDEX;
+ const order=' ORDER BY published_at DESC,publication_id ASC LIMIT 51';
+ // Two disjoint index ranges avoid rescanning all newer rows, including large timestamp ties.
+ const sql=c?'SELECT * FROM ('+select+' WHERE published_at=? AND publication_id>?'+order+') UNION ALL SELECT * FROM ('+select+' WHERE published_at<?'+order+')'+order:select+order;
+ const r=await readRows(db,sql,c?[c.publishedAt,c.publicationId,c.publishedAt]:[],scope,' ORDER BY q.published_at DESC,q.publication_id ASC');
+ if(r?.success!==true||!Array.isArray(r.results)||r.results.length>51)return failSafe();
+ const rows=r.results.map(summary);
+ if(rows.some((x,i)=>!x||(i===0?c!==null&&!after(x,c):!after(x,rows[i-1])))||new Set(rows.map(x=>x.publicationId)).size!==rows.length)return failSafe();
+ const publications=rows.slice(0,50),last=publications.at(-1);
+ return json({publications,nextCursor:rows.length>50?{publishedAt:last.publishedAt,publicationId:last.publicationId}:null});
+}
 export async function handlePhase9StudentCatalog(db,data){
  return exact(data,'action')&&data.action==='list'?list(db,true):invalid();
 }
@@ -34,6 +52,7 @@ export async function handlePhase9Publication(db,data,configuredEnabled=false,fe
  return withOwnerDraftFence(fence,scope=>handle(db,data,configuredEnabled,scope));
 }
 async function handle(db,data,configuredEnabled,scope){
+ if(data?.action==='publication-page')return publicationPage(db,data,scope);
  if(exact(data,'action')&&data.action==='publication-list')return list(db,false,scope);
  if(exact(data,'action,publicationId,synthetic')&&data.action==='withdraw'&&data.synthetic===true&&pubOK(data.publicationId)){
   const r=await db.prepare('UPDATE phase9_exam_publications SET withdrawn_at=MAX(unixepoch(),published_at) WHERE publication_id=? AND withdrawn_at IS NULL'+clause(scope)).bind(data.publicationId,...bindings(scope)).run();

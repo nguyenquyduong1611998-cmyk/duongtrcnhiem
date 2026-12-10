@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync,lstatSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
+import {packedUiDefines,normalizeOwnerRuntimeConfig,UI_PACK,UI_FLAGS,OWNER_PACK,OWNER_FLAGS,PHASE12C_UI_PACK,PHASE12C_UI_FLAGS} from '../functions/_shared/phase12b-packed-config.mjs';
 const manifest=JSON.parse(readFileSync(new URL('./fixtures/phase8b-owner-runtime-inventory.json',import.meta.url),'utf8'));
 const scope=p=>/^(functions|src|serverless|public|scripts)\//.test(p)||!p.includes('/');
 const tracked=()=>execFileSync('git',['ls-files','-z'],{encoding:'utf8',maxBuffer:8*1024*1024}).split('\0').filter(Boolean).filter(scope).sort();
@@ -38,4 +39,64 @@ test('current fixed UID and legacy browser/Firestore dependencies remain explici
   assert.match(readFileSync('src/App.tsx','utf8'),/BOOTSTRAPPED_ADMIN_UID/);
   assert.match(readFileSync('src/utils/firebaseSync.ts','utf8'),/assertLegacySyncEnabled/);
   for(const file of ['firestore.rules','firestore.staging.rules'])assert.match(readFileSync(file,'utf8'),/isBootstrappedAdmin\(/,file);
+});
+
+const cFlags=['VITE_PHASE12C_STUDENT_HISTORY_UI','VITE_PHASE12C_ADMIN_HISTORY_UI','VITE_PHASE12C_ADMIN_RANGE_UI','VITE_PHASE12C_PUBLICATION_HISTORY_UI','VITE_PHASE12C_STUDENT_CATALOG_UI'];
+const pack=(names)=>({[PHASE12C_UI_PACK]:JSON.stringify(names)});
+const defs=(names)=>Object.fromEntries(cFlags.map(n=>['import.meta.env.'+n,JSON.stringify(names.includes(n)?'true':'false')]));
+test('PR151 separate exact five-name UI allowlist and no overlap with legacy or Owner flags',()=>{
+ assert.equal(PHASE12C_UI_PACK,'VITE_PHASE12C_UI_CONFIG');
+ assert.deepEqual(PHASE12C_UI_FLAGS,cFlags);
+ assert.ok(Object.isFrozen(PHASE12C_UI_FLAGS));
+ assert.ok(cFlags.every(n=>!UI_FLAGS.includes(n)&&!OWNER_FLAGS.includes(n)));
+ const app=readFileSync('src/App.tsx','utf8');
+ assert.deepEqual([...new Set(app.match(/VITE_PHASE12C_[A-Z0-9_]+/g))].sort(),[...cFlags].sort());
+ assert.match(readFileSync('vite.config.ts','utf8'),/packedUiDefines\(loadEnv\(mode, process\.cwd\(\), 'VITE_'\)\)/);
+});
+test('PR151 absent pack keeps standalone behavior, old UI pack and Owner runtime normalization',()=>{
+ const oldNames=UI_FLAGS.slice(0,11),legacy={[UI_PACK]:JSON.stringify(oldNames)};
+ const prior=Object.fromEntries(UI_FLAGS.map(n=>['import.meta.env.'+n,JSON.stringify(oldNames.includes(n)?'true':'false')]));
+ assert.deepEqual(packedUiDefines({}),{});
+ assert.deepEqual(packedUiDefines(Object.fromEntries(cFlags.map(n=>[n,'true']))),{});
+ assert.deepEqual(packedUiDefines(legacy),prior);
+ assert.deepEqual(packedUiDefines({...legacy,...pack(cFlags)}),{...prior,...defs(cFlags)});
+ const runtime=Object.freeze({...pack(cFlags),PHASE12C_STUDENT_CATALOG_PAGE_ENABLED:'true',PHASE8B_OWNER_AUTHORITY_MODE:'off'});
+ assert.equal(normalizeOwnerRuntimeConfig(runtime),runtime);
+ const withOwner={...runtime,[OWNER_PACK]:JSON.stringify([OWNER_FLAGS[0]])};
+ const normalized=normalizeOwnerRuntimeConfig(withOwner);
+ assert.equal(normalized[OWNER_FLAGS[0]],'true');
+ assert.equal(normalized[OWNER_FLAGS[1]],'false');
+ assert.equal(normalized.PHASE12C_STUDENT_CATALOG_PAGE_ENABLED,'true');
+ assert.equal(normalized.PHASE8B_OWNER_AUTHORITY_MODE,'off');
+ assert.equal(normalized[PHASE12C_UI_PACK],runtime[PHASE12C_UI_PACK]);
+ for(const n of cFlags)assert.equal(normalized[n],undefined);
+});
+test('PR151 all 32 combinations, exact true/false parity and identical standalone overlap',()=>{
+ for(let mask=0;mask<32;mask++){
+  const selected=cFlags.filter((_,i)=>mask&(1<<i));
+  const expected=defs(selected);
+  const old=Object.fromEntries(cFlags.map(n=>[n,selected.includes(n)?'true':'false']));
+  const env=Object.freeze({...old,...pack(selected)});
+  assert.deepEqual(packedUiDefines(env),expected);
+  assert.deepEqual(packedUiDefines(pack(selected)),expected);
+  for(const n of cFlags){
+   const conflict={...env,[n]:old[n]==='true'?'false':'true'};
+   assert.throws(()=>packedUiDefines(conflict),/INVALID_PHASE12C_UI_CONFIG/);
+  }
+ }
+});
+test('PR151 malformed, duplicate, unknown, cross-pack and secret names fail build closed',()=>{
+ for(const raw of ['', ' ', '{', '{}', 'null', 'true', 1, null, [], JSON.stringify([1]),JSON.stringify([null]),JSON.stringify([cFlags[0],cFlags[0]]),JSON.stringify(['VITE_PHASE12C_UNKNOWN']),JSON.stringify([UI_FLAGS[0]]),JSON.stringify([OWNER_FLAGS[0]]),JSON.stringify(['PHASE12C_STUDENT_CATALOG_PAGE_ENABLED']),JSON.stringify(['PHASE8B_OWNER_LOOKUP_PRIVATE_KEY']),JSON.stringify(['VITE_FIREBASE_API_KEY']), ' '.repeat(4097)])assert.throws(()=>packedUiDefines({[PHASE12C_UI_PACK]:raw}),/INVALID_PHASE12C_UI_CONFIG/);
+ for(const value of ['TRUE',true,1,''])assert.throws(()=>packedUiDefines({...pack(cFlags),[cFlags[0]]:value}),/INVALID_PHASE12C_UI_CONFIG/);
+ assert.throws(()=>packedUiDefines({[UI_PACK]:'invalid',...pack(cFlags)}),/INVALID_PHASE12B_UI_CONFIG/);
+ assert.throws(()=>packedUiDefines({[UI_PACK]:JSON.stringify([cFlags[0]])}),/INVALID_PHASE12B_UI_CONFIG/);
+});
+test('PR151 migration keeps prior four features on and new catalog off until approved; final five enabled',()=>{
+ const former=cFlags.slice(0,4);
+ assert.deepEqual(packedUiDefines(pack(former)),defs(former));
+ assert.equal(packedUiDefines(pack(former))['import.meta.env.VITE_PHASE12C_STUDENT_CATALOG_UI'],'"false"');
+ assert.deepEqual(packedUiDefines(pack(cFlags)),defs(cFlags));
+ const restored=63,retired=4,newPack=1,newBackend=1;
+ assert.equal(restored-retired+newPack,60);
+ assert.equal(restored-retired+newPack+newBackend,61);
 });

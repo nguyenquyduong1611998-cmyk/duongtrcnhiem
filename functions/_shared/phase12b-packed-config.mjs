@@ -2,6 +2,7 @@
 // Arrays of enabled names avoid duplicate JSON object keys and type coercion.
 export const OWNER_PACK='PHASE12B_OWNER_RUNTIME_CONFIG';
 export const UI_PACK='VITE_PHASE12B_UI_CONFIG';
+export const PHASE12C_UI_PACK='VITE_PHASE12C_UI_CONFIG';
 export const OWNER_FLAGS=Object.freeze([
  'PHASE7_PREVIEW_SCHEMA_PREFLIGHT_ENABLED',
  'PHASE8B_OWNER_DRAFT_WRITE_ENABLED',
@@ -33,6 +34,14 @@ export const UI_FLAGS=Object.freeze([
  'VITE_PHASE12B_OWNER_ROLES_UI',
  'VITE_PHASE12B_OWNER_TRANSFER_UI'
 ]);
+// PR151: separate public UI pack; never include runtime flags or credentials.
+export const PHASE12C_UI_FLAGS=Object.freeze([
+ 'VITE_PHASE12C_STUDENT_HISTORY_UI',
+ 'VITE_PHASE12C_ADMIN_HISTORY_UI',
+ 'VITE_PHASE12C_ADMIN_RANGE_UI',
+ 'VITE_PHASE12C_PUBLICATION_HISTORY_UI',
+ 'VITE_PHASE12C_STUDENT_CATALOG_UI'
+]);
 function expand(env,key,flags){
  if(!env||typeof env!=='object')return null;
  if(env[key]===undefined)return {};
@@ -62,5 +71,7 @@ export function packedUiDefines(env){
  const expanded=expand(env,UI_PACK,UI_FLAGS);
  // Fail the build rather than silently enable legacy UI after a bad pack.
  if(expanded===null)throw Error('INVALID_PHASE12B_UI_CONFIG');
- return Object.fromEntries(Object.entries(expanded).map(([k,v])=>['import.meta.env.'+k,JSON.stringify(v)]));
+ const phase12c=expand(env,PHASE12C_UI_PACK,PHASE12C_UI_FLAGS);
+ if(phase12c===null)throw Error('INVALID_PHASE12C_UI_CONFIG');
+ return Object.fromEntries(Object.entries({...expanded,...phase12c}).map(([k,v])=>['import.meta.env.'+k,JSON.stringify(v)]));
 }

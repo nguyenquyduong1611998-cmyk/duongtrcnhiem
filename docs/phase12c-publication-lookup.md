@@ -1,0 +1,9 @@
+# PR152 — bounded publication lookup (fixed Admin only)
+Base 80730c157a750b6f522e323585d8fb5991cc72a7. PR151 merge CI #1101 workflow success. Operator reported correction of INVALID_PHASE12C_UI_CONFIG, parity with all four prior UI functions, 7/7 acceptance, 59 actual Preview Text+Secrets. Operator approved adding the fifth UI name and PHASE12C_STUDENT_CATALOG_PAGE_ENABLED=true, reported 60 variables, successful redeploy of the same commit and 7/7 PR149–150 acceptance. Dashboard not directly accessible; no live capacity claim.
+
+## Candidate
+POST existing /api/phase9/admin/exam-drafts with exactly {"action":"publication-get","publicationId":"p9_exam_<32 lowercase hex>:<revision>"}; fixed verified Google Admin, existing opt-in Preview host and draft/publication gates, separate default-OFF PHASE12C_PUBLICATION_LOOKUP_ENABLED=true. Locked Owner pilot allowlist unchanged. Exact indexed primary-key read of a single immutable publication summary (active or withdrawn), no question/answer content. Strict ID and key validation, missing 404, invalid 400, no-store JSON via existing helper. No client or mutation changes, no migration, no cap increase, no remote activation. Existing full-list, publish CAS, policy replay and withdrawal unchanged.
+
+Existing Miniflare 101-publication fixture extended: exact lookup beyond legacy list cap, active/withdrawn/missing, no extra fields, malformed IDs, role/gate denial, locked Owner denial, student route rejection, query plan and unchanged DB snapshot. Exact-head CI pending. Follow with opt-in Admin client integration eliminating full-list dependency for targeted operations; do not increase lifetime caps before coordinated changes and live capacity review.
+
+Preview remains at 60 operator-confirmed variables. Do not add flags or deploy this candidate until CI and separate approval. AUTH-02 BLOCKED, CAP-01 NOT_CHECKED, NO_GO unchanged.

@@ -1,5 +1,5 @@
 {
-  "base": "4bb303b740cfd48e493da568c4215957b3dd5442",
+  "base": "3e93c714b2ea7928e98f266c0b951cfee92c3f56",
   "scope": "Tracked files under functions/, src/, serverless/, public/, scripts/ and repository root files; excludes tests/docs and workflow files.",
   "endpoints": [
     {
@@ -380,7 +380,7 @@
     "serverless/d1-phase9c-exam-management.sql": "65c77d404d4341843857751287bb0d4d498aabb2",
     "serverless/d1-phase9c-exam-publication.sql": "9655b791688d61922cd9b1b769e292a6dc297db6",
     "serverless/d1-staging-schema.sql": "3e7fad26d982551bff254199dd8d23cfff9d647b",
-    "src/App.tsx": "5921620d4bc2d25f01afecfad94b26c3077285dd",
+    "src/App.tsx": "bec8969f8198cea9fb5c770be3697da0bf01749f",
     "src/components/AdminPanel.tsx": "2bcdb568728ad4f44a2986be5868e42de19edb68",
     "src/components/CandidateDetailModal.tsx": "ab4f6586971e1bbce071f64e164aac3b84bd0422",
     "src/components/CloudStorageModal.tsx": "390a31d63a025383d924e264e0566363ac546f2e",
@@ -390,7 +390,7 @@
     "src/components/LoginScreen.tsx": "f1c952c743d569c89a3d4423df5cc1f46d31b69a",
     "src/components/Navbar.tsx": "00bd2633d738c6665542781cfaf3df11cec3b8cd",
     "src/components/Phase10AdminResultsPanel.tsx": "24f155071d8c87565363b3bb3570398272b5cb09",
-    "src/components/Phase10StudentSessionPanel.tsx": "283ef3b87e2a377a222955391683bb5a1fab765b",
+    "src/components/Phase10StudentSessionPanel.tsx": "acda21e3aad4811c8a97db27b0517f5d755e0e89",
     "src/components/Phase11AdminWorkspace.tsx": "ab9037a043c8cdff3d578b6654cc3a5c1f3e447a",
     "src/components/Phase11SingleView.tsx": "806632cba1f7027e5c29073884eee8a16010cd30",
     "src/components/Phase11ThemeToggle.tsx": "8b49569a7b8e20185b25c898061c5c12a5c93160",
@@ -412,7 +412,7 @@
     "src/components/Phase8bSafariGoogleHelp.tsx": "32e5a1974fde0f4172ffd16b08eff6fbb2231a38",
     "src/components/Phase9ExamDraftPanel.tsx": "2c02f3678fd0fa8be6236efea5023aa5ffe287ef",
     "src/components/Phase9ExamPreviewPanel.tsx": "2aaba3e99303c21e1923d1e2c692845019329b26",
-    "src/components/Phase9ExamPublicationPanel.tsx": "93c8070150d69bf7e41e7f6ef51f7c1a09323e67",
+    "src/components/Phase9ExamPublicationPanel.tsx": "a2d1d704080ca8bcbc68a8495a87f513c21f6c39",
     "src/components/Phase9QuestionBankImportPanel.tsx": "e99abeab63243a41b7073ad1c3daf6cc1fa50b2d",
     "src/components/QuizFlow.tsx": "d256a9a67347a25d68e64ca2c92912e737e02859",
     "src/components/StagingDemoQuizPanel.tsx": "ec954e32904ae024a40903e43b161def54fbdfbd",
@@ -458,7 +458,7 @@
     "src/utils/phase8bPreviewStudentSession.ts": "f173ec43516600647560a74c6676b5079c84b60c",
     "src/utils/phase9ExamDraftClient.mjs": "4e6a89187ec78717d400d7cd67423dc64cd250d8",
     "src/utils/phase9ExamPreview.mjs": "ecb9cfb6ef06360c3dc4adaa714df7e6150cb094",
-    "src/utils/phase9ExamPublicationClient.mjs": "82baf2b87c1ffec1c1b6dc29cead70373563e736",
+    "src/utils/phase9ExamPublicationClient.mjs": "51eea3f7218797667914c65b8f959f5775744ef2",
     "src/utils/phase9QuestionBankDraftClient.mjs": "908ffb85aa0d0ffbd5f88fdb263bafa35f959d38",
     "src/utils/phase9QuestionBankImport.mjs": "c212cea10aada2fa9c9a221efb37f46ba8537726",
     "src/utils/quizDuration.ts": "a31e0ed1858589fc01738b89ad146988d653fe68",

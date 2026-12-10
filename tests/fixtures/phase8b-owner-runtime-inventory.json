@@ -1,5 +1,5 @@
 {
-  "base": "3e93c714b2ea7928e98f266c0b951cfee92c3f56",
+  "base": "649326c38e7f41d41dffb2124f8686bd6a1dbe48",
   "scope": "Tracked files under functions/, src/, serverless/, public/, scripts/ and repository root files; excludes tests/docs and workflow files.",
   "endpoints": [
     {
@@ -260,7 +260,7 @@
     "functions/_shared/phase10-admin-results.mjs": "f4ecaf0c3f5c5980d56a56264ac076e83f6e3e46",
     "functions/_shared/phase10-exam-policy.mjs": "5a60501195e40c070e37654499d11ae21e03559f",
     "functions/_shared/phase10-exam-session.mjs": "f72075eba0b31157b6c5722dafcf8e1b3fdd67f6",
-    "functions/_shared/phase12b-packed-config.mjs": "bc6228413636a1afe28c09a87587830503061b73",
+    "functions/_shared/phase12b-packed-config.mjs": "bd4545e66d99e567fb148dba01969ed79e7c3123",
     "functions/_shared/phase4-host-guard.mjs": "72d31e6c77fae2a4bab1beb6eff6eefb36ed533b",
     "functions/_shared/phase4-staging-preflight.mjs": "e0b834c245a80860a15ed0411dbe20aa54352c27",
     "functions/_shared/phase5-public-content.mjs": "820785ee0741555a6136bf23110f296dd9031fab",

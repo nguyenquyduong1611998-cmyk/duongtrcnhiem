@@ -82,7 +82,7 @@ async function handle(db,data,configuredEnabled,scope){
   if(scope)return missing();
   if(!exact(data,'action,publicationId')||!pubOK(data.publicationId))return invalid();
   const row=await read(db,data.publicationId,null);
-  if(row===null)return missing();
+  if(row===null)return json({error:'PUBLICATION_NOT_FOUND'},404);
   const out=summary(row);
   return out&&out.publicationId===data.publicationId?json({publication:out}):failSafe();
  }

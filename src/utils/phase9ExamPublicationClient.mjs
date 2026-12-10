@@ -45,6 +45,16 @@ export function decodePublicationHistoryPage(x,cursor=null){
  if(next!==null&&(!cursorOK(next)||publications.length!==50||!last||next.publicationId!==last.publicationId||next.publishedAt!==last.publishedAt))return bad();
  return {publications,nextCursor:next===null?null:{publicationId:next.publicationId,publishedAt:next.publishedAt}};
 }
+/** @typedef {{publications:CatalogEntry[],nextCursor:PublicationCursor|null}} StudentCatalogPage */
+/** @param {any} x @param {PublicationCursor|null} cursor @returns {StudentCatalogPage} */
+export function decodeStudentCatalogPage(x,cursor=null){
+ if(!exact(x,'nextCursor,publications')||!Array.isArray(x.publications)||x.publications.length>50||cursor!==null&&!cursorOK(cursor))return bad();
+ const publications=decodeStudentCatalog({publications:x.publications});
+ if(publications.some((p,i)=>i===0?cursor!==null&&!after(p,cursor):!after(p,publications[i-1])))return bad();
+ const next=x.nextCursor,last=publications.at(-1);
+ if(next!==null&&(!cursorOK(next)||publications.length!==50||!last||next.publicationId!==last.publicationId||next.publishedAt!==last.publishedAt))return bad();
+ return {publications,nextCursor:next===null?null:{publicationId:next.publicationId,publishedAt:next.publishedAt}};
+}
 /** @returns {Publication} */
 export function decodePublicationReceipt(x,id,withdraw=false){
  if(!exact(x,'publication'))return bad();

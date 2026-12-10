@@ -198,3 +198,59 @@ test('PR148 actual Admin publication history UI: read-only cursor pages, old mut
   const calls=await page.evaluate(()=>globalThis.calls);assert.deepEqual(calls[0],{body:{action:'publication-page',cursor:null},who:'a'});assert.deepEqual(calls[1].body.cursor,{publicationId:'p9_exam_'+(50).toString(16).padStart(32,'0')+':1',publishedAt:1796058000});assert.ok(calls.every(c=>['publication-list','publication-page'].includes(c.body.action)));assert.deepEqual(errors,[]);
  }finally{await browser.close();}
 });
+
+test('PR150 actual student catalog in both panels: 51 entries, dirty exam preserved, rejected page, flag and identity reset (local fixture only)',async()=>{
+ const fakeAuth={name:'local-catalog-auth',setup(b){
+  b.onResolve({filter:/^\.\.\/firebase$/},()=>({path:'auth',namespace:'local-catalog-auth'}));
+  b.onLoad({filter:/.*/,namespace:'local-catalog-auth'},()=>({loader:'js',contents:'export const auth={currentUser:null};'}));
+ }};
+ const {outputFiles}=await build({stdin:{contents:`
+ import React,{useState} from 'react';import {createRoot} from 'react-dom/client';
+ import {Phase10StudentSessionPanel} from './src/components/Phase10StudentSessionPanel';
+ import {Phase9StudentCatalogPanel} from './src/components/Phase9ExamPublicationPanel';
+ import {auth} from '../firebase';
+ const users=['a','b'].map(uid=>({uid,getIdToken:async()=>uid}));auth.currentUser=users[0];
+ const row=(i,who)=>({publicationId:'p9_exam_'+i.toString(16).padStart(32,'0')+':1',title:'Catalog '+who+' '+i,minutes:30,publishedAt:1700000000,questionCount:1});
+ const cursor=p=>({publishedAt:p.publishedAt,publicationId:p.publicationId});
+ globalThis.calls=[];globalThis.fail=false;window.confirm=()=>true;
+ globalThis.fetch=async(path,init)=>{
+  const body=JSON.parse(init.body),who=init.headers.authorization.slice(7);globalThis.calls.push({path,body,who});
+  let data;
+  if(path==='/api/phase9/catalog'){
+   if(body.action==='list')data={publications:[row(1,who)]};
+   else if(body.action==='catalog-page'){
+    const rows=who==='a'?Array.from({length:51},(_,i)=>row(i+1,who)):[row(1,who)];
+    const part=body.cursor?rows.slice(50):rows.slice(0,50);
+    data={publications:part,nextCursor:!body.cursor&&rows.length>50?cursor(part.at(-1)):null};
+    if(globalThis.fail)data.publications=[{...row(1,who),withdrawnAt:null}];
+   }else throw Error('unexpected catalog action');
+  }else if(path==='/api/phase10/session'&&body.action==='start'){
+   data={session:{sessionId:'p10_session_'+'a'.repeat(32),publicationId:body.publicationId,title:'Active fixture',questionCount:1,startedAt:1700000000,expiresAt:1700001800,serverNow:1700000010,revision:1,status:'active'},questions:[{text:'Local question',options:['One','Two','Three','Four']}],answers:[null],result:null};
+  }else throw Error('unexpected request');
+  return new Response(JSON.stringify(data),{headers:{'content-type':'application/json'}});
+ };
+ function Harness(){const [user,setUser]=useState(users[0]),[enabled,setEnabled]=useState(false),[only,setOnly]=useState(false);return <><button onClick={()=>setEnabled(x=>!x)}>Toggle catalog</button><button onClick={()=>setOnly(x=>!x)}>Catalog only</button><button onClick={()=>{auth.currentUser=users[1];setUser(users[1]);}}>Switch account</button>{only?<Phase9StudentCatalogPanel user={user} catalogPageEnabled={enabled} polished/>:<Phase10StudentSessionPanel user={user} submissionEnabled historyPageEnabled catalogPageEnabled={enabled} polished/>}</>}
+ createRoot(document.getElementById('root')).render(<Harness/>);
+ `,resolveDir:process.cwd(),loader:'tsx'},plugins:[fakeAuth],bundle:true,write:false,format:'iife',platform:'browser',jsx:'automatic',define:{'process.env.NODE_ENV':'"production"'}});
+ const browser=await chromium.launch({headless:true});
+ try{
+  const page=await browser.newPage({viewport:{width:390,height:844}}),errors=[];page.on('pageerror',e=>errors.push(e.message));await page.route('**/*',r=>r.abort());
+  await page.setContent('<div id="root"></div>');await page.addScriptTag({content:outputFiles[0].text});
+  const load=page.getByRole('button',{name:'Tải đề đã công bố',exact:true}),next=page.getByRole('button',{name:'Trang sau đề',exact:true}),first=page.getByRole('button',{name:'Trang đầu đề',exact:true}),start=page.getByRole('button',{name:'Bắt đầu / mở phiên DEMO',exact:true}),save=page.getByRole('button',{name:'Lưu tiến độ',exact:true});
+  await load.click();await page.getByText('1 đề đang công bố',{exact:true}).waitFor();assert.equal(await next.count(),0);
+  await page.getByRole('button',{name:'Toggle catalog'}).click();assert.equal(await start.count(),0);
+  await load.click();await page.getByText('Trang đề 1 · 50 đề trên trang',{exact:true}).waitFor();assert.equal(await start.count(),50);
+  await start.first().click();const radio=page.getByRole('radio').first();await radio.check();assert.equal(await save.isEnabled(),true);
+  await next.click();await page.getByText('Trang đề 2 · 1 đề trên trang',{exact:true}).waitFor();assert.equal(await next.isDisabled(),true);assert.equal(await radio.isChecked(),true);assert.equal(await save.isEnabled(),true);
+  await first.click();await page.getByText('Trang đề 1 · 50 đề trên trang',{exact:true}).waitFor();
+  await page.evaluate(()=>globalThis.fail=true);await next.click();await page.getByText('Không tải được trang đề.',{exact:false}).waitFor();assert.equal(await start.count(),0);assert.equal(await radio.isChecked(),true);assert.equal(await save.isEnabled(),true);
+  await page.evaluate(()=>globalThis.fail=false);await load.click();await page.getByText('Trang đề 1 · 50 đề trên trang',{exact:true}).waitFor();
+  await page.getByRole('button',{name:'Toggle catalog'}).click();assert.equal(await start.count(),0);assert.equal(await radio.isChecked(),true);assert.equal(await save.isEnabled(),true);
+  await page.getByRole('button',{name:'Toggle catalog'}).click();await load.click();await page.getByText('Trang đề 1 · 50 đề trên trang',{exact:true}).waitFor();
+  await page.getByRole('button',{name:'Catalog only'}).click();const read=page.getByRole('button',{name:'Tải đề thi đã công bố',exact:true});await read.click();await page.getByText('Trang đề 1 · 50 đề trên trang',{exact:true}).waitFor();assert.equal(await page.locator('article').count(),50);assert.equal(await start.count(),0);
+  await next.click();await page.getByText('Trang đề 2 · 1 đề trên trang',{exact:true}).waitFor();assert.equal(await page.locator('article').count(),1);assert.equal(await next.isDisabled(),true);
+  await page.getByRole('button',{name:'Switch account'}).click();assert.equal(await page.locator('article').count(),0);
+  await read.click();await page.getByText('Catalog b 1',{exact:true}).waitFor();assert.equal(await next.isDisabled(),true);
+  const calls=await page.evaluate(()=>globalThis.calls);assert.deepEqual(calls[0].body,{action:'list'});assert.deepEqual(calls[1].body,{action:'catalog-page',cursor:null});assert.deepEqual(calls[3].body,{action:'catalog-page',cursor:{publishedAt:1700000000,publicationId:'p9_exam_'+(50).toString(16).padStart(32,'0')+':1'}});assert.equal(calls.filter(c=>c.path==='/api/phase10/session').length,1);assert.equal(calls.at(-1).who,'b');assert.deepEqual(errors,[]);
+ }finally{await browser.close();}
+});

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {isPhase9PublicationUiEnabled,decodeAdminPublications,decodePublicationHistoryPage,decodeStudentCatalog,decodePublicationReceipt,requestPhase9Publication} from '../src/utils/phase9ExamPublicationClient.mjs';
+import {isPhase9PublicationUiEnabled,decodeAdminPublications,decodePublicationHistoryPage,decodeStudentCatalog,decodeStudentCatalogPage,decodePublicationReceipt,requestPhase9Publication} from '../src/utils/phase9ExamPublicationClient.mjs';
 const host='feature-staging-demo-quiz-pi.duongtrcnhiem-test.pages.dev',publicationId='p9_exam_'+'a'.repeat(32)+':1';
 const student={publicationId,title:'DEMO',minutes:30,publishedAt:1796389793,questionCount:2};
 const admin={...student,withdrawnAt:null};
@@ -46,4 +46,17 @@ test('PR148 strict bounded publication page and cursor contract',()=>{
  assert.throws(()=>decodePublicationHistoryPage(body,{publicationId:'bad',publishedAt:1}),/BAD_RESPONSE/);
  const app=readFileSync('src/App.tsx','utf8'),panel=readFileSync('src/components/Phase9ExamPublicationPanel.tsx','utf8');
  assert.match(app,/VITE_PHASE12C_PUBLICATION_HISTORY_UI/);assert.match(panel,/const paged=historyPageEnabled&&!send/);
+});
+
+test('PR150 strict student catalog page contract and no Admin metadata',()=>{
+ const rows=Array.from({length:50},(_,i)=>({...student,publicationId:'p9_exam_'+(i+1).toString(16).padStart(32,'0')+':1'}));
+ const cursor=p=>({publishedAt:p.publishedAt,publicationId:p.publicationId});
+ const nextCursor=cursor(rows.at(-1)),body={publications:rows,nextCursor};
+ assert.deepEqual(decodeStudentCatalogPage(body),body);
+ assert.deepEqual(decodeStudentCatalogPage({publications:[],nextCursor:null},nextCursor),{publications:[],nextCursor:null});
+ const tail={...student,publicationId:'p9_exam_'+(51).toString(16).padStart(32,'0')+':1'};
+ assert.deepEqual(decodeStudentCatalogPage({publications:[tail],nextCursor:null},nextCursor),{publications:[tail],nextCursor:null});
+ for(const b of [{...body,private:1},{...body,publications:[...rows,tail]},{...body,publications:[...rows].reverse()},{...body,publications:[rows[0],rows[0]]},{...body,nextCursor:cursor(rows[0])},{...body,publications:[rows[0]]},...['policy','withdrawnAt','answers','correctIndex','questions'].map(k=>({publications:[{...rows[0],[k]:null}],nextCursor:null}))])assert.throws(()=>decodeStudentCatalogPage(b),/BAD_RESPONSE/);
+ assert.throws(()=>decodeStudentCatalogPage(body,cursor(rows[0])),/BAD_RESPONSE/);
+ assert.throws(()=>decodeStudentCatalogPage(body,{publicationId:'bad',publishedAt:1}),/BAD_RESPONSE/);
 });

@@ -48,6 +48,29 @@ async function publicationPage(db,data,scope){
 export async function handlePhase9StudentCatalog(db,data){
  return exact(data,'action')&&data.action==='list'?list(db,true):invalid();
 }
+// PR149: active-only partial index and server-derived credential fence on every page.
+// Cursor is a position in the shared active catalog, not an entitlement or row lookup.
+const CATALOG_INDEX='phase12c_student_catalog_idx';
+const catalogFence='EXISTS(SELECT 1 FROM demo_students a WHERE a.firebase_uid=? AND a.active=1 AND a.credential_version=?)';
+export async function handlePhase9StudentCatalogPage(db,identity,data){
+ const uid=identity?.firebase_uid,ver=identity?.credential_version;
+ const denied=()=>json({error:'UNAUTHORIZED'},401);
+ if(typeof uid!=='string'||!/^student_[0-9a-f]{32}$/.test(uid)||!Number.isSafeInteger(ver)||ver<0||ver>2147483647)return denied();
+ if(!exact(data,'action,cursor')||data.action!=='catalog-page')return invalid();
+ const c=data.cursor;
+ if(c!==null&&(!exact(c,'publicationId,publishedAt')||!pubOK(c.publicationId)||!timestamp(c.publishedAt)))return invalid();
+ const select='SELECT '+await project(db)+' FROM phase9_exam_publications INDEXED BY '+CATALOG_INDEX+' WHERE withdrawn_at IS NULL AND '+catalogFence;
+ const order=' ORDER BY published_at DESC,publication_id ASC LIMIT 51';
+ const sql=c?'SELECT * FROM ('+select+' AND published_at=? AND publication_id>?'+order+') UNION ALL SELECT * FROM ('+select+' AND published_at<?'+order+')'+order:select+order;
+ const r=await db.prepare(sql).bind(...(c?[uid,ver,c.publishedAt,c.publicationId,uid,ver,c.publishedAt]:[uid,ver])).all();
+ if(r?.success!==true||!Array.isArray(r.results)||r.results.length>51)return failSafe();
+ // Recheck even for empty pages and after reading. No stale credential metadata receipt.
+ if(!await db.prepare('SELECT 1 AS ok WHERE '+catalogFence).bind(uid,ver).first())return denied();
+ const rows=r.results.map(summary);
+ if(rows.some((x,i)=>!x||x.withdrawnAt!==null||(i===0?c!==null&&!after(x,c):!after(x,rows[i-1])))||new Set(rows.map(x=>x.publicationId)).size!==rows.length)return failSafe();
+ const publications=rows.slice(0,50).map(({withdrawnAt,policy,...x})=>x),last=publications.at(-1);
+ return json({publications,nextCursor:rows.length>50?{publishedAt:last.publishedAt,publicationId:last.publicationId}:null});
+}
 export async function handlePhase9Publication(db,data,configuredEnabled=false,fence){
  return withOwnerDraftFence(fence,scope=>handle(db,data,configuredEnabled,scope));
 }

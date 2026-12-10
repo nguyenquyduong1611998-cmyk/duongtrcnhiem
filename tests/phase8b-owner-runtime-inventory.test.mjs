@@ -41,10 +41,10 @@ test('current fixed UID and legacy browser/Firestore dependencies remain explici
   for(const file of ['firestore.rules','firestore.staging.rules'])assert.match(readFileSync(file,'utf8'),/isBootstrappedAdmin\(/,file);
 });
 
-const cFlags=['VITE_PHASE12C_STUDENT_HISTORY_UI','VITE_PHASE12C_ADMIN_HISTORY_UI','VITE_PHASE12C_ADMIN_RANGE_UI','VITE_PHASE12C_PUBLICATION_HISTORY_UI','VITE_PHASE12C_STUDENT_CATALOG_UI'];
+const cFlags=['VITE_PHASE12C_STUDENT_HISTORY_UI','VITE_PHASE12C_ADMIN_HISTORY_UI','VITE_PHASE12C_ADMIN_RANGE_UI','VITE_PHASE12C_PUBLICATION_HISTORY_UI','VITE_PHASE12C_STUDENT_CATALOG_UI','VITE_PHASE12C_PUBLICATION_LOOKUP_UI'];
 const pack=(names)=>({[PHASE12C_UI_PACK]:JSON.stringify(names)});
 const defs=(names)=>Object.fromEntries(cFlags.map(n=>['import.meta.env.'+n,JSON.stringify(names.includes(n)?'true':'false')]));
-test('PR151 separate exact five-name UI allowlist and no overlap with legacy or Owner flags',()=>{
+test('PR151 separate exact six-name UI allowlist and no overlap with legacy or Owner flags',()=>{
  assert.equal(PHASE12C_UI_PACK,'VITE_PHASE12C_UI_CONFIG');
  assert.deepEqual(PHASE12C_UI_FLAGS,cFlags);
  assert.ok(Object.isFrozen(PHASE12C_UI_FLAGS));
@@ -71,8 +71,8 @@ test('PR151 absent pack keeps standalone behavior, old UI pack and Owner runtime
  assert.equal(normalized[PHASE12C_UI_PACK],runtime[PHASE12C_UI_PACK]);
  for(const n of cFlags)assert.equal(normalized[n],undefined);
 });
-test('PR151 all 32 combinations, exact true/false parity and identical standalone overlap',()=>{
- for(let mask=0;mask<32;mask++){
+test('PR151 all 64 combinations, exact true/false parity and identical standalone overlap',()=>{
+ for(let mask=0;mask<64;mask++){
   const selected=cFlags.filter((_,i)=>mask&(1<<i));
   const expected=defs(selected);
   const old=Object.fromEntries(cFlags.map(n=>[n,selected.includes(n)?'true':'false']));
@@ -91,12 +91,12 @@ test('PR151 malformed, duplicate, unknown, cross-pack and secret names fail buil
  assert.throws(()=>packedUiDefines({[UI_PACK]:'invalid',...pack(cFlags)}),/INVALID_PHASE12B_UI_CONFIG/);
  assert.throws(()=>packedUiDefines({[UI_PACK]:JSON.stringify([cFlags[0]])}),/INVALID_PHASE12B_UI_CONFIG/);
 });
-test('PR151 migration keeps prior four features on and new catalog off until approved; final five enabled',()=>{
- const former=cFlags.slice(0,4);
+test('PR151 PR153 keeps prior five features on and new lookup off until approved; final six enabled',()=>{
+ const former=cFlags.slice(0,5);
  assert.deepEqual(packedUiDefines(pack(former)),defs(former));
- assert.equal(packedUiDefines(pack(former))['import.meta.env.VITE_PHASE12C_STUDENT_CATALOG_UI'],'"false"');
+ assert.equal(packedUiDefines(pack(former))['import.meta.env.VITE_PHASE12C_PUBLICATION_LOOKUP_UI'],'"false"');
  assert.deepEqual(packedUiDefines(pack(cFlags)),defs(cFlags));
- const restored=63,retired=4,newPack=1,newBackend=1;
- assert.equal(restored-retired+newPack,60);
- assert.equal(restored-retired+newPack+newBackend,61);
+ const current=60,newBackend=1;
+ assert.equal(current+newBackend,61);
+ assert.equal(64-(current+newBackend),3);
 });

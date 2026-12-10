@@ -701,7 +701,7 @@ test('PR142 authenticated history pages: bounded reads, tied cursors, student is
   // PR154 packed runtime preserves exact routes, roles and independent prerequisites.
   const packed={PHASE12C_RUNTIME_CONFIG:JSON.stringify(['PHASE12C_HISTORY_PAGE_ENABLED','PHASE12C_REPORT_RANGE_ENABLED','PHASE12C_PUBLICATION_PAGE_ENABLED','PHASE12C_STUDENT_CATALOG_PAGE_ENABLED'])};
   const enabled={PHASE12C_RUNTIME_CONFIG:JSON.stringify([...JSON.parse(packed.PHASE12C_RUNTIME_CONFIG),'PHASE12C_PUBLICATION_LOOKUP_ENABLED'])};
-  for(const [action,who,fn] of [[first,jwt1,sp],[report,admin,ap],[interval,admin,ap],[pubPage,admin,ap]]){
+  for(const [action,who,fn] of [[first,jwt2,sp],[report,admin,ap],[interval,admin,ap],[pubPage,admin,ap]]){
    const response=await fn(action,who,packed);assert.equal(response.status,200);assert.match(response.headers.get('cache-control'),/no-store/);
    assert.equal((await fn(action,who,{PHASE12C_RUNTIME_CONFIG:'[]'})).status,404);
    assert.equal((await fn(action,who,{...packed,PHASE12C_HISTORY_PAGE_ENABLED:'false'})).status,503);
@@ -712,7 +712,9 @@ test('PR142 authenticated history pages: bounded reads, tied cursors, student is
   for(const jwt of [jwt1,observer,null])assert.equal((await ap(lookup(expectedPubs[0].publicationId),jwt,enabled)).status,403);
   assert.equal((await ap(lookup(expectedPubs[0].publicationId),admin,{...enabled,PHASE9_EXAM_PUBLICATION_ENABLED:'false'})).status,404);
   assert.equal((await ap(lookup(expectedPubs[0].publicationId),admin,{...enabled,PHASE8B_OWNER_AUTHORITY_MODE:'draft-write-pilot',PHASE8B_OWNER_DRAFT_WRITE_ENABLED:'true',PHASE8B_OWNER_CUTOVER_LOCK:'locked',PHASE8B_OWNER_CUTOVER_CHECKPOINT:'synthetic'})).status,503);
-  assert.equal((await sp(first,jwt1,{...packed,PHASE10_EXAM_SUBMISSION_ENABLED:'false'})).status,404);
+  // uid1 was deliberately revoked above; packed config must not revive it.
+  assert.equal((await sp(first,jwt1,packed)).status,401);
+  assert.equal((await sp(first,jwt2,{...packed,PHASE10_EXAM_SUBMISSION_ENABLED:'false'})).status,404);
   assert.equal((await ap(report,admin,{...packed,PHASE10_ADMIN_RESULTS_ENABLED:'false'})).status,404);
   assert.equal(await snapshot(),before);
   const boundary=decodeAdminResults(await (await ap({action:'results-range',from:t+100,to:t+101},admin,rangeFlags)).json());assert.equal(boundary.rows.length,1800);

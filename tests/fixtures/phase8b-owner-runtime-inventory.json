@@ -1,5 +1,5 @@
 {
-  "base": "649326c38e7f41d41dffb2124f8686bd6a1dbe48",
+  "base": "80730c157a750b6f522e323585d8fb5991cc72a7",
   "scope": "Tracked files under functions/, src/, serverless/, public/, scripts/ and repository root files; excludes tests/docs and workflow files.",
   "endpoints": [
     {
@@ -220,9 +220,9 @@
       "method": "POST",
       "principal": "fixed-owner",
       "effect": "mixed",
-      "actions": "list/get/create/manage-get/edit/copy/delete/publication-list/publish/withdraw/results-list (read-only DEMO session and result metadata)/publish-configured; results-page (bounded read-only report); results-range (fixed Admin only, bounded single UTC interval snapshot); publication-page (bounded fixed Admin publication metadata)",
-      "gate": "exact opted-in Preview host, default-OFF independent draft/management/publication flags, isolated D1 binding, verified fixed Google Admin, bounded JSON, revision CAS, immutable publication snapshot and one-way withdrawal; separate default-OFF Admin results flag and session/submission prerequisites; bounded read-only snapshot, no private answers or automatic finalization; default-OFF immutable policy creation, exact count and independent shuffle booleans, publication CAS and replay; PR142 separately default-OFF PHASE12C_HISTORY_PAGE_ENABLED and submission prerequisites, fixed 50 rows, bound cursor and required history indexes; existing principal checks unchanged; PR145 separate default-OFF PHASE12C_REPORT_RANGE_ENABLED plus existing history page gate, existing index, fixed Admin only; 31-day half-open range, overflow 409 with no rows; PR147 separate default-OFF PHASE12C_PUBLICATION_PAGE_ENABLED, required additive index, fixed Admin only, 50 rows, no publication cap increase",
-      "diagnosticMode": "locked checkpoint proof pilot for all allowlisted draft/publication/results actions; atomic SQL tuple/deadline on data reads and publication writes; legacy unchanged PR134 reuses the existing modern UI with an isolated, separately default-OFF Owner context; fresh locked role and token-bound proof per action, final epoch verification, no legacy fallback. PR138 optional retained independent checkpoint floor denies legacy fallback and mismatched locked checkpoint. Offline operator journal does not authorize requests. PR147 publication-page intentionally excluded from locked Owner pilot."
+      "actions": "list/get/create/manage-get/edit/copy/delete/publication-list/publish/withdraw/results-list (read-only DEMO session and result metadata)/publish-configured; results-page (bounded read-only report); results-range (fixed Admin only, bounded single UTC interval snapshot); publication-page (bounded fixed Admin publication metadata); publication-get (exact fixed Admin publication metadata by ID)",
+      "gate": "exact opted-in Preview host, default-OFF independent draft/management/publication flags, isolated D1 binding, verified fixed Google Admin, bounded JSON, revision CAS, immutable publication snapshot and one-way withdrawal; separate default-OFF Admin results flag and session/submission prerequisites; bounded read-only snapshot, no private answers or automatic finalization; default-OFF immutable policy creation, exact count and independent shuffle booleans, publication CAS and replay; PR142 separately default-OFF PHASE12C_HISTORY_PAGE_ENABLED and submission prerequisites, fixed 50 rows, bound cursor and required history indexes; existing principal checks unchanged; PR145 separate default-OFF PHASE12C_REPORT_RANGE_ENABLED plus existing history page gate, existing index, fixed Admin only; 31-day half-open range, overflow 409 with no rows; PR147 separate default-OFF PHASE12C_PUBLICATION_PAGE_ENABLED, required additive index, fixed Admin only, 50 rows, no publication cap increase; PR152 separate default-OFF PHASE12C_PUBLICATION_LOOKUP_ENABLED, strict exact primary-key ID, read-only, fixed Admin only",
+      "diagnosticMode": "locked checkpoint proof pilot for all allowlisted draft/publication/results actions; atomic SQL tuple/deadline on data reads and publication writes; legacy unchanged PR134 reuses the existing modern UI with an isolated, separately default-OFF Owner context; fresh locked role and token-bound proof per action, final epoch verification, no legacy fallback. PR138 optional retained independent checkpoint floor denies legacy fallback and mismatched locked checkpoint. Offline operator journal does not authorize requests. PR147 publication-page intentionally excluded from locked Owner pilot. PR152 publication-get intentionally excluded from locked Owner pilot."
     },
     {
       "path": "functions/api/phase9/admin/question-bank.js",
@@ -290,7 +290,7 @@
     "functions/_shared/phase8b-owner-runtime-diagnostic.mjs": "8756a7ddfbabb0deebe651cb46eaba86ba1300fe",
     "functions/_shared/phase8b-owner-runtime-proof.mjs": "41caae81de955acee58ad91c91a57f161d6297e9",
     "functions/_shared/phase9-exam-draft.mjs": "0c8958d5b1e60ee0bc3b255808269510a2e867bd",
-    "functions/_shared/phase9-exam-publication.mjs": "6e297404420d1fcc54f7b9ef0262b94b36780a26",
+    "functions/_shared/phase9-exam-publication.mjs": "e794360bfbcaf3ad2d93ebf99c53601da2ada51c",
     "functions/_shared/phase9-question-bank-draft.mjs": "8a26b8c1dce3d4be60ab36b2a33879bf21bc9242",
     "functions/_shared/staging-db-binding.mjs": "2fe938628f44d3cb556126d84d701def59e30193",
     "functions/_shared/synthetic-quiz.mjs": "3a99ff3a02d82709f182ddbfea7dea56602e35ad",
@@ -319,7 +319,7 @@
     "functions/api/phase6/results/admin.js": "10c8963fcdcff0f295d6c5bfb971b565f2841b35",
     "functions/api/phase6/results/student.js": "b0d7e541b0fab774bce58f4af7414de67ef89272",
     "functions/api/phase7/preflight.js": "3685f6779390c4772d2a6c1b230490cfcba76b07",
-    "functions/api/phase9/admin/exam-drafts.js": "a24c40551dfa4c94fc8e345bac9069c343fd67fa",
+    "functions/api/phase9/admin/exam-drafts.js": "3e0871c7262770b213d65083c8c8b34f3c246d",
     "functions/api/phase9/admin/question-bank.js": "55fc9b52f451f37acf3b60082a6a6284c9827beb",
     "functions/api/phase9/catalog.js": "d65c07e5b68f0ca891085ccfe9d37e28f174584b",
     "index.html": "699d4f4355f9daf66be5ebb7ce1171384c21abc8",

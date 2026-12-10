@@ -1,5 +1,5 @@
 {
-  "base": "39555288ec71f5b377570c546b796d8203822eb4",
+  "base": "976ad5d664c7e228e3b51c0eb7c34a2cf6c1e3f2",
   "scope": "Tracked files under functions/, src/, serverless/, public/, scripts/ and repository root files; excludes tests/docs and workflow files.",
   "endpoints": [
     {
@@ -128,7 +128,7 @@
       "principal": "student-token",
       "effect": "mixed",
       "actions": "list/start/read/save own DEMO timed session; submit and read immutable own result under independent submission flag; list-page (own metadata only)",
-      "gate": "exact opted-in Preview host, independent default-OFF session flag and publication/catalog prerequisites, isolated D1, signed active DEMO custom token and current credential fence, atomic unique start and revision CAS, D1 deadline, immutable private mapping, public question projection only before expiry; server-only grading through immutable mapping, atomic result insert guarded by revision/deadline and credential, saved-only expiry on access, terminal lock even after flag OFF; immutable publication policy, random subset without replacement and fixed presentation order when disabled, existing mappings preserved; PR142 separately default-OFF PHASE12C_HISTORY_PAGE_ENABLED and submission prerequisites, fixed 50 rows, bound cursor and required history indexes; existing principal checks unchanged"
+      "gate": "exact opted-in Preview host, independent default-OFF session flag and publication/catalog prerequisites, isolated D1, signed active DEMO custom token and current credential fence, atomic unique start and revision CAS, D1 deadline, immutable private mapping, public question projection only before expiry; server-only grading through immutable mapping, atomic result insert guarded by revision/deadline and credential, saved-only expiry on access, terminal lock even after flag OFF; immutable publication policy, random subset without replacement and fixed presentation order when disabled, existing mappings preserved; PR142 separately default-OFF PHASE12C_HISTORY_PAGE_ENABLED and submission prerequisites, fixed 50 rows, bound cursor and required history indexes; existing principal checks unchanged; PR154 optional exact PHASE12C_RUNTIME_CONFIG allowlist expands five non-secret Phase12C feature switches only, absent pack retains legacy, malformed/conflicting pack denies; all existing authority and prerequisites unchanged"
     },
     {
       "path": "functions/api/phase5/attempts/admin.js",
@@ -221,7 +221,7 @@
       "principal": "fixed-owner",
       "effect": "mixed",
       "actions": "list/get/create/manage-get/edit/copy/delete/publication-list/publish/withdraw/results-list (read-only DEMO session and result metadata)/publish-configured; results-page (bounded read-only report); results-range (fixed Admin only, bounded single UTC interval snapshot); publication-page (bounded fixed Admin publication metadata); publication-get (exact fixed Admin publication metadata by ID)",
-      "gate": "exact opted-in Preview host, default-OFF independent draft/management/publication flags, isolated D1 binding, verified fixed Google Admin, bounded JSON, revision CAS, immutable publication snapshot and one-way withdrawal; separate default-OFF Admin results flag and session/submission prerequisites; bounded read-only snapshot, no private answers or automatic finalization; default-OFF immutable policy creation, exact count and independent shuffle booleans, publication CAS and replay; PR142 separately default-OFF PHASE12C_HISTORY_PAGE_ENABLED and submission prerequisites, fixed 50 rows, bound cursor and required history indexes; existing principal checks unchanged; PR145 separate default-OFF PHASE12C_REPORT_RANGE_ENABLED plus existing history page gate, existing index, fixed Admin only; 31-day half-open range, overflow 409 with no rows; PR147 separate default-OFF PHASE12C_PUBLICATION_PAGE_ENABLED, required additive index, fixed Admin only, 50 rows, no publication cap increase; PR152 separate default-OFF PHASE12C_PUBLICATION_LOOKUP_ENABLED, strict exact primary-key ID, read-only, fixed Admin only; PR153 authenticated missing exact publication returns distinct PUBLICATION_NOT_FOUND only after lookup gates",
+      "gate": "exact opted-in Preview host, default-OFF independent draft/management/publication flags, isolated D1 binding, verified fixed Google Admin, bounded JSON, revision CAS, immutable publication snapshot and one-way withdrawal; separate default-OFF Admin results flag and session/submission prerequisites; bounded read-only snapshot, no private answers or automatic finalization; default-OFF immutable policy creation, exact count and independent shuffle booleans, publication CAS and replay; PR142 separately default-OFF PHASE12C_HISTORY_PAGE_ENABLED and submission prerequisites, fixed 50 rows, bound cursor and required history indexes; existing principal checks unchanged; PR145 separate default-OFF PHASE12C_REPORT_RANGE_ENABLED plus existing history page gate, existing index, fixed Admin only; 31-day half-open range, overflow 409 with no rows; PR147 separate default-OFF PHASE12C_PUBLICATION_PAGE_ENABLED, required additive index, fixed Admin only, 50 rows, no publication cap increase; PR152 separate default-OFF PHASE12C_PUBLICATION_LOOKUP_ENABLED, strict exact primary-key ID, read-only, fixed Admin only; PR153 authenticated missing exact publication returns distinct PUBLICATION_NOT_FOUND only after lookup gates; PR154 optional exact PHASE12C_RUNTIME_CONFIG allowlist expands five non-secret Phase12C feature switches only, absent pack retains legacy, malformed/conflicting pack denies; all existing authority and prerequisites unchanged",
       "diagnosticMode": "locked checkpoint proof pilot for all allowlisted draft/publication/results actions; atomic SQL tuple/deadline on data reads and publication writes; legacy unchanged PR134 reuses the existing modern UI with an isolated, separately default-OFF Owner context; fresh locked role and token-bound proof per action, final epoch verification, no legacy fallback. PR138 optional retained independent checkpoint floor denies legacy fallback and mismatched locked checkpoint. Offline operator journal does not authorize requests. PR147 publication-page intentionally excluded from locked Owner pilot. PR152 publication-get intentionally excluded from locked Owner pilot."
     },
     {
@@ -239,7 +239,7 @@
       "principal": "student-token",
       "effect": "read",
       "actions": "list published metadata only; catalog-page active metadata, bounded 50 rows",
-      "gate": "exact opted-in Preview host, two default-OFF server flags, isolated D1 binding, signed active DEMO student credential version, explicit metadata projection, no withdrawn rows or question/answer content; PR149 separate default-OFF PHASE12C_STUDENT_CATALOG_PAGE_ENABLED, required active-only partial index, server-derived active/version SQL fence and post-read recheck, strict cursor"
+      "gate": "exact opted-in Preview host, two default-OFF server flags, isolated D1 binding, signed active DEMO student credential version, explicit metadata projection, no withdrawn rows or question/answer content; PR149 separate default-OFF PHASE12C_STUDENT_CATALOG_PAGE_ENABLED, required active-only partial index, server-derived active/version SQL fence and post-read recheck, strict cursor; PR154 optional exact PHASE12C_RUNTIME_CONFIG allowlist expands five non-secret Phase12C feature switches only, absent pack retains legacy, malformed/conflicting pack denies; all existing authority and prerequisites unchanged"
     }
   ],
   "blobs": {
@@ -260,7 +260,7 @@
     "functions/_shared/phase10-admin-results.mjs": "f4ecaf0c3f5c5980d56a56264ac076e83f6e3e46",
     "functions/_shared/phase10-exam-policy.mjs": "5a60501195e40c070e37654499d11ae21e03559f",
     "functions/_shared/phase10-exam-session.mjs": "f72075eba0b31157b6c5722dafcf8e1b3fdd67f6",
-    "functions/_shared/phase12b-packed-config.mjs": "7fd772f1617bece3ce1d72f07bb47171a56f9d40",
+    "functions/_shared/phase12b-packed-config.mjs": "301c44b4c3ad90889d775f5e2ad3e65951c03480",
     "functions/_shared/phase4-host-guard.mjs": "72d31e6c77fae2a4bab1beb6eff6eefb36ed533b",
     "functions/_shared/phase4-staging-preflight.mjs": "e0b834c245a80860a15ed0411dbe20aa54352c27",
     "functions/_shared/phase5-public-content.mjs": "820785ee0741555a6136bf23110f296dd9031fab",
@@ -308,7 +308,7 @@
     "functions/api/demo-quiz/admin.js": "c51e5533185440d6eca137afa3af279e77c3e1a7",
     "functions/api/demo-quiz/preflight.js": "b01e516a54ff640d9d5665739b822e5099bb842f",
     "functions/api/demo-quiz/student.js": "261615ce9e1517ab5c97c520e4416c2e600bf502",
-    "functions/api/phase10/session.js": "06a2229b5e7164762c3184e46bda64842b420136",
+    "functions/api/phase10/session.js": "7e98d3f7d7dfddc2f8fe15641945724dd765f42c",
     "functions/api/phase5/attempts/admin.js": "50cd0b3b059e9c8d1b80fc83c32ffa8e3028735a",
     "functions/api/phase5/attempts/student.js": "a290139d125e759df35b22079d96d842bb1a8c75",
     "functions/api/phase5/topics.js": "5cff28e47cbccb6d5c02f9aa5442cce15ddf59c4",
@@ -319,9 +319,9 @@
     "functions/api/phase6/results/admin.js": "10c8963fcdcff0f295d6c5bfb971b565f2841b35",
     "functions/api/phase6/results/student.js": "b0d7e541b0fab774bce58f4af7414de67ef89272",
     "functions/api/phase7/preflight.js": "3685f6779390c4772d2a6c1b230490cfcba76b07",
-    "functions/api/phase9/admin/exam-drafts.js": "3e0871c7262770b213d65083c8c8b8b34f3c246d",
+    "functions/api/phase9/admin/exam-drafts.js": "3e8cc8a9c3cef5f8a685c08ba9ff68c37a5bcfbf",
     "functions/api/phase9/admin/question-bank.js": "55fc9b52f451f37acf3b60082a6a6284c9827beb",
-    "functions/api/phase9/catalog.js": "d65c07e5b68f0ca891085ccfe9d37e28f174584b",
+    "functions/api/phase9/catalog.js": "1cecf6c51fdaedd6ea7e005e8b3232eedda67b6c",
     "index.html": "699d4f4355f9daf66be5ebb7ce1171384c21abc8",
     "metadata.json": "c0d4fbbcae1285f87d46341cf44713ec8b698a15",
     "package.json": "008774024cd712d0d1d7e302279e83c5c8da8d61",

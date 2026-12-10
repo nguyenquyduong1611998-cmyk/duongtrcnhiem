@@ -155,3 +155,46 @@ test('PR146 actual Admin range UI: opt-in, Vietnam date bounds, complete CSV, ov
   assert.deepEqual(errors,[]);
  }finally{await browser.close();}
 });
+
+test('PR148 actual Admin publication history UI: read-only cursor pages, old mutation list and identity isolation (local fixture only)',async()=>{
+ const fakeContext={name:'local-publication-context',setup(b){
+  b.onResolve({filter:/^\.\.\/utils\/phase12bOwnerPanelContext$/},()=>({path:'context',namespace:'local-publication-context'}));
+  b.onLoad({filter:/.*/,namespace:'local-publication-context'},()=>({loader:'js',contents:'export function useOwnerPanelContext(){return {auth:globalThis.mockAuth,isCurrent:()=>true}}'}));
+ }};
+ const {outputFiles}=await build({stdin:{contents:`
+ import React,{useState} from 'react';import {createRoot} from 'react-dom/client';
+ import {Phase9PublicationAdminPanel} from './src/components/Phase9ExamPublicationPanel';
+ const users=['a','b'].map(uid=>({uid,getIdToken:async()=>uid}));globalThis.mockAuth={currentUser:users[0]};globalThis.calls=[];globalThis.bad=false;
+ const row=i=>({publicationId:'p9_exam_'+i.toString(16).padStart(32,'0')+':1',title:'Fixture '+i,minutes:30,publishedAt:1796058000,questionCount:1,withdrawnAt:i%5===0?1796058001:null});
+ const rows=Array.from({length:51},(_,i)=>row(i+1)),cursor=p=>({publicationId:p.publicationId,publishedAt:p.publishedAt});
+ globalThis.fetch=async(path,init)=>{
+  if(path!=='/api/phase9/admin/exam-drafts')throw Error('unexpected network');
+  const body=JSON.parse(init.body),who=init.headers.authorization.slice(7);globalThis.calls.push({body,who});
+  let data;if(body.action==='publication-list')data={publications:[rows[0]]};
+  else if(body.action==='publication-page'){const part=body.cursor?rows.slice(50):rows.slice(0,50);data={publications:part,nextCursor:body.cursor?null:cursor(part.at(-1))};if(globalThis.bad)data.nextCursor=cursor(rows[0]);}
+  else throw Error('unexpected mutation');
+  return new Response(JSON.stringify(data),{headers:{'content-type':'application/json'}});
+ };
+ function Harness(){const [user,setUser]=useState(users[0]),[enabled,setEnabled]=useState(false);return <><button onClick={()=>setEnabled(x=>!x)}>Toggle history</button><button onClick={()=>{globalThis.mockAuth.currentUser=users[1];setUser(users[1]);}}>Switch account</button><Phase9PublicationAdminPanel user={user} detail={{examId:'p9_exam_'+'f'.repeat(32),revision:1,title:'Draft',minutes:30}} blocked={false} sourceCount={1} historyPageEnabled={enabled}/></>}
+ createRoot(document.getElementById('root')).render(<Harness/>);
+ `,resolveDir:process.cwd(),loader:'tsx'},plugins:[fakeContext],bundle:true,write:false,format:'iife',platform:'browser',jsx:'automatic',define:{'process.env.NODE_ENV':'"production"'}});
+ const browser=await chromium.launch({headless:true});
+ try{
+  const page=await browser.newPage({viewport:{width:390,height:844}}),errors=[];page.on('pageerror',e=>errors.push(e.message));await page.route('**/*',r=>r.abort());
+  await page.setContent('<div id="root"></div>');await page.addScriptTag({content:outputFiles[0].text});
+  const toggle=page.getByRole('button',{name:'Toggle history'}),browse=page.getByRole('button',{name:'Duyệt lịch sử công bố (50 bản/trang)',exact:true}),publish=page.getByRole('button',{name:'Công bố đề đã lưu',exact:true}),history=page.getByLabel('Lịch sử công bố đề thi',{exact:true});
+  await toggle.waitFor();assert.equal(await browse.count(),0);await toggle.click();
+  assert.equal(await publish.isDisabled(),true);await browse.click();await history.waitFor();
+  assert.equal(await history.locator('article').count(),50);assert.equal(await publish.isDisabled(),true);assert.equal(await history.getByRole('button',{name:'Thu hồi công bố'}).count(),0);
+  await history.getByRole('button',{name:'Trang sau lịch sử'}).click();await page.getByText('Trang lịch sử 2 · 1 bản công bố trên trang',{exact:true}).waitFor();
+  assert.equal(await history.locator('article').count(),1);assert.equal(await history.getByRole('button',{name:'Trang sau lịch sử'}).isDisabled(),true);
+  await history.getByRole('button',{name:'Trang đầu lịch sử'}).click();await page.getByText('Trang lịch sử 1 · 50 bản công bố trên trang',{exact:true}).waitFor();
+  await page.evaluate(()=>globalThis.bad=true);await history.getByRole('button',{name:'Trang sau lịch sử'}).click();await page.getByText('Chưa xác nhận được kết quả.',{exact:false}).waitFor();
+  assert.equal(await history.count(),0);assert.equal(await publish.isDisabled(),true);
+  await page.evaluate(()=>globalThis.bad=false);await page.getByRole('button',{name:'Tải danh sách công bố',exact:true}).click();await page.getByText('Đã tải danh sách công bố.',{exact:true}).waitFor();
+  assert.equal(await publish.isEnabled(),true);assert.equal(await page.getByRole('button',{name:'Thu hồi công bố'}).count(),1);
+  await browse.click();await history.waitFor();assert.equal(await publish.isDisabled(),true);
+  await page.getByRole('button',{name:'Switch account'}).click();assert.equal(await history.count(),0);assert.equal(await publish.isDisabled(),true);
+  const calls=await page.evaluate(()=>globalThis.calls);assert.deepEqual(calls[0],{body:{action:'publication-page',cursor:null},who:'a'});assert.deepEqual(calls[1].body.cursor,{publicationId:'p9_exam_'+(50).toString(16).padStart(32,'0')+':1',publishedAt:1796058000});assert.ok(calls.every(c=>['publication-list','publication-page'].includes(c.body.action)));assert.deepEqual(errors,[]);
+ }finally{await browser.close();}
+});

@@ -32,6 +32,19 @@ function list(x,admin){
 export function decodeStudentCatalog(x){return list(x,false);}
 /** @returns {Publication[]} */
 export function decodeAdminPublications(x){return list(x,true);}
+/** @typedef {{publishedAt:number,publicationId:string}} PublicationCursor */
+/** @typedef {{publications:Publication[],nextCursor:PublicationCursor|null}} PublicationHistoryPage */
+const cursorOK=c=>exact(c,'publicationId,publishedAt')&&idOK(c.publicationId)&&stamp(c.publishedAt);
+const after=(p,c)=>p.publishedAt<c.publishedAt||p.publishedAt===c.publishedAt&&p.publicationId>c.publicationId;
+/** @param {any} x @param {PublicationCursor|null} cursor @returns {PublicationHistoryPage} */
+export function decodePublicationHistoryPage(x,cursor=null){
+ if(!exact(x,'nextCursor,publications')||!Array.isArray(x.publications)||x.publications.length>50||cursor!==null&&!cursorOK(cursor))return bad();
+ const publications=decodeAdminPublications({publications:x.publications});
+ if(publications.some((p,i)=>i===0?cursor!==null&&!after(p,cursor):!after(p,publications[i-1])))return bad();
+ const next=x.nextCursor,last=publications.at(-1);
+ if(next!==null&&(!cursorOK(next)||publications.length!==50||!last||next.publicationId!==last.publicationId||next.publishedAt!==last.publishedAt))return bad();
+ return {publications,nextCursor:next===null?null:{publicationId:next.publicationId,publishedAt:next.publishedAt}};
+}
 /** @returns {Publication} */
 export function decodePublicationReceipt(x,id,withdraw=false){
  if(!exact(x,'publication'))return bad();

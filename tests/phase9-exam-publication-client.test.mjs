@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {isPhase9PublicationUiEnabled,decodeAdminPublications,decodePublicationHistoryPage,decodeStudentCatalog,decodeStudentCatalogPage,decodePublicationReceipt,requestPhase9Publication} from '../src/utils/phase9ExamPublicationClient.mjs';
+import {isPhase9PublicationUiEnabled,decodeAdminPublications,decodePublicationHistoryPage,decodeStudentCatalog,decodeStudentCatalogPage,decodePublicationReceipt,decodePublicationLookup,requestPhase9Publication} from '../src/utils/phase9ExamPublicationClient.mjs';
 const host='feature-staging-demo-quiz-pi.duongtrcnhiem-test.pages.dev',publicationId='p9_exam_'+'a'.repeat(32)+':1';
 const student={publicationId,title:'DEMO',minutes:30,publishedAt:1796389793,questionCount:2};
 const admin={...student,withdrawnAt:null};
@@ -59,4 +59,15 @@ test('PR150 strict student catalog page contract and no Admin metadata',()=>{
  for(const b of [{...body,private:1},{...body,publications:[...rows,tail]},{...body,publications:[...rows].reverse()},{...body,publications:[rows[0],rows[0]]},{...body,nextCursor:cursor(rows[0])},{...body,publications:[rows[0]]},...['policy','withdrawnAt','answers','correctIndex','questions'].map(k=>({publications:[{...rows[0],[k]:null}],nextCursor:null}))])assert.throws(()=>decodeStudentCatalogPage(b),/BAD_RESPONSE/);
  assert.throws(()=>decodeStudentCatalogPage(body,cursor(rows[0])),/BAD_RESPONSE/);
  assert.throws(()=>decodeStudentCatalogPage(body,{publicationId:'bad',publishedAt:1}),/BAD_RESPONSE/);
+});
+
+test('PR153 exact lookup distinguishes absent receipt from OFF, denial, malformed and stale response',async()=>{
+ const body={action:'publication-get',publicationId},opt={admin:true,body,getToken:async()=> 'synthetic-token',isCurrent:()=>true};
+ const send=async(x,status=200)=>requestPhase9Publication({...opt,send:async()=>json(x,status)});
+ assert.deepEqual(decodePublicationLookup(await send({publication:admin}),publicationId),admin);
+ assert.equal(decodePublicationLookup(await send({error:'PUBLICATION_NOT_FOUND'},404),publicationId),null);
+ for(const [payload,status] of [[{error:'NOT_FOUND'},404],[{error:'ADMIN_AUTH_REQUIRED'},403],[{error:'PUBLICATION_NOT_FOUND',extra:true},404],[{publication:null},200],[{error:'PUBLICATION_NOT_FOUND'},503]])await assert.rejects(send(payload,status),/REQUEST_FAILED|BAD_RESPONSE/);
+ for(const payload of [{publication:{...admin,publicationId:publicationId.replace(':1',':2')}},{publication:{...admin,answers:[]}},{publication:null,extra:true}])assert.throws(()=>decodePublicationLookup(payload,publicationId),/BAD_RESPONSE/);
+ let current=true,calls=0;
+ await assert.rejects(requestPhase9Publication({...opt,isCurrent:()=>current,send:async()=>{calls++;current=false;return json({error:'PUBLICATION_NOT_FOUND'},404);}}),/SESSION_CHANGED/);assert.equal(calls,1);
 });

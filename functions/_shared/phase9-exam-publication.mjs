@@ -76,6 +76,16 @@ export async function handlePhase9Publication(db,data,configuredEnabled=false,fe
 }
 async function handle(db,data,configuredEnabled,scope){
  if(data?.action==='publication-page')return publicationPage(db,data,scope);
+ // PR152: bounded exact primary-key lookup, not a scan of publication history.
+ // The route restricts this to fixed Admin; never admit the locked Owner pilot here.
+ if(data?.action==='publication-get'){
+  if(scope)return missing();
+  if(!exact(data,'action,publicationId')||!pubOK(data.publicationId))return invalid();
+  const row=await read(db,data.publicationId,null);
+  if(row===null)return missing();
+  const out=summary(row);
+  return out&&out.publicationId===data.publicationId?json({publication:out}):failSafe();
+ }
  if(exact(data,'action')&&data.action==='publication-list')return list(db,false,scope);
  if(exact(data,'action,publicationId,synthetic')&&data.action==='withdraw'&&data.synthetic===true&&pubOK(data.publicationId)){
   const r=await db.prepare('UPDATE phase9_exam_publications SET withdrawn_at=MAX(unixepoch(),published_at) WHERE publication_id=? AND withdrawn_at IS NULL'+clause(scope)).bind(data.publicationId,...bindings(scope)).run();

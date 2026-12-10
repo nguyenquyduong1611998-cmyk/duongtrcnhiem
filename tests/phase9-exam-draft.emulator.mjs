@@ -613,6 +613,28 @@ test('PR142 authenticated history pages: bounded reads, tied cursors, student is
   const emptyP=await ap({...pubPage,cursor:{publishedAt:lastPub.publishedAt,publicationId:lastPub.publicationId}},admin,pubFlag);
   assert.equal(emptyP.status,200);assert.deepEqual(await emptyP.json(),{publications:[],nextCursor:null});
   assert.equal((await ap({action:'publication-list'},admin,pubFlag)).status,503);
+  // PR152: exact lookup still succeeds beyond the old 100-row full-list cap.
+  const lookupFlag={PHASE12C_PUBLICATION_LOOKUP_ENABLED:'true'};
+  const lookup=publicationId=>({action:'publication-get',publicationId});
+  assert.equal((await ap(lookup(expectedPubs[0].publicationId),admin,{})).status,404);
+  assert.equal((await ap(lookup(expectedPubs[0].publicationId),admin,pubFlag)).status,404);
+  assert.equal((await ap(lookup(expectedPubs[0].publicationId),admin,{...lookupFlag,PHASE9_EXAM_PUBLICATION_ENABLED:'false'})).status,404);
+  for(const jwt of [jwt1,observer,null])assert.equal((await ap(lookup(expectedPubs[0].publicationId),jwt,lookupFlag)).status,403);
+  assert.equal((await ap(lookup(expectedPubs[0].publicationId),admin,{...lookupFlag,PHASE8B_OWNER_AUTHORITY_MODE:'draft-write-pilot',PHASE8B_OWNER_DRAFT_WRITE_ENABLED:'true',PHASE8B_OWNER_CUTOVER_LOCK:'locked',PHASE8B_OWNER_CUTOVER_CHECKPOINT:'synthetic'})).status,503);
+  for(const b of [{action:'publication-get'},lookup('bad'),lookup(id(1)+':0'),lookup(id(1)+':2147483648'),{...lookup(id(1)+':1'),extra:true}])assert.equal((await ap(b,admin,lookupFlag)).status,400);
+  for(const expected of [expectedPubs[0],expectedPubs.find(x=>x.withdrawnAt!==null),expectedPubs.at(-1)]){
+   const res=await ap(lookup(expected.publicationId),admin,lookupFlag);
+   assert.equal(res.status,200);assert.match(res.headers.get('cache-control'),/no-store/);
+   assert.deepEqual(await res.json(),{publication:expected});
+  }
+  const absent=await ap(lookup(id(9999)+':1'),admin,lookupFlag);
+  assert.equal(absent.status,404);assert.deepEqual(await absent.json(),{error:'NOT_FOUND'});
+  assert.equal((await send(catalogRoute,'/api/phase9/catalog',lookup(id(1)+':1'),jwt1,lookupFlag)).status,400);
+  assert.equal(await snapshot(),before);
+  const plan=await db.prepare('EXPLAIN QUERY PLAN SELECT publication_id FROM phase9_exam_publications WHERE publication_id=?').bind(id(1)+':1').all();
+  assert.ok(plan.results.some(x=>/SEARCH/i.test(x.detail)&&/publication_id=\?/i.test(x.detail)));
+  assert.ok(plan.results.every(x=>!/SCAN phase9_exam_publications/i.test(x.detail)));
+
   const cat=await send(catalogRoute,'/api/phase9/catalog',{action:'list'},jwt1,pubFlag);
   assert.equal(cat.status,200);assert.deepEqual(decodeStudentCatalog(await cat.json()),expectedPubs.filter(x=>x.withdrawnAt===null).map(({withdrawnAt,...x})=>x));
   assert.equal((await send(catalogRoute,'/api/phase9/catalog',pubPage,jwt1,pubFlag)).status,400);

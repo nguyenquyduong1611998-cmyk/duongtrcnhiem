@@ -52,9 +52,11 @@ export async function onRequestPost({request,env}){
    if(env.PHASE10_ADMIN_RESULTS_ENABLED!=='true'||env.PHASE10_EXAM_SESSION_ENABLED!=='true'||env.PHASE10_EXAM_SUBMISSION_ENABLED!=='true')return json({error:'NOT_FOUND'},404);
    return await handlePhase10AdminResults(bound.AUTH_DB,data,fence);
   }
-  if(['publication-list','publication-page','publish','publish-configured','withdraw'].includes(data?.action)){
+  if(['publication-list','publication-page','publication-get','publish','publish-configured','withdraw'].includes(data?.action)){
    // PR147 fixed Admin only; locked Owner proof allowlist is deliberately unchanged.
    if(data.action==='publication-page'&&(pilot||env.PHASE12C_PUBLICATION_PAGE_ENABLED!=='true'))return json({error:'NOT_FOUND'},404);
+   // PR152: separate default-OFF exact lookup; no locked Owner proof admission.
+   if(data.action==='publication-get'&&(pilot||env.PHASE12C_PUBLICATION_LOOKUP_ENABLED!=='true'))return json({error:'NOT_FOUND'},404);
    if(env.PHASE9_EXAM_PUBLICATION_ENABLED!=='true')return json({error:'NOT_FOUND'},404);
    return await handlePhase9Publication(bound.AUTH_DB,data,env.PHASE10_EXAM_POLICY_ENABLED==='true'&&env.PHASE10_EXAM_SESSION_ENABLED==='true'&&env.PHASE10_EXAM_SUBMISSION_ENABLED==='true',fence);
   }

@@ -485,6 +485,11 @@ test('PR104 actual D1: immutable policy, subset, independent shuffles, grading, 
    assert.equal((await view({action:'submit',publicationId:pid,sessionId:s.session_id,revision:1,answers:a},student2)).result.score,10);
   }
   assert.equal((await adm({action:'withdraw',publicationId,synthetic:true})).status,200);
+  // PR147: configured policy projection is identical to the legacy Admin list.
+  await db.prepare(readFileSync('serverless/d1-phase12c-publication-history-index.sql','utf8').replace(/^--.*$/gm,'').trim()).run();
+  const pPage=await cfg({action:'publication-page',cursor:null},{PHASE12C_PUBLICATION_PAGE_ENABLED:'true'});
+  assert.equal(pPage.status,200);const pData=await pPage.json();assert.equal(pData.nextCursor,null);
+  assert.deepEqual(decodeAdminPublications({publications:pData.publications}),decodeAdminPublications(await (await adm({action:'publication-list'})).json()));
   assert.equal((await session({action:'start',publicationId},student2)).status,404);
   assert.deepEqual((await view({action:'read',publicationId})).result,result.result);
   const report=decodeAdminResults(await (await send(route,'/api/phase9/admin/exam-drafts',{action:'results-list'},admin,{PHASE10_ADMIN_RESULTS_ENABLED:'true'})).json());
@@ -555,7 +560,8 @@ test('PR142 authenticated history pages: bounded reads, tied cursors, student is
   const t=1700000000,expected1=[],expected2=[];
   for(let i=1;i<=101;i++){
    const pid=id(i)+':1',started=t+Math.floor(i/3);
-   await db.prepare("INSERT INTO phase9_exam_publications VALUES(?,?,1,1,'DEMO',1,'manual','[0]',?, ?, ?,NULL)").bind(pid,id(i),JSON.stringify([q]),t-120,t-60).run();
+   const published=t-100+Math.floor(i/70),withdrawn=i%5===0?published+1:null;
+   await db.prepare("INSERT INTO phase9_exam_publications VALUES(?,?,1,1,'DEMO',1,'manual','[0]',?, ?, ?,?)").bind(pid,id(i),JSON.stringify([q]),t-120,published,withdrawn).run();
    for(const [j,uid] of [uid1,uid2].entries()){
     const sessionId=sid(i*2+j);
     await db.prepare("INSERT INTO phase10_exam_sessions(session_id,student_uid,publication_id,question_count,started_at,expires_at,mapping_json,answers_json) VALUES(?,?,?,1,?,?, '[[0,0,1,2,3]]','[null]')").bind(sessionId,uid,pid,started,started+60).run();
@@ -570,6 +576,41 @@ test('PR142 authenticated history pages: bounded reads, tied cursors, student is
   const flags={PHASE12C_HISTORY_PAGE_ENABLED:'true'};
   const sp=(body,jwt=jwt1,extra=flags)=>send(sessionRoute,'/api/phase10/session',body,jwt,extra);
   const ap=(body,jwt=admin,extra=flags)=>send(route,'/api/phase9/admin/exam-drafts',body,jwt,extra);
+  // PR147: 101 immutable publications, a 69-row timestamp tie, withdrawn history retained.
+  const pubFlag={PHASE12C_PUBLICATION_PAGE_ENABLED:'true'},pubPage={action:'publication-page',cursor:null};
+  assert.equal((await ap(pubPage,admin,{})).status,404);
+  assert.equal((await ap(pubPage,admin,pubFlag)).status,503);
+  assert.equal((await ap(pubPage,admin,{...pubFlag,PHASE9_EXAM_PUBLICATION_ENABLED:'false'})).status,404);
+  for(const jwt of [jwt1,observer,null])assert.equal((await ap(pubPage,jwt,pubFlag)).status,403);
+  assert.equal((await ap(pubPage,admin,{...pubFlag,PHASE8B_OWNER_AUTHORITY_MODE:'draft-write-pilot',PHASE8B_OWNER_DRAFT_WRITE_ENABLED:'true',PHASE8B_OWNER_CUTOVER_LOCK:'locked',PHASE8B_OWNER_CUTOVER_CHECKPOINT:'synthetic'})).status,503);
+  const snapshot=async()=>JSON.stringify((await db.prepare('SELECT * FROM phase9_exam_publications ORDER BY publication_id').all()).results);
+  const before=await snapshot();
+  await db.prepare(readFileSync('serverless/d1-phase12c-publication-history-index.sql','utf8').replace(/^--.*$/gm,'').trim()).run();
+  assert.equal(await snapshot(),before);
+  for(const b of [{action:'publication-page'},{...pubPage,extra:1},... [{},{publishedAt:0,publicationId:id(1)+':1'},{publishedAt:t,publicationId:'bad'},{publishedAt:t,publicationId:id(1)+':2147483648'},{publishedAt:t,publicationId:id(1)+':1',extra:1}].map(cursor=>({...pubPage,cursor}))])assert.equal((await ap(b,admin,pubFlag)).status,400);
+  let pc=null,publications=[],pageSizes=[];
+  do{
+   const res=await ap({...pubPage,cursor:pc},admin,pubFlag);
+   assert.equal(res.status,200);assert.match(res.headers.get('cache-control'),/no-store/);
+   const payload=await res.json();
+   assert.deepEqual(Object.keys(payload).sort(),['nextCursor','publications']);
+   const part=decodeAdminPublications({publications:payload.publications});
+   pageSizes.push(part.length);assert.ok(part.length<=50);
+   if(payload.nextCursor)assert.deepEqual(payload.nextCursor,{publishedAt:part.at(-1).publishedAt,publicationId:part.at(-1).publicationId});
+   publications.push(...part);pc=payload.nextCursor;assert.ok(pageSizes.length<=3);
+  }while(pc!==null);
+  assert.deepEqual(pageSizes,[50,50,1]);
+  const expectedPubs=Array.from({length:101},(_,j)=>{const i=j+1,publishedAt=t-100+Math.floor(i/70);return {publicationId:id(i)+':1',title:'DEMO',minutes:1,publishedAt,questionCount:1,withdrawnAt:i%5===0?publishedAt+1:null};}).sort((a,b)=>b.publishedAt-a.publishedAt||a.publicationId.localeCompare(b.publicationId));
+  assert.deepEqual(publications,expectedPubs);
+  assert.equal(publications.filter(p=>p.withdrawnAt!==null).length,20);
+  const lastPub=publications.at(-1);
+  const emptyP=await ap({...pubPage,cursor:{publishedAt:lastPub.publishedAt,publicationId:lastPub.publicationId}},admin,pubFlag);
+  assert.equal(emptyP.status,200);assert.deepEqual(await emptyP.json(),{publications:[],nextCursor:null});
+  assert.equal((await ap({action:'publication-list'},admin,pubFlag)).status,503);
+  const cat=await send(catalogRoute,'/api/phase9/catalog',{action:'list'},jwt1,pubFlag);
+  assert.equal(cat.status,200);assert.deepEqual(decodeStudentCatalog(await cat.json()),expectedPubs.filter(x=>x.withdrawnAt===null).map(({withdrawnAt,...x})=>x));
+  assert.equal((await send(catalogRoute,'/api/phase9/catalog',pubPage,jwt1,pubFlag)).status,400);
+  assert.equal(await snapshot(),before);
   const first={action:'list-page',cursor:null},report={action:'results-page',cursor:null};
   assert.equal((await sp(first,jwt1,{})).status,404);
   assert.equal((await ap(report,admin,{})).status,404);

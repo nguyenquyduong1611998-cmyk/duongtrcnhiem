@@ -490,6 +490,12 @@ test('PR104 actual D1: immutable policy, subset, independent shuffles, grading, 
   const pPage=await cfg({action:'publication-page',cursor:null},{PHASE12C_PUBLICATION_PAGE_ENABLED:'true'});
   assert.equal(pPage.status,200);const pData=await pPage.json();assert.equal(pData.nextCursor,null);
   assert.deepEqual(decodeAdminPublications({publications:pData.publications}),decodeAdminPublications(await (await adm({action:'publication-list'})).json()));
+  // PR149 student page retains subset count but never discloses policy or withdrawn metadata.
+  await db.prepare(readFileSync('serverless/d1-phase12c-student-catalog-index.sql','utf8').replace(/^--.*$/gm,'').trim()).run();
+  const cPage=await send(catalogRoute,'/api/phase9/catalog',{action:'catalog-page',cursor:null},student,{PHASE12C_STUDENT_CATALOG_PAGE_ENABLED:'true'});
+  assert.equal(cPage.status,200);const cData=await cPage.json();assert.equal(cData.nextCursor,null);
+  assert.deepEqual(decodeStudentCatalog({publications:cData.publications}),decodeStudentCatalog(await (await catalog()).json()));
+  assert.ok(cData.publications.some(p=>p.questionCount===2));
   assert.equal((await session({action:'start',publicationId},student2)).status,404);
   assert.deepEqual((await view({action:'read',publicationId})).result,result.result);
   const report=decodeAdminResults(await (await send(route,'/api/phase9/admin/exam-drafts',{action:'results-list'},admin,{PHASE10_ADMIN_RESULTS_ENABLED:'true'})).json());
@@ -674,6 +680,67 @@ test('PR142 authenticated history pages: bounded reads, tied cursors, student is
   const empty=decodeAdminResults(await (await ap({action:'results-range',from:t+34,to:t+100},admin,rangeFlags)).json());assert.deepEqual(empty.rows,[]);
   assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM phase10_exam_sessions').first()).n,2002);
   assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM phase10_exam_results').first()).n,100);
+  assert.equal((await db.prepare('PRAGMA foreign_key_check').all()).results.length,0);
+ }finally{await mf.dispose();}
+});
+
+test('PR149 active student catalog: 101 active / 50 withdrawn, bounded cursor, credential fence and no writes',async()=>{
+ const mf=new Miniflare({modules:true,script:"export default {fetch(){return new Response('offline only',{status:404})}}",host:'127.0.0.1',port:0,cf:false,compatibilityDate:'2026-01-28',d1Persist:false,d1Databases:{TARGET:'00000000-0000-4000-8000-000000000149'}});
+ try{
+  const db=await mf.getD1Database('TARGET');
+  const migration=f=>readFileSync('serverless/'+f,'utf8').replace(/^--.*$/gm,'').trim().split(/\n(?=CREATE (?:TABLE|TRIGGER) )/).map(s=>db.prepare(s.trim()));
+  await db.batch(migration('d1-phase9c-exam-publication.sql'));
+  await db.prepare('CREATE TABLE demo_students(firebase_uid TEXT PRIMARY KEY, username TEXT, credential_version INTEGER, active INTEGER)').run();
+  const uid='student_'+'a'.repeat(32),other='student_'+'b'.repeat(32),locked='student_'+'c'.repeat(32);
+  for(const [i,u] of [uid,other,locked].entries())await db.prepare('INSERT INTO demo_students VALUES(?,?,0,?)').bind(u,'test_hv_'+String(i+1).padStart(12,'0'),i===2?0:1).run();
+  const jwt=await token(uid,'custom'),jwt2=await token(other,'custom'),jwtLocked=await token(locked,'custom');
+  const env={AUTH_DB_PREVIEW:db,AUTH_DB:{prepare(){throw Error('wrong binding');}},STAGING_AUTH_ENABLED:'true',FIREBASE_PROJECT_ID:PROJECT_ID,FIREBASE_SERVICE_ACCOUNT_EMAIL:'fake@example.invalid',FIREBASE_PRIVATE_KEY:'FAKE',PHASE4_STAGING_HOSTNAME:HOST,PHASE4_PREVIEW_HOST_OPT_IN:'true',PHASE9_EXAM_PUBLICATION_ENABLED:'true',PHASE9_STUDENT_CATALOG_ENABLED:'true',PHASE9_EXAM_DRAFT_ENABLED:'true'};
+  const flag={PHASE12C_STUDENT_CATALOG_PAGE_ENABLED:'true'},body={action:'catalog-page',cursor:null};
+  const send=(data,who=jwt,extra=flag,handler=catalogRoute,path='/api/phase9/catalog',host=HOST)=>handler({request:new Request('https://'+host+path,{method:'POST',headers:{'content-type':'application/json',...(who?{authorization:'Bearer '+who}:{})},body:JSON.stringify(data)}),env:{...env,...extra}});
+  const t=1700000000,expected=[];
+  for(let i=1;i<=151;i++){
+   const publishedAt=t+Math.floor(i/110),withdrawn=i%3===0?publishedAt+1:null,publicationId=id(i)+':1';
+   await db.prepare("INSERT INTO phase9_exam_publications VALUES(?,?,1,1,'DEMO',1,'manual','[0]',?,?,?,?)").bind(publicationId,id(i),JSON.stringify([q]),t-1,publishedAt,withdrawn).run();
+   if(withdrawn===null)expected.push({publicationId,title:'DEMO',minutes:1,publishedAt,questionCount:1});
+  }
+  expected.sort((a,b)=>b.publishedAt-a.publishedAt||a.publicationId.localeCompare(b.publicationId));assert.equal(expected.length,101);
+  const snapshot=async()=>JSON.stringify((await db.prepare('SELECT * FROM phase9_exam_publications ORDER BY publication_id').all()).results);
+  const before=await snapshot();
+  assert.equal((await send(body,jwt,{})).status,404);
+  assert.equal((await send(body)).status,503);
+  assert.equal((await send(body,jwt,{...flag,PHASE9_STUDENT_CATALOG_ENABLED:'false'})).status,404);
+  assert.equal((await send(body,jwt,{...flag,PHASE9_EXAM_PUBLICATION_ENABLED:'false'})).status,404);
+  assert.equal((await send(body,jwt,flag,catalogRoute,'/api/phase9/catalog','duongtrcnhiem-test.pages.dev')).status,404);
+  for(const who of [admin,observer,jwtLocked,null])assert.equal((await send(body,who)).status,401);
+  await db.prepare(readFileSync('serverless/d1-phase12c-student-catalog-index.sql','utf8').replace(/^--.*$/gm,'').trim()).run();
+  assert.equal(await snapshot(),before);
+  const queryPlan=await db.prepare('EXPLAIN QUERY PLAN SELECT publication_id FROM phase9_exam_publications INDEXED BY phase12c_student_catalog_idx WHERE withdrawn_at IS NULL AND published_at=? AND publication_id>? ORDER BY published_at DESC,publication_id ASC LIMIT 51').bind(t,id(1)+':1').all();
+  assert.ok(queryPlan.results.some(x=>/SEARCH .*phase12c_student_catalog_idx/.test(x.detail)));
+  assert.equal((await send(body,admin,flag,route,'/api/phase9/admin/exam-drafts')).status,400);
+  assert.equal((await send({action:'list'})).status,503);
+  for(const b of [{action:'catalog-page'},{...body,extra:true},... [{},{publishedAt:0,publicationId:id(1)+':1'},{publishedAt:t,publicationId:'bad'},{publishedAt:t,publicationId:id(1)+':2147483648'},{publishedAt:t,publicationId:id(1)+':1',studentUid:uid}].map(cursor=>({...body,cursor}))])assert.equal((await send(b)).status,400);
+  const cursor=p=>({publishedAt:p.publishedAt,publicationId:p.publicationId});
+  const readPage=async(c,who=jwt)=>{const res=await send({...body,cursor:c},who);assert.equal(res.status,200);assert.match(res.headers.get('cache-control'),/no-store/);const payload=await res.json();assert.deepEqual(Object.keys(payload).sort(),['nextCursor','publications']);const rows=decodeStudentCatalog({publications:payload.publications});assert.ok(rows.length<=50);if(payload.nextCursor!==null)assert.deepEqual(payload.nextCursor,cursor(rows.at(-1)));return {rows,next:payload.nextCursor};};
+  let c=null,rows=[],sizes=[];
+  do{const p=await readPage(c);sizes.push(p.rows.length);rows.push(...p.rows);c=p.next;assert.ok(sizes.length<=3);}while(c!==null);
+  assert.deepEqual(sizes,[50,50,1]);assert.deepEqual(rows,expected);
+  assert.deepEqual((await readPage(null,jwt2)).rows,expected.slice(0,50));
+  assert.deepEqual(await readPage(cursor(expected.at(-1))),{rows:[],next:null});
+  assert.equal(await snapshot(),before);
+  // A withdrawal between pages is intentional. Cursor remains a position even if its row is withdrawn.
+  const boundary=expected[49],removed=expected[50];
+  for(const p of [boundary,removed])await db.prepare('UPDATE phase9_exam_publications SET withdrawn_at=published_at+1 WHERE publication_id=?').bind(p.publicationId).run();
+  const remaining=await readPage(cursor(boundary));assert.deepEqual(remaining.rows,expected.slice(51));assert.equal(remaining.next,null);
+  // Change credentials between route verification and query; then between read and response.
+  const wrap=(when)=>({prepare(sql){const stmt=db.prepare(sql);if(!sql.startsWith('SELECT publication_id,title,minutes,published_at,withdrawn_at,')&&!sql.startsWith('SELECT * FROM (SELECT publication_id,title,minutes,published_at,withdrawn_at,'))return stmt;return {bind(...args){return {async all(){if(when==='before')await db.prepare('UPDATE demo_students SET active=0 WHERE firebase_uid=?').bind(uid).run();const result=await stmt.bind(...args).all();if(when==='after')await db.prepare('UPDATE demo_students SET credential_version=1 WHERE firebase_uid=?').bind(uid).run();return result;}};}};}});
+  for(const when of ['before','after']){
+   const r=await send(body,jwt,{...flag,AUTH_DB_PREVIEW:wrap(when)});assert.equal(r.status,401);assert.deepEqual(await r.json(),{error:'UNAUTHORIZED'});
+   assert.equal((await send(body)).status,401);
+   await db.prepare('UPDATE demo_students SET active=1,credential_version=0 WHERE firebase_uid=?').bind(uid).run();
+  }
+  await db.prepare('UPDATE phase9_exam_publications SET withdrawn_at=published_at+1 WHERE withdrawn_at IS NULL').run();
+  const empty=await readPage(null);assert.deepEqual(empty,{rows:[],next:null});
+  assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM phase9_exam_publications').first()).n,151);
   assert.equal((await db.prepare('PRAGMA foreign_key_check').all()).results.length,0);
  }finally{await mf.dispose();}
 });

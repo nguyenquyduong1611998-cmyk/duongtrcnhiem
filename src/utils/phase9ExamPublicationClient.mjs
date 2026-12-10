@@ -62,6 +62,11 @@ export function decodePublicationReceipt(x,id,withdraw=false){
  if(p.publicationId!==id||!('withdrawnAt' in p)||(withdraw&&p.withdrawnAt===null))return bad();
  return p;
 }
+/** @returns {Publication|null} */
+export function decodePublicationLookup(x,id){
+ if(!idOK(id)||!exact(x,'publication'))return bad();
+ return x.publication===null?null:decodePublicationReceipt(x,id);
+}
 export async function requestPhase9Publication({admin,getToken,isCurrent,body,signal,send=globalThis.fetch}){
  const check=()=>{if(!isCurrent()||signal?.aborted)throw Error('SESSION_CHANGED');};
  check();const token=await getToken();check();
@@ -70,6 +75,7 @@ export async function requestPhase9Publication({admin,getToken,isCurrent,body,si
  if(r.redirected||!(r.headers.get('content-type')||'').toLowerCase().startsWith('application/json'))return bad();
  const raw=await r.text();check();if(new TextEncoder().encode(raw).byteLength>131072)return bad();
  let data;try{data=JSON.parse(raw);}catch{return bad();}
- if(!r.ok){const code=exact(data,'error')?data.error:null;if(r.status===409&&['EXAM_REVISION_CONFLICT','PUBLICATION_LIMIT_REACHED','PUBLICATION_POLICY_CONFLICT'].includes(code))throw Error(code);throw Error('REQUEST_FAILED');}
+ if(!r.ok){const code=exact(data,'error')?data.error:null;if(admin&&body?.action==='publication-get'&&idOK(body.publicationId)&&r.status===404&&code==='PUBLICATION_NOT_FOUND')return {publication:null};if(r.status===409&&['EXAM_REVISION_CONFLICT','PUBLICATION_LIMIT_REACHED','PUBLICATION_POLICY_CONFLICT'].includes(code))throw Error(code);throw Error('REQUEST_FAILED');}
+ if(admin&&body?.action==='publication-get'&&data?.publication===null)return bad();
  return data;
 }

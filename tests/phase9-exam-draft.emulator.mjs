@@ -628,7 +628,7 @@ test('PR142 authenticated history pages: bounded reads, tied cursors, student is
    assert.deepEqual(await res.json(),{publication:expected});
   }
   const absent=await ap(lookup(id(9999)+':1'),admin,lookupFlag);
-  assert.equal(absent.status,404);assert.deepEqual(await absent.json(),{error:'NOT_FOUND'});
+  assert.equal(absent.status,404);assert.deepEqual(await absent.json(),{error:'PUBLICATION_NOT_FOUND'});
   assert.equal((await send(catalogRoute,'/api/phase9/catalog',lookup(id(1)+':1'),jwt1,lookupFlag)).status,400);
   assert.equal(await snapshot(),before);
   const plan=await db.prepare('EXPLAIN QUERY PLAN SELECT publication_id FROM phase9_exam_publications WHERE publication_id=?').bind(id(1)+':1').all();

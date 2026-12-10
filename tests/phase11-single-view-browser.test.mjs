@@ -254,3 +254,51 @@ test('PR150 actual student catalog in both panels: 51 entries, dirty exam preser
   const calls=await page.evaluate(()=>globalThis.calls);assert.deepEqual(calls[0].body,{action:'list'});assert.deepEqual(calls[1].body,{action:'catalog-page',cursor:null});assert.deepEqual(calls[3].body,{action:'catalog-page',cursor:{publishedAt:1700000000,publicationId:'p9_exam_'+(50).toString(16).padStart(32,'0')+':1'}});assert.equal(calls.filter(c=>c.path==='/api/phase10/session').length,1);assert.equal(calls.at(-1).who,'b');assert.deepEqual(errors,[]);
  }finally{await browser.close();}
 });
+
+test('PR153 actual Admin bounded lookup: default OFF, exact missing versus OFF, revision reset, publish and withdraw without full list',async()=>{
+ const fakeContext={name:'local-lookup-context',setup(b){
+  b.onResolve({filter:/^\.\.\/utils\/phase12bOwnerPanelContext$/},()=>({path:'context',namespace:'local-lookup-context'}));
+  b.onLoad({filter:/.*/,namespace:'local-lookup-context'},()=>({loader:'js',contents:'export function useOwnerPanelContext(){return {auth:globalThis.mockAuth,isCurrent:()=>true}}'}));
+ }};
+ const {outputFiles}=await build({stdin:{contents:`
+ import React,{useState} from 'react';import {createRoot} from 'react-dom/client';
+ import {Phase9PublicationAdminPanel} from './src/components/Phase9ExamPublicationPanel';
+ const users=['a','b'].map(uid=>({uid,getIdToken:async()=>uid}));globalThis.mockAuth={currentUser:users[0]};
+ const examId='p9_exam_'+'a'.repeat(32),id=examId+':1';
+ const row={publicationId:id,title:'Fixture publication',minutes:30,publishedAt:1796058000,questionCount:1,withdrawnAt:null};
+ globalThis.calls=[];globalThis.mode='off';globalThis.saved=null;window.confirm=()=>true;
+ globalThis.fetch=async(path,init)=>{
+  if(path!=='/api/phase9/admin/exam-drafts')throw Error('unexpected network');
+  const body=JSON.parse(init.body);globalThis.calls.push({body,who:init.headers.authorization.slice(7)});
+  const json=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:{'content-type':'application/json'}});
+  if(body.action==='publication-get'){
+   if(globalThis.mode==='off')return json({error:'NOT_FOUND'},404);
+   if(globalThis.mode==='bad')return json({publication:{...row,publicationId:examId+':999'}});
+   return globalThis.saved&&globalThis.saved.publicationId===body.publicationId?json({publication:globalThis.saved}):json({error:'PUBLICATION_NOT_FOUND'},404);
+  }
+  if(body.action==='publication-page')return json({publications:globalThis.saved?[globalThis.saved]:[],nextCursor:null});
+  if(body.action==='publish'){globalThis.saved={...row,publicationId:body.examId+':'+body.revision};return json({publication:globalThis.saved});}
+  if(body.action==='withdraw'){globalThis.saved={...globalThis.saved,withdrawnAt:1796058001};return json({publication:globalThis.saved});}
+  throw Error('unexpected full list');
+ };
+ function Harness(){const [enabled,setEnabled]=useState(false),[user,setUser]=useState(users[0]),[rev,setRev]=useState(1);return <><button onClick={()=>setEnabled(x=>!x)}>Toggle lookup</button><button onClick={()=>setRev(x=>x+1)}>Next revision</button><button onClick={()=>{globalThis.mockAuth.currentUser=users[1];setUser(users[1]);}}>Switch account</button><Phase9PublicationAdminPanel user={user} detail={{examId,revision:rev,title:'Draft',minutes:30}} blocked={false} sourceCount={1} historyPageEnabled lookupEnabled={enabled}/></>}
+ createRoot(document.getElementById('root')).render(<Harness/>);
+ `,resolveDir:process.cwd(),loader:'tsx'},plugins:[fakeContext],bundle:true,write:false,format:'iife',platform:'browser',jsx:'automatic',define:{'process.env.NODE_ENV':'"production"'}});
+ const browser=await chromium.launch({headless:true});
+ try{
+  const page=await browser.newPage({viewport:{width:390,height:844}}),errors=[];page.on('pageerror',e=>errors.push(e.message));await page.route('**/*',r=>r.abort());
+  await page.setContent('<div id="root"></div>');await page.addScriptTag({content:outputFiles[0].text});
+  const toggle=page.getByRole('button',{name:'Toggle lookup'}),check=page.getByRole('button',{name:'Kiểm tra bản công bố của đề đã lưu',exact:true}),publish=page.getByRole('button',{name:'Công bố đề đã lưu',exact:true}),full=page.getByRole('button',{name:'Tải danh sách công bố',exact:true});
+  await toggle.waitFor();assert.equal(await full.count(),1);assert.equal(await check.count(),0);await toggle.click();assert.equal(await full.count(),0);assert.equal(await publish.isDisabled(),true);
+  await check.click();await page.getByText('Chưa xác nhận được kết quả.',{exact:false}).waitFor();assert.equal(await publish.isDisabled(),true);
+  await page.evaluate(()=>globalThis.mode='bad');await check.click();await page.getByText('Chưa xác nhận được kết quả.',{exact:false}).waitFor();assert.equal(await publish.isDisabled(),true);
+  await page.evaluate(()=>globalThis.mode='on');await check.click();await page.getByText('Chưa có bản công bố cho ID này.',{exact:true}).waitFor();assert.equal(await publish.isEnabled(),true);
+  await page.getByRole('button',{name:'Next revision'}).click();assert.equal(await publish.isDisabled(),true);
+  await check.click();await page.getByText('Chưa có bản công bố cho ID này.',{exact:true}).waitFor();await publish.click();await page.getByText('Đã công bố.',{exact:false}).waitFor();assert.equal(await publish.isDisabled(),true);
+  await page.getByRole('button',{name:'Duyệt lịch sử công bố (50 bản/trang)',exact:true}).click();await page.getByRole('button',{name:'Xác minh bản công bố',exact:true}).click();
+  const withdraw=page.getByRole('button',{name:'Thu hồi bản đã xác minh',exact:true});await withdraw.waitFor();assert.equal(await withdraw.isEnabled(),true);await withdraw.click();await page.getByText('Đã thu hồi.',{exact:false}).waitFor();
+  await check.click();await page.getByText('Đã xác minh bản công bố từ D1.',{exact:true}).waitFor();assert.equal(await withdraw.isDisabled(),true);assert.equal(await publish.isDisabled(),true);
+  await page.getByRole('button',{name:'Switch account'}).click();assert.equal(await withdraw.count(),0);assert.equal(await publish.isDisabled(),true);
+  const calls=await page.evaluate(()=>globalThis.calls);assert.ok(calls.every(c=>c.body.action!=='publication-list'));assert.equal(calls.filter(c=>c.body.action==='publish').length,1);assert.equal(calls.filter(c=>c.body.action==='withdraw').length,1);assert.deepEqual(errors,[]);
+ }finally{await browser.close();}
+});

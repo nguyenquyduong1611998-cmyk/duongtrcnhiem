@@ -12,7 +12,7 @@ import productionConfig from '../firebase-applet-config.json';
 import stagingConfig from '../firebase-staging-config.json';
 import {shouldUseStagingFirebase} from './utils/firebaseStagingHost';
 import {isLegacyFirestorePausedNow,runLegacyFirestoreConnectionProbe} from './utils/phase8bLegacyFirestorePause';
-import {needsPreviewSafariNow,IOS_GOOGLE_AUTH_MESSAGE} from './utils/phase8bIosGoogleAuth';
+import {needsPreviewSafariNow,IOS_GOOGLE_AUTH_MESSAGE,sameOriginPwaConfig} from './utils/phase8bIosGoogleAuth';
 
 // Always select staging on the separately hosted Cloudflare Pages test project.
 // This also protects Preview deployments if their Vite env is misconfigured.
@@ -22,7 +22,7 @@ export const IS_FIREBASE_STAGING = shouldUseStagingFirebase(
 );
 
 const firebaseConfig = IS_FIREBASE_STAGING
-  ? stagingConfig
+  ? sameOriginPwaConfig(stagingConfig,true)
   : productionConfig;
 
 const app = initializeApp(firebaseConfig);

@@ -9,7 +9,7 @@ import {execFileSync} from 'node:child_process';
 import {reserveCheckpoint131,recoverCheckpoint131} from './phase12b-owner-checkpoint-recovery.mjs';
 import {inspectTransferHistory86} from './phase12b-owner-checkpoint-history.mjs';
 import {ADMIN_UID,PROJECT_ID} from '../functions/_shared/auth.mjs';
-import {PHASE4_PILOT_PREVIEW_HOST as HOST} from '../functions/_shared/phase4-host-guard.mjs';
+import {PHASE4_PILOT_PREVIEW_HOST as HOST,PHASE4_PINNED_STAGING_HOST} from '../functions/_shared/phase4-host-guard.mjs';
 
 const tag='preview-owner-journal-v1',zero='0'.repeat(64);
 const hex=(x,n)=>typeof x==='string'&&x.length===n&&/^[a-f0-9]+$/.test(x);
@@ -43,12 +43,13 @@ const transition=(a,b)=>{
  }
  return false;
 };
-const anchor=(seq,head)=>({format:tag,project:PROJECT_ID,host:HOST,seq,head});
-const anchorOK=a=>exact(a,'format,head,host,project,seq')&&a.format===tag&&a.project===PROJECT_ID&&a.host===HOST&&pos(a.seq)&&hex(a.head,64);
-const chainHash=(seq,prev,state)=>digest([tag,PROJECT_ID,HOST,seq,prev,state.phase,state.checkpoint,state.build,state.reservation]);
-const cpOf=async rows=>{
+const validHost=host=>host===HOST||host===PHASE4_PINNED_STAGING_HOST;
+const anchor=(seq,head,host)=>({format:tag,project:PROJECT_ID,host,seq,head});
+const anchorOK=a=>exact(a,'format,head,host,project,seq')&&a.format===tag&&a.project===PROJECT_ID&&validHost(a.host)&&pos(a.seq)&&hex(a.head,64);
+const chainHash=(seq,prev,state,host)=>digest([tag,PROJECT_ID,host,seq,prev,state.phase,state.checkpoint,state.build,state.reservation]);
+const cpOf=async (rows,host)=>{
  if(!Array.isArray(rows)||rows.length<1||rows.length>99)return null;
- const h=await inspectTransferHistory86({prepare(){return {async all(){return {success:true,results:rows};}}}});
+ const h=await inspectTransferHistory86({prepare(){return {async all(){return {success:true,results:rows};}}}},{host});
  if(!h||h.changedAt>=Math.floor(Date.now()/1000))return null;
  return [h.epoch,h.uid,h.changedAt,h.historyDigest].join(':');
 };
@@ -65,29 +66,30 @@ function load(db,expected){
  let prev=zero,state=null;
  for(let i=0;i<rows.length;i++){
   const row=rows[i],next=JSON.parse(row.state);
-  if(row.seq!==i+1||row.prev!==prev||!transition(state,next)||row.head!==chainHash(row.seq,prev,next))denied();
+  if(row.seq!==i+1||row.prev!==prev||!transition(state,next)||row.head!==chainHash(row.seq,prev,next,expected.host))denied();
   state=next;prev=row.head;
  }
- const a=anchor(rows.length,prev);
- if(!same(a,anchor(expected.seq,expected.head)))denied();
+ const a=anchor(rows.length,prev,expected.host);
+ if(!same(a,anchor(expected.seq,expected.head,expected.host)))denied();
  return {anchor:a,state};
 }
-function append(db,previous,state){
+function append(db,previous,state,host=previous?.anchor.host){
+ if(!validHost(host)||(previous&&previous.anchor.host!==host))denied();
  const seq=previous?previous.anchor.seq+1:1,prev=previous?previous.anchor.head:zero;
  if(seq>400||!transition(previous?.state??null,state))denied();
- const head=chainHash(seq,prev,state);
+ const head=chainHash(seq,prev,state,host);
  db.prepare('INSERT INTO journal(seq,prev,state,head) VALUES(?,?,?,?)').run(seq,prev,JSON.stringify(state),head);
- return {anchor:anchor(seq,head),state,authorityGranted:false,configurationChanged:false};
+ return {anchor:anchor(seq,head,host),state,authorityGranted:false,configurationChanged:false};
 }
 const transaction=(db,fn)=>{db.exec('BEGIN IMMEDIATE');try{const x=fn();db.exec('COMMIT');return x;}catch(e){db.exec('ROLLBACK');throw e;}};
-export async function initJournal138(path,{checkpoint:cp,build,confirmation},rows){
- if(confirmation!=='INITIALIZE_INDEPENDENT_JOURNAL'||!checkpoint(cp)||!hex(build,40)||await cpOf(rows)!==cp)denied();
+export async function initJournal138(path,{checkpoint:cp,build,confirmation,host=HOST},rows){
+ if(!validHost(host)||confirmation!=='INITIALIZE_INDEPENDENT_JOURNAL'||!checkpoint(cp)||!hex(build,40)||await cpOf(rows,host)!==cp)denied();
  // Exclusive creation. An interrupted initialization is not silently reused.
  const fd=openSync(path,'wx',0o600);closeSync(fd);
  const db=open(path);
  try{return transaction(db,()=>{
   db.exec('CREATE TABLE journal(seq INTEGER PRIMARY KEY CHECK(seq>0),prev TEXT NOT NULL,state TEXT NOT NULL,head TEXT NOT NULL UNIQUE); CREATE TRIGGER journal_no_update BEFORE UPDATE ON journal BEGIN SELECT RAISE(ABORT,\'append only\'); END; CREATE TRIGGER journal_no_delete BEFORE DELETE ON journal BEGIN SELECT RAISE(ABORT,\'append only\'); END;');
-  return append(db,null,{phase:'ready',checkpoint:cp,build,reservation:null});
+  return append(db,null,{phase:'ready',checkpoint:cp,build,reservation:null},host);
  });}finally{db.close();}
 }
 export function readJournal138(path,expected){
@@ -101,23 +103,23 @@ async function mutate(path,expected,make){
 export async function reserveJournal138(path,expected,intent,rows){
  return mutate(path,expected,async s=>{
   if(s.phase!=='ready'||intent?.checkpoint!==s.checkpoint)return null;
-  const r=await reserveCheckpoint131(intent,rows);return r?{...s,phase:'reserved',reservation:r}:null;
+  const r=await reserveCheckpoint131(intent,rows,expected.host);return r?{...s,phase:'reserved',reservation:r}:null;
  });
 }
-const configOK=(s,c,transfer)=>exact(c,'authorityMode,build,checkpoint,floor,host,lock,pilot,reservation')&&
- c.host===HOST&&c.build===s.build&&c.authorityMode==='draft-write-pilot'&&c.lock==='locked'&&c.checkpoint===s.checkpoint&&c.floor===s.checkpoint&&
+const configOK=(s,c,transfer,host)=>exact(c,'authorityMode,build,checkpoint,floor,host,lock,pilot,reservation')&&
+ c.host===host&&c.build===s.build&&c.authorityMode==='draft-write-pilot'&&c.lock==='locked'&&c.checkpoint===s.checkpoint&&c.floor===s.checkpoint&&
  (transfer?c.pilot==='true'&&c.reservation===JSON.stringify(s.reservation):c.pilot==='false'&&c.reservation===null);
 export async function claimJournal138(path,expected,config,rows,confirmation){
  return mutate(path,expected,async s=>{
-  if(s.phase!=='reserved'||confirmation!=='CLAIM_ONE_TRANSFER'||!configOK(s,config,true)||await cpOf(rows)!==s.checkpoint)return null;
+  if(s.phase!=='reserved'||confirmation!=='CLAIM_ONE_TRANSFER'||!configOK(s,config,true,expected.host)||await cpOf(rows,expected.host)!==s.checkpoint)return null;
   return {...s,phase:'claimed'};
  });
 }
 export async function recoverJournal138(path,expected,rows,confirmation){
  return mutate(path,expected,async s=>{
   if(s.phase!=='claimed'||confirmation!=='RECONCILE_EXACT_RECEIPT')return null;
-  const r=await recoverCheckpoint131(s.reservation,rows);
-  if(!r||r.previousCheckpoint!==s.checkpoint||await cpOf(rows)!==r.nextCheckpoint)return null;
+  const r=await recoverCheckpoint131(s.reservation,rows,expected.host);
+  if(!r||r.previousCheckpoint!==s.checkpoint||await cpOf(rows,expected.host)!==r.nextCheckpoint)return null;
   return {...s,phase:'ready',checkpoint:r.nextCheckpoint,reservation:null};
  });
 }
@@ -126,14 +128,14 @@ export async function recoverJournal138(path,expected,rows,confirmation){
 export async function checkJournal138(path,expected,config,rows){
  try{
   const a=readJournal138(path,expected);
-  if(a.state.phase!=='ready'||!configOK(a.state,config,false)||await cpOf(rows)!==a.state.checkpoint)return false;
+  if(a.state.phase!=='ready'||!configOK(a.state,config,false,expected.host)||await cpOf(rows,expected.host)!==a.state.checkpoint)return false;
   const b=readJournal138(path,expected);
   return same(a,b);
  }catch{return false;}
 }
 export async function approveBuild138(path,expected,build,repo,rows,confirmation){
  return mutate(path,expected,async s=>{
-  if(s.phase!=='ready'||!hex(build,40)||build===s.build||confirmation!=='APPROVE_REVIEWED_DESCENDANT'||await cpOf(rows)!==s.checkpoint)return null;
+  if(s.phase!=='ready'||!hex(build,40)||build===s.build||confirmation!=='APPROVE_REVIEWED_DESCENDANT'||await cpOf(rows,expected.host)!==s.checkpoint)return null;
   try{
    const opts={cwd:repo,encoding:'utf8',timeout:10000,stdio:['ignore','pipe','pipe']};
    // No tag/ref resolution or shallow/missing history fallback.

@@ -2,7 +2,7 @@
 // No live binding, secret, migration or runtime authorization is introduced.
 import {createHash} from 'node:crypto';
 import {ADMIN_UID,PROJECT_ID} from '../../functions/_shared/auth.mjs';
-import {PHASE4_PILOT_PREVIEW_HOST as HOST} from '../../functions/_shared/phase4-host-guard.mjs';
+import {PHASE4_PILOT_PREVIEW_HOST as HOST,PHASE4_PINNED_STAGING_HOST} from '../../functions/_shared/phase4-host-guard.mjs';
 const pos=n=>Number.isSafeInteger(n)&&n>0;
 const uid=x=>typeof x==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(x)&&!x.startsWith('student_');
 const id=x=>typeof x==='string'&&/^[a-f0-9]{32}$/.test(x);
@@ -15,8 +15,9 @@ const same=(a,b)=>a.uid===b.uid&&a.epoch===b.epoch&&a.changedAt===b.changedAt&&a
 const denied=reason=>Object.freeze({allowLegacy:false,allowPilot:false,authorityGranted:false,reason});
 // Read singleton, entire bounded receipt chain and nomination linkage in one
 // statement. Never use a count or latest row as the sole history evidence.
-export async function inspectTransferHistory86(db,{includeRecoveryEvidence=false}={}){
+export async function inspectTransferHistory86(db,{includeRecoveryEvidence=false,host=HOST}={}){
  try{
+  if(host!==HOST&&host!==PHASE4_PINNED_STAGING_HOST)return null;
   const result=await db.prepare(`SELECT a.singleton_id,a.owner_uid,a.authority_epoch,a.changed_at,
    r.operation_id,r.nomination_id,r.old_uid,r.new_uid,r.old_epoch,r.new_epoch,r.old_changed_at,r.transferred_at,r.allowed,
    n.nominated_by,n.candidate_uid,n.created_at,n.accepted_at,n.expires_at,n.state,n.code_hash,n.email_hash
@@ -48,11 +49,11 @@ export async function inspectTransferHistory86(db,{includeRecoveryEvidence=false
    }
    if(previous.uid!==tuple.uid||previous.epoch!==tuple.epoch||previous.changedAt!==tuple.changedAt)return null;
   }
-  const resultTuple={...tuple,historyDigest:digest(['preview-owner-cutover-checkpoint-v1',PROJECT_ID,HOST,tuple.uid,tuple.epoch,tuple.changedAt,chain])};
+  const resultTuple={...tuple,historyDigest:digest(['preview-owner-cutover-checkpoint-v1',PROJECT_ID,host,tuple.uid,tuple.epoch,tuple.changedAt,chain])};
   if(!includeRecoveryEvidence)return Object.freeze(resultTuple);
   const last=chain.at(-1);
   return Object.freeze({...resultTuple,lastOperationId:last?.[0]??null,lastNominationId:last?.[1]??null,
-   previousHistoryDigest:last?digest(['preview-owner-cutover-checkpoint-v1',PROJECT_ID,HOST,last[2],last[4],last[6],chain.slice(0,-1)]):null});
+   previousHistoryDigest:last?digest(['preview-owner-cutover-checkpoint-v1',PROJECT_ID,host,last[2],last[4],last[6],chain.slice(0,-1)]):null});
  }catch{return null;}
 }
 // Checkpoint comes from an independent trusted control plane, NOT D1 or the

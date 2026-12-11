@@ -2,7 +2,7 @@ import {normalizeOwnerRuntimeConfig} from '../../../_shared/phase12b-packed-conf
 import {ownerNominationTenurePilot,handleOwnerTenureNomination} from '../../../_shared/phase8b-owner-nomination-tenure.mjs';
 import {legacyOwnerRoutesAllowed,ownerMaintenanceResponse} from '../../../_shared/phase8b-owner-runtime-diagnostic.mjs';
 import {bindStagingDatabaseForRequest} from '../../../_shared/staging-db-binding.mjs';
-import {PHASE4_PILOT_PREVIEW_HOST,isApprovedPhase4StagingHost} from '../../../_shared/phase4-host-guard.mjs';
+import {PHASE4_PILOT_PREVIEW_HOST,PHASE4_PINNED_STAGING_HOST,approvedOwnerRuntimeHost,isApprovedPhase4StagingHost} from '../../../_shared/phase4-host-guard.mjs';
 import {checkRequest,smallJson,json,requireStaging,noSecrets,failSafe} from '../../../_shared/auth.mjs';
 import {handlePreviewOwnerNomination} from '../../../_shared/phase8b-owner-nominations.mjs';
 export async function onRequestPost({request,env}){
@@ -10,8 +10,9 @@ export async function onRequestPost({request,env}){
   if(!env)return json({error:'OWNER_AUTHORITY_NOT_ENABLED'},503);
   const pilot=ownerNominationTenurePilot(env);
   if(!legacyOwnerRoutesAllowed(env)&&!pilot)return ownerMaintenanceResponse();
+  const release=pilot&&approvedOwnerRuntimeHost(request,env)===PHASE4_PINNED_STAGING_HOST;
   if(env?.PHASE8B_OWNER_NOMINATION_ENABLED!=='true'||env?.PHASE8B_GOOGLE_ADMIN_ROLE_ENABLED!=='true'||
-     env?.PHASE4_STAGING_HOSTNAME!==PHASE4_PILOT_PREVIEW_HOST||!isApprovedPhase4StagingHost(request,env))
+     (!release&&(env?.PHASE4_STAGING_HOSTNAME!==PHASE4_PILOT_PREVIEW_HOST||!isApprovedPhase4StagingHost(request,env))))
     return json({error:'NOT_FOUND'},404);
   const bad=checkRequest(request);
   if(bad)return bad;

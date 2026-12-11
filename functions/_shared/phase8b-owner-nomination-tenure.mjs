@@ -4,6 +4,8 @@ import {OWNER_FENCE,ownerDraftFenceBindings} from './phase6-synthetic-admin-draf
 import {ownerDirectoryResultsPilot,verifyOwnerDirectoryRead,ownerReadDenied,readOwnerDirectoryRows} from './phase8b-owner-directory-results-read.mjs';
 import {candidateContext} from './phase8b-owner-invite-tenure.mjs';
 import {readRuntimeOwnerAccount} from './phase8b-owner-runtime-account.mjs';
+import {approvedOwnerRuntimeHost} from './phase4-host-guard.mjs';
+import {bindStagingDatabaseForRequest} from './staging-db-binding.mjs';
 export const ownerNominationTenurePilot=env=>ownerDirectoryResultsPilot(env)&&env.PHASE8B_OWNER_NOMINATION_TENURE_PILOT_ENABLED==='true';
 const positive=n=>Number.isSafeInteger(n)&&n>0;
 const uidOK=x=>typeof x==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(x)&&!x.startsWith('student_');
@@ -55,12 +57,12 @@ async function transferSnapshot(request,env,db,v){
     await digest('email',p.nominationId,tenure,address)!==row.email_hash)return ownerReadDenied();
  return {p,fence,args,row};
 }
-const lockedTransferScope=(env,db)=>env.PHASE8B_OWNER_CUTOVER_LOCK==='locked'&&
- typeof env.PHASE8B_OWNER_CUTOVER_CHECKPOINT==='string'&&!!env.PHASE8B_OWNER_CUTOVER_CHECKPOINT&&db===env.AUTH_DB_PREVIEW;
+const lockedTransferScope=(request,env,db)=>!!approvedOwnerRuntimeHost(request,env)&&env.PHASE8B_OWNER_CUTOVER_LOCK==='locked'&&
+ typeof env.PHASE8B_OWNER_CUTOVER_CHECKPOINT==='string'&&!!env.PHASE8B_OWNER_CUTOVER_CHECKPOINT&&db===bindStagingDatabaseForRequest(env,request).AUTH_DB;
 const reservationFor=(env,p)=>JSON.stringify(['preview-owner-transfer-reservation-v1',
  env.PHASE8B_OWNER_CUTOVER_CHECKPOINT,p.operationId,p.nominationId,p.candidateUid,p.acceptedAt]);
 async function prepareOwnerTransfer(request,env,db,data){
- if(!lockedTransferScope(env,db))return ownerReadDenied();
+ if(!lockedTransferScope(request,env,db))return ownerReadDenied();
  if(!exact(data,['action','nominationId','operationId','proof'])||!validId(data.nominationId)||!validId(data.operationId))return invalid();
  const v=await verifyOwnerDirectoryRead(request,env,data,{ 'prepare-transfer':['action','nominationId','operationId'] });
  if(!v)return ownerReadDenied();
@@ -83,10 +85,7 @@ async function prepareOwnerTransfer(request,env,db,data){
 // A committed receipt intentionally invalidates the old independent checkpoint.
 // Never change environment/checkpoint or claim that the new Owner can log in here.
 async function commitOwnerTransfer(request,env,db,data){
- if(env.PHASE8B_OWNER_TRANSFER_PILOT_ENABLED!=='true'||
-    env.PHASE8B_OWNER_CUTOVER_LOCK!=='locked'||
-    typeof env.PHASE8B_OWNER_CUTOVER_CHECKPOINT!=='string'||
-    !env.PHASE8B_OWNER_CUTOVER_CHECKPOINT||db!==env.AUTH_DB_PREVIEW)
+ if(env.PHASE8B_OWNER_TRANSFER_PILOT_ENABLED!=='true'||!lockedTransferScope(request,env,db))
   return ownerReadDenied(); // Preserve pre-PR130 denial contract, no SQL or auth.
  const fields=['action','nominationId','candidateUid','acceptedAt','operationId','confirmation'];
  if(!exact(data,[...fields,'proof'])||!validId(data.nominationId)||!validId(data.operationId)||

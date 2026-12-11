@@ -1263,3 +1263,70 @@ test('release existing role and Observer invite routes preserve locked authority
   assert.equal(f.counts().wrong,0);
  }finally{lookupMock=null;f.sqlite.close();}
 });
+
+test('release Owner nomination and transfer use canonical receipt and reject stale or Preview checkpoint',async()=>{
+ const f=await lockedFixture();try{
+  const {PHASE4_PINNED_STAGING_HOST:canonical}=await import('../functions/_shared/phase4-host-guard.mjs');
+  const {createHash}=await import('node:crypto');
+  const changed=now-100,checkpoint=[1,ADMIN_UID,changed,createHash('sha256').update(JSON.stringify(['preview-owner-cutover-checkpoint-v1',PROJECT_ID,canonical,ADMIN_UID,1,changed,[]])).digest('hex')].join(':');
+  /** @type {Record<string,unknown>} */
+  const config={AUTH_DB:f.env.AUTH_DB_PREVIEW,AUTH_DB_PREVIEW:undefined,PHASE4_STAGING_HOSTNAME:canonical,PHASE4_PREVIEW_HOST_OPT_IN:undefined,PHASE4_RELEASE_HOST_OPT_IN:'true',PHASE8B_OWNER_CUTOVER_CHECKPOINT:checkpoint,PHASE12B_OWNER_CHECKPOINT_FLOOR:checkpoint};
+  f.account(ADMIN_UID);const issued=await f.call(phase7Route,root,{action:'issue-locked-owner-proof'},config,canonical);
+  assert.equal(issued.status,200);const {proof}=await issued.json();
+  f.account(ADMIN_UID);const created=await f.call(nominationRoute,root,{action:'create',email:candidateEmail,proof},config,canonical);
+  assert.equal(created.status,200);const n=await created.json();
+  const candidate=await token(next,{email:candidateEmail});
+  const accept={action:'accept-locked',nominationId:n.nominationId,code:n.code,tenure:n.tenure};
+  f.account(next,{email:candidateEmail});
+  assert.equal((await f.call(nominationRoute,candidate,accept,config,canonical)).status,200);
+  const row=f.sqlite.prepare('SELECT * FROM preview_owner_nominations WHERE nomination_id=?').get(n.nominationId);
+  const intent={checkpoint,operationId:'f'.repeat(32),nominationId:n.nominationId,candidateUid:next,acceptedAt:row.accepted_at};
+  const history=history131(f),reservation=await reserveCheckpoint131(intent,history,canonical);
+  assert.ok(reservation);assert.equal(await reserveCheckpoint131(intent,history),null);
+  const body={action:'transfer',nominationId:intent.nominationId,candidateUid:next,acceptedAt:intent.acceptedAt,operationId:intent.operationId,confirmation:'TRANSFER_OWNER',proof};
+  const enabled={...config,PHASE8B_OWNER_TRANSFER_PILOT_ENABLED:'true',PHASE8B_OWNER_TRANSFER_RESERVATION:JSON.stringify(reservation)};
+  const before=f.snapshot();
+  for(const patch of [{PHASE8B_OWNER_TRANSFER_RESERVATION:'wrong'},{PHASE8B_OWNER_TRANSFER_PILOT_ENABLED:'false'}]){
+   dualLookup(f);assert.equal((await f.call(nominationRoute,root,body,{...enabled,...patch},canonical)).status,403);
+  }
+  assert.deepEqual(f.snapshot(),before);
+  dualLookup(f);const prepared=await f.call(nominationRoute,root,{action:'prepare-transfer',nominationId:intent.nominationId,operationId:intent.operationId,proof},enabled,canonical);
+  assert.equal(prepared.status,200);assert.equal((await prepared.json()).reservationReady,true);
+  dualLookup(f);const result=await f.call(nominationRoute,root,body,enabled,canonical);
+  assert.equal(result.status,200);assert.equal((await result.json()).checkpointUpdateRequired,true);
+  const after=f.snapshot();dualLookup(f);assert.equal((await f.call(nominationRoute,root,body,enabled,canonical)).status,403);
+  assert.deepEqual(f.snapshot(),after);
+  const recovered=await recoverCheckpoint131(reservation,history131(f),canonical);
+  assert.ok(recovered);assert.equal(recovered.epoch,2);assert.equal(await recoverCheckpoint131(reservation,history131(f)),null);
+  assert.equal(f.counts().wrong,0);assert.deepEqual(f.sqlite.prepare('PRAGMA foreign_key_check').all(),[]);
+ }finally{lookupMock=null;f.sqlite.close();}
+});
+
+test('release independent journal keeps Preview anchors and canonical anchors separate throughout existing reservation and recovery',async()=>{
+ const {PHASE4_PINNED_STAGING_HOST:canonical}=await import('../functions/_shared/phase4-host-guard.mjs');
+ const dir=mkdtempSync(join(tmpdir(),'release-owner-journal-')),path=join(dir,'journal.sqlite'),previewPath=join(dir,'preview.sqlite');
+ try{
+  const e=await evidence138();
+  const h=await inspectTransferHistory86({prepare(){return {async all(){return {success:true,results:e.initial};}}}},{host:canonical});
+  const checkpoint=[h.epoch,h.uid,h.changedAt,h.historyDigest].join(':');
+  assert.notEqual(checkpoint,e.checkpoint);
+  const input={checkpoint,build:journalBuild138,confirmation:'INITIALIZE_INDEPENDENT_JOURNAL',host:canonical};
+  await assert.rejects(()=>initJournal138(path,{...input,checkpoint:e.checkpoint},e.initial));
+  const a=await initJournal138(path,input,e.initial);
+  const preview=await initJournal138(previewPath,{...input,host:HOST,checkpoint:e.checkpoint},e.initial);
+  assert.equal(a.anchor.host,canonical);assert.notEqual(a.anchor.head,preview.anchor.head);
+  assert.throws(()=>readJournal138(path,{...a.anchor,host:HOST}));
+  assert.throws(()=>readJournal138(previewPath,a.anchor));
+  assert.equal(await checkJournal138(path,a.anchor,cfg138(a.state),e.initial),false);
+  const config=(state,transfer=false)=>({...cfg138(state,transfer),host:canonical});
+  assert.equal(await checkJournal138(path,a.anchor,config(a.state),e.initial),true);
+  await assert.rejects(()=>reserveJournal138(path,a.anchor,e.intent,e.initial));
+  const reservation=await reserveJournal138(path,a.anchor,{...e.intent,checkpoint},e.initial);
+  await assert.rejects(()=>claimJournal138(path,reservation.anchor,cfg138(reservation.state,true),e.initial,'CLAIM_ONE_TRANSFER'));
+  const claim=await claimJournal138(path,reservation.anchor,config(reservation.state,true),e.initial,'CLAIM_ONE_TRANSFER');
+  const recovered=await recoverJournal138(path,claim.anchor,e.history,'RECONCILE_EXACT_RECEIPT');
+  assert.equal(recovered.state.checkpoint.split(':')[0],'2');assert.equal(recovered.anchor.host,canonical);
+  assert.equal(await checkJournal138(path,recovered.anchor,config(recovered.state),e.history),true);
+  assert.equal(await checkJournal138(previewPath,preview.anchor,cfg138(preview.state),e.initial),true);
+ }finally{rmSync(dir,{recursive:true,force:true});}
+});

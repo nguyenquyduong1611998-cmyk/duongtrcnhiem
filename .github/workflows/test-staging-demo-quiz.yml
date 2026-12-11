@@ -207,7 +207,9 @@ jobs:
       - name: Phase 8B Google Observer invitation lifecycle (signed HTTP and offline SQLite)
         run: node --test tests/phase8b-google-admin-invites.test.mjs
       - name: Phase 8B iOS standalone Google Auth compatibility and safe Safari handoff (offline)
-        run: bun test tests/phase8b-ios-google-auth.test.ts
+        run: |
+          bun test tests/phase8b-ios-google-auth.test.ts
+          node --test tests/final-release-firebase-auth-proxy.test.mjs
       - name: Phase 8B Owner nomination consent without authority (signed HTTP and offline SQLite)
         run: node --test tests/phase8b-owner-nominations.test.mjs
       - name: Phase 8B Owner nomination UI consent and Safari isolation (offline source checks)

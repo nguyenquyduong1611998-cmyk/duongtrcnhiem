@@ -1,12 +1,13 @@
 import {useEffect,useRef,useState} from 'react';
 import {initializeApp,deleteApp,type FirebaseApp} from 'firebase/app';
 import {initializeAuth,inMemoryPersistence,browserPopupRedirectResolver,GoogleAuthProvider,signInWithPopup,signOut,type Auth} from 'firebase/auth';
-import stagingConfig from '../../firebase-staging-config.json';
+import stagingConfigBase from '../../firebase-staging-config.json';
 import {auth,IS_FIREBASE_STAGING} from '../firebase';
 import {isLegacyFirestorePausedNow} from '../utils/phase8bLegacyFirestorePause';
-import {needsPreviewSafariNow} from '../utils/phase8bIosGoogleAuth';
+import {needsPreviewSafariNow,sameOriginPwaConfig} from '../utils/phase8bIosGoogleAuth';
 import {candidateConsentEnabled,parseCandidatePackage,requestCandidateConsent} from '../utils/phase12bOwnerRolesClient.mjs';
 import type {CandidatePackage} from '../utils/phase12bOwnerRolesClient.mjs';
+const stagingConfig=sameOriginPwaConfig(stagingConfigBase,IS_FIREBASE_STAGING);
 const config=()=>({host:typeof window==='undefined'?'':window.location.hostname,staging:IS_FIREBASE_STAGING,paused:isLegacyFirestorePausedNow(IS_FIREBASE_STAGING),flag:import.meta.env.VITE_PHASE12B_OWNER_WORKSPACE_UI,rolesFlag:import.meta.env.VITE_PHASE12B_OWNER_ROLES_UI});
 const enabled=()=>{const c=config();return candidateConsentEnabled(c.host,c.staging,c.paused,c.flag,c.rolesFlag);};
 export function Phase12bCandidateConsentPanel({disabled}:{disabled:boolean}){

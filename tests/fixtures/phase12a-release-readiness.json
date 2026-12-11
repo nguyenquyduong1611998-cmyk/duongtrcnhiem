@@ -1,10 +1,10 @@
 {
   "baseline": "e71041e759e571c2678d2a848d839d536711f1d5",
   "branch": "feature/staging-demo-quiz-pilot",
-  "sourceInventoryBlob": "187bc7ee3e717dce9f3de80c02dbe7415556b871",
+  "sourceInventoryBlob": "b5eca2f3c2e22fd24f4ac7ee14b0d697830dfe1c",
   "scopeCounts": {
     "root": 17,
-    "functions": 68,
+    "functions": 69,
     "public": 11,
     "scripts": 14,
     "serverless": 29,
@@ -67,7 +67,7 @@
       "id": "PWA-01",
       "phase": "12E",
       "status": "NOT_CHECKED",
-      "finding": "Preview static cache only; real installed-device auth, update, offline recovery and production scope need release evidence.",
+      "finding": "Preview static cache only; real installed-device auth, update, offline recovery and production scope need release evidence. Isolated Preview-only same-origin Firebase helper candidate, default OFF, existing UI pack; actual installed iPhone acceptance required. Production authorization unchanged.",
       "evidence": "public/phase6f-preview-sw.js",
       "exit": "PC and iPhone installed PWA; login/logout, offline reconnect, account switch and cache isolation"
     },
@@ -97,5 +97,5 @@
     }
   ],
   "originalSourceInventoryBlob": "8172ba07d13b2724f258dccf96c8e0948364efc6",
-  "inventoryReviewedAtBase": "976ad5d664c7e228e3b51c0eb7c34a2cf6c1e3f2"
+  "inventoryReviewedAtBase": "c911e0df03030a984c1d816e2b2b296dcad02723"
 }

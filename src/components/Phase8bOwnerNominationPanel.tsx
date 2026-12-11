@@ -1,11 +1,12 @@
 import {useRef,useState} from 'react';
 import {initializeApp,deleteApp} from 'firebase/app';
 import {initializeAuth,inMemoryPersistence,browserPopupRedirectResolver,GoogleAuthProvider,signInWithPopup,signOut,type User} from 'firebase/auth';
-import stagingConfig from '../../firebase-staging-config.json';
+import stagingConfigBase from '../../firebase-staging-config.json';
 import {auth,IS_FIREBASE_STAGING,BOOTSTRAPPED_ADMIN_UID} from '../firebase';
 import {isDirectGoogleAdminEnabled} from '../utils/phase8aDirectGoogleAdmin';
-import {needsPreviewSafariNow} from '../utils/phase8bIosGoogleAuth';
+import {needsPreviewSafariNow,sameOriginPwaConfig} from '../utils/phase8bIosGoogleAuth';
 import {Phase8bSafariGoogleHelp} from './Phase8bSafariGoogleHelp';
+const stagingConfig=sameOriginPwaConfig(stagingConfigBase,IS_FIREBASE_STAGING);
 
 export function isOwnerNominationUiEnabled(){
  return import.meta.env.VITE_PHASE8B_OWNER_NOMINATION_UI==='true'&&typeof window!=='undefined'&&isDirectGoogleAdminEnabled(IS_FIREBASE_STAGING,window.location.hostname);

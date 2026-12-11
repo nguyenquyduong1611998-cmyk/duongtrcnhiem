@@ -32,7 +32,8 @@ export const UI_FLAGS=Object.freeze([
  'VITE_PHASE12B_OWNER_ADMIN_UI',
  'VITE_PHASE12B_OWNER_ACCOUNTS_UI',
  'VITE_PHASE12B_OWNER_ROLES_UI',
- 'VITE_PHASE12B_OWNER_TRANSFER_UI'
+ 'VITE_PHASE12B_OWNER_TRANSFER_UI',
+ 'VITE_PWA_GOOGLE_SAME_ORIGIN'
 ]);
 // PR151: separate public UI pack; never include runtime flags or credentials.
 export const PHASE12C_UI_FLAGS=Object.freeze([

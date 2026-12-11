@@ -1125,11 +1125,11 @@ test('retained cutover lock or checkpoint prevents legacy fallback at all 15 act
  });
  test('PR139 UI pack defines only reviewed public flags, default off and rejects incompatible or unknown entries',()=>{
   assert.deepEqual(packedUiDefines({}),{});
-  const current=UI_FLAGS.filter(k=>!k.startsWith('VITE_PHASE12B_'));
+  const current=UI_FLAGS.filter(k=>!k.startsWith('VITE_PHASE12B_')&&k!=='VITE_PWA_GOOGLE_SAME_ORIGIN');
   assert.equal(current.length,11);
   const d=packedUiDefines({[UI_PACK]:JSON.stringify(current)});
   for(const k of UI_FLAGS)assert.equal(d['import.meta.env.'+k],JSON.stringify(current.includes(k)?'true':'false'));
-  assert.equal(Object.keys(d).length,16);
+  assert.equal(Object.keys(d).length,17);
   for(const raw of ['bad','{}','["VITE_FIREBASE_ENV"]','["FIREBASE_PRIVATE_KEY"]',JSON.stringify([current[0],current[0]])])assert.throws(()=>packedUiDefines({[UI_PACK]:raw}));
   assert.throws(()=>packedUiDefines({[UI_PACK]:'[]',[current[0]]:'true'}));
   assert.equal(packedUiDefines({[UI_PACK]:JSON.stringify(current),[current[0]]:'true'})['import.meta.env.'+current[0]],'"true"');
@@ -1148,3 +1148,17 @@ test('retained cutover lock or checkpoint prevents legacy fallback at all 15 act
    assert.deepEqual(f.snapshot(),before);
   }finally{lookupMock=null;f.sqlite.close();}
  });
+
+test('release PWA UI opt-in fits the existing pack with exact parity and default OFF',async()=>{
+ const {UI_FLAGS,UI_PACK,packedUiDefines}=await import('../functions/_shared/phase12b-packed-config.mjs');
+ const flag='VITE_PWA_GOOGLE_SAME_ORIGIN';
+ const previous=UI_FLAGS.filter(k=>k!==flag);
+ const before=packedUiDefines({[UI_PACK]:JSON.stringify(previous)});
+ const after=packedUiDefines({[UI_PACK]:JSON.stringify([...previous,flag])});
+ assert.equal(before['import.meta.env.'+flag],'"false"');
+ assert.equal(after['import.meta.env.'+flag],'"true"');
+ for(const k of previous)assert.equal(after['import.meta.env.'+k],before['import.meta.env.'+k]);
+ assert.throws(()=>packedUiDefines({[UI_PACK]:JSON.stringify([...previous,flag]),[flag]:'false'}));
+ assert.throws(()=>packedUiDefines({[UI_PACK]:JSON.stringify([...previous,flag,flag])}));
+ assert.deepEqual(packedUiDefines({[flag]:'true'}),{});
+});

@@ -1,3 +1,4 @@
+import {isCanonicalReleaseUiHost} from '../utils/releaseUiHost.mjs';
 import {useContext,useEffect,useRef,useState} from 'react';
 import type {User} from 'firebase/auth';
 import {OwnerPanelContext} from '../utils/phase12bOwnerPanelContext';
@@ -6,6 +7,7 @@ import type {AccountKind,AccountRow,AccountAction,Credential} from '../utils/pha
 const btn='rounded border px-3 py-2 text-xs font-semibold disabled:opacity-40';
 export function Phase12bOwnerAccountsPanel({user}:{user:User}){
  const context=useContext(OwnerPanelContext);
+ const release=typeof window!=='undefined'&&isCanonicalReleaseUiHost(window.location.hostname);
  const [kind,setKind]=useState<AccountKind>('demo'),[rows,setRows]=useState<AccountRow[]|null>(null),[truncated,setTruncated]=useState(false);
  const [receipt,setReceipt]=useState<Credential|null>(null),[reveal,setReveal]=useState(false),[busy,setBusy]=useState(false),[notice,setNotice]=useState('');
  const lock=useRef<AbortController|null>(null),alive=useRef(false);
@@ -20,7 +22,7 @@ export function Phase12bOwnerAccountsPanel({user}:{user:User}){
  },[user,context]);
  useEffect(()=>{if(!receipt)return;const t=window.setTimeout(clearReceipt,30000);return()=>window.clearTimeout(t);},[receipt]);
  const run=async(body:AccountAction)=>{
-  if(!context||!current()||lock.current)return;
+  if(!context||!current()||lock.current||release&&(kind!=='demo'||!['list','lock','unlock'].includes(body.action)))return;
   if(body.action!=='list'&&rows===null)return;
   const ac=new AbortController();lock.current=ac;setBusy(true);clearReceipt();setRows(null);setTruncated(false);setNotice('');
   const timer=window.setTimeout(()=>ac.abort(),30000);
@@ -40,18 +42,18 @@ export function Phase12bOwnerAccountsPanel({user}:{user:User}){
   }finally{window.clearTimeout(timer);if(lock.current===ac){lock.current=null;if(current())setBusy(false);}}
  };
  const mutate=(a:AccountRow,action:'lock'|'unlock'|'reset-password'|'delete')=>{
-  if(!current()||lock.current||!rows?.includes(a)||a.managed||a.version>=2147483647||action==='delete'&&a.hasExamData||action==='reset-password'&&kind==='demo'&&!a.active)return;
+  if(!current()||lock.current||!rows?.includes(a)||(release?(!a.managed||!['lock','unlock'].includes(action)):a.managed)||a.version>=2147483647||action==='delete'&&a.hasExamData||action==='reset-password'&&kind==='demo'&&!a.active)return;
   const label={lock:'Khóa (phiên học viên có thể mất hiệu lực)',unlock:'Mở khóa',delete:'Xóa vĩnh viễn tài khoản giả không có dữ liệu thi', 'reset-password':'Cấp mật khẩu mới và vô hiệu thông tin đăng nhập cũ'}[action];
   if(window.confirm(label+' '+a.username+'?'))void run({action,username:a.username,expectedVersion:a.version});
  };
  if(!context||context.auth.currentUser!==user||!context.isCurrent())return null;
  return <section className="mt-4 space-y-3 rounded border p-3 text-sm" aria-label="Quản lý tài khoản Owner">
   <h3 className="font-bold">Quản lý tài khoản học viên — Owner</h3>
-  <p className="text-xs">Chỉ tài khoản giả trên Preview. Tài khoản mật khẩu Firebase quản lý được bảo vệ, không sửa bằng công cụ này. Tài khoản test_unit_ chưa thể đăng nhập.</p>
-  <label className="block">Nhóm tài khoản <select className="rounded border p-2" value={kind} disabled={busy} onChange={e=>{if(lock.current)return;setKind(e.target.value==='unit'?'unit':'demo');setRows(null);setTruncated(false);clearReceipt();setNotice('');}}><option value="demo">DEMO học viên</option><option value="unit">test_unit_ thử nghiệm D1</option></select></label>
+  <p className="text-xs">{release?'Tài khoản học viên do Firebase quản lý. Tạo và cấp lại mật khẩu qua quản trị Firebase và D1; tại đây quản lý khóa/mở khóa.':'Chỉ tài khoản giả trên Preview. Tài khoản mật khẩu Firebase quản lý được bảo vệ, không sửa bằng công cụ này. Tài khoản test_unit_ chưa thể đăng nhập.'}</p>
+  {!release&&<label className="block">Nhóm tài khoản <select className="rounded border p-2" value={kind} disabled={busy} onChange={e=>{if(lock.current)return;setKind(e.target.value==='unit'?'unit':'demo');setRows(null);setTruncated(false);clearReceipt();setNotice('');}}><option value="demo">DEMO học viên</option><option value="unit">test_unit_ thử nghiệm D1</option></select></label>}
   <div className="flex flex-wrap gap-2">
    <button type="button" className={btn} disabled={busy} onClick={()=>void run({action:'list'})}>Tải danh sách</button>
-   <button type="button" className={btn} disabled={busy||rows===null||truncated} onClick={()=>{if(window.confirm('Tạo một tài khoản giả '+(kind==='demo'?'DEMO':'test_unit_ chưa thể đăng nhập')+'?'))void run({action:'create'});}}>Tạo tài khoản giả</button>
+   {!release&&<button type="button" className={btn} disabled={busy||rows===null||truncated} onClick={()=>{if(window.confirm('Tạo một tài khoản giả '+(kind==='demo'?'DEMO':'test_unit_ chưa thể đăng nhập')+'?'))void run({action:'create'});}}>Tạo tài khoản giả</button>}
   </div>
   <p role="status">{busy?'Đang xác minh và gửi yêu cầu…':notice}</p>
   {receipt&&<div className="space-y-2 rounded border p-2">
@@ -66,9 +68,9 @@ export function Phase12bOwnerAccountsPanel({user}:{user:User}){
     <p className="break-all font-mono">{a.username}</p>
     <p className="text-xs">{a.active?'Đang mở':'Đang khóa'} · Phiên bản {a.version}{a.managed?' · Firebase quản lý':a.hasExamData?' · Có dữ liệu thi':''}{kind==='unit'&&a.resetRequired?' · Cần đổi mật khẩu':''}</p>
     <div className="mt-2 flex flex-wrap gap-2">
-     <button type="button" className={btn} disabled={busy||a.managed||a.version>=2147483647} onClick={()=>mutate(a,a.active?'lock':'unlock')}>{a.active?'Khóa':'Mở khóa'}</button>
-     <button type="button" className={btn} disabled={busy||a.managed||a.version>=2147483647||kind==='demo'&&!a.active} onClick={()=>mutate(a,'reset-password')}>Cấp lại mật khẩu</button>
-     <button type="button" className={btn+' text-red-700'} disabled={busy||a.managed||a.hasExamData||a.version>=2147483647} onClick={()=>mutate(a,'delete')}>Xóa tài khoản giả</button>
+     <button type="button" className={btn} disabled={busy||(release?!a.managed:a.managed)||a.version>=2147483647} onClick={()=>mutate(a,a.active?'lock':'unlock')}>{a.active?'Khóa':'Mở khóa'}</button>
+     {!release&&<><button type="button" className={btn} disabled={busy||a.managed||a.version>=2147483647||kind==='demo'&&!a.active} onClick={()=>mutate(a,'reset-password')}>Cấp lại mật khẩu</button>
+     <button type="button" className={btn+' text-red-700'} disabled={busy||a.managed||a.hasExamData||a.version>=2147483647} onClick={()=>mutate(a,'delete')}>Xóa tài khoản giả</button></>}
     </div>
    </article>)}
   </div>}

@@ -7,8 +7,10 @@ import {packedUiDefines} from './functions/_shared/phase12b-packed-config.mjs';
 
 export default defineConfig(({mode}) => {
   const uiDefines = packedUiDefines(loadEnv(mode, process.cwd(), 'VITE_'));
+  // Only expose a boolean derived from the already required release opt-in.
+  const release=loadEnv(mode, process.cwd(), 'PHASE4_RELEASE_HOST_OPT_IN').PHASE4_RELEASE_HOST_OPT_IN==='true';
   return {
-    define: uiDefines, 
+    define: {...uiDefines,'import.meta.env.VITE_RELEASE_HOST_OPT_IN':JSON.stringify(release?'true':'false')}, 
    
 base: process.env.VITE_FIREBASE_ENV === 'staging'
   ? '/'

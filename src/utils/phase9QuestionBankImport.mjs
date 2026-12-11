@@ -1,3 +1,4 @@
+import {isModernExamUiHost} from './releaseUiHost.mjs';
 // Phase 9A: pure validation, shared-ready. No I/O or persistence.
 export const MAX_IMPORT_BYTES=512*1024;
 export const MAX_IMPORT_QUESTIONS=500;
@@ -5,7 +6,7 @@ export const IMPORT_HEADERS=Object.freeze(['text','optionA','optionB','optionC',
 export const SAMPLE_CSV='text,optionA,optionB,optionC,optionD,correct,explanation\n"2 + 2 bằng bao nhiêu?",3,4,5,6,B,"2 + 2 = 4"\n"Thủ đô Việt Nam là gì?",Hà Nội,Huế,Đà Nẵng,Cần Thơ,A,\n';
 export const SAMPLE_JSON=JSON.stringify([{text:'2 + 2 bằng bao nhiêu?',options:['3','4','5','6'],correctIndex:1,explanation:'2 + 2 = 4'}],null,2);
 export function isPhase9ImportPreviewEnabled(hostname,flag,staging){
- return staging===true&&flag==='true'&&hostname==='feature-staging-demo-quiz-pi.duongtrcnhiem-test.pages.dev';
+ return staging===true&&flag==='true'&&isModernExamUiHost(hostname);
 }
 /** @typedef {{text:string,options:string[],correctIndex:number,explanation:string}} ImportedQuestion */
 /** @typedef {{row:number,message:string}} ImportIssue */

@@ -1,7 +1,8 @@
+import {isCanonicalReleaseUiHost} from './releaseUiHost.mjs';
 // PR133 read-only Preview workspace. No cached authorization, retry, or legacy fallback.
 import {decodeDraftLoad} from './phase9QuestionBankDraftClient.mjs';
 const HOST='feature-staging-demo-quiz-pi.duongtrcnhiem-test.pages.dev';
-export const ownerWorkspaceEnabled=(host,staging,paused,flag)=>host===HOST&&staging===true&&paused===true&&flag==='true';
+export const ownerWorkspaceEnabled=(host,staging,paused,flag)=>(host===HOST||isCanonicalReleaseUiHost(host))&&staging===true&&paused===true&&flag==='true';
 const exact=(x,keys)=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).sort().join(',')===keys.slice().sort().join(',');
 const epoch=x=>Number.isSafeInteger(x)&&x>=1&&x<=100;
 const pos=x=>Number.isSafeInteger(x)&&x>0;

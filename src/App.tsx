@@ -1,3 +1,4 @@
+import {isCanonicalReleaseUiHost} from './utils/releaseUiHost.mjs';
 import {isPhase11DarkModeEnabled} from './utils/phase11DarkMode.mjs';
 import {Phase11ThemeToggle,usePhase11Theme} from './components/Phase11ThemeToggle';
 import {Phase11AdminWorkspace,Phase11AdminGroup} from './components/Phase11AdminWorkspace';
@@ -216,6 +217,7 @@ export default function App() {
   const directGoogleAdminEnabled = isDirectGoogleAdminEnabled(
     IS_FIREBASE_STAGING, typeof window === 'undefined' ? '' : window.location.hostname,
   );
+  const releaseUi=IS_FIREBASE_STAGING&&isCanonicalReleaseUiHost(typeof window==='undefined'?'':window.location.hostname);
   const legacyFirestorePaused=isLegacyFirestorePausedNow(IS_FIREBASE_STAGING);
   const [cloudState, setCloudState] = useState<CloudStorageState>({
     authReady: false,
@@ -1055,6 +1057,7 @@ const isAdmin = await checkIsCloudAdmin(signedInUser).catch(() => false);
   const handleLogin = async (username: string, password: string): Promise<string | null> => {
     // Preflight of synthetic D1 accounts is server-side only. Even a correct
     // temporary password never grants app or Firebase access at this stage.
+    if (releaseUi&& !/^test_hv_[a-f0-9]{12}$/.test(username.trim().toLowerCase())) return 'Hãy sử dụng tài khoản học viên do quản trị viên cấp.';
     if (IS_FIREBASE_STAGING && username.trim().toLowerCase().startsWith('test_unit_')) {
       if (cloudState.isCloudAdmin) return 'Ngắt kết nối Google Admin trước khi kiểm tra mật khẩu tài khoản giả.';
       try {
@@ -1079,8 +1082,8 @@ const isAdmin = await checkIsCloudAdmin(signedInUser).catch(() => false);
           id: serverAccount.id,
           username: serverAccount.username,
           password: '', // no password or hash in the browser's local account directory
-          fullName: 'Học viên GIẢ LẬP',
-          defaultUnit: 'Đơn vị GIẢ LẬP',
+          fullName: releaseUi ? serverAccount.username : 'Học viên GIẢ LẬP',
+          defaultUnit: releaseUi ? '' : 'Đơn vị GIẢ LẬP',
           role: 'student',
           active: true,
           createdAt: now,
@@ -1326,13 +1329,13 @@ const handleCompleteAttempt = (newAttempt: QuizAttempt) => {
           >
             {themeEnabled&&<Phase11ThemeToggle theme={theme} onToggle={toggleTheme}/>}
             <LoginScreen onLogin={handleLogin}
-              onGoogleAdminLogin={directGoogleAdminEnabled ? handleDirectGoogleAdmin : undefined}
+              onGoogleAdminLogin={directGoogleAdminEnabled&&!releaseUi ? handleDirectGoogleAdmin : undefined}
               strictPreviewLogin={directGoogleAdminEnabled}
-              observerInviteEnabled={directGoogleAdminEnabled&&isGoogleInviteUiEnabled()}
-              ownerNominationEnabled={directGoogleAdminEnabled&&isOwnerNominationUiEnabled()}
+              observerInviteEnabled={directGoogleAdminEnabled&&!releaseUi&&isGoogleInviteUiEnabled()}
+              ownerNominationEnabled={directGoogleAdminEnabled&&!releaseUi&&isOwnerNominationUiEnabled()}
               sessionCheckMessage={directGoogleAdminEnabled?sessionCheckMessage:undefined}
               onRetrySessionCheck={directGoogleAdminEnabled&&!!cachedStudentName?()=>setSessionCheckRevision(v=>v+1):undefined}
-              onChangeSyntheticPassword={IS_FIREBASE_STAGING ? handleChangeSyntheticPassword : undefined} />
+              onChangeSyntheticPassword={IS_FIREBASE_STAGING&&!releaseUi ? handleChangeSyntheticPassword : undefined} />
           </motion.div>
         ) : (
           <motion.div

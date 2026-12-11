@@ -1330,3 +1330,43 @@ test('release independent journal keeps Preview anchors and canonical anchors se
   assert.equal(await checkJournal138(previewPath,preview.anchor,cfg138(preview.state),e.initial),true);
  }finally{rmSync(dir,{recursive:true,force:true});}
 });
+
+test('release UI host is explicit and exact; Preview and all other hosts retain existing scope',async()=>{
+ const {isCanonicalReleaseUiHost,isModernExamUiHost,RELEASE_UI_HOST}=await import('../src/utils/releaseUiHost.mjs');
+ for(const flag of [undefined,false,'true',1])assert.equal(isCanonicalReleaseUiHost(RELEASE_UI_HOST,flag),false);
+ assert.equal(isCanonicalReleaseUiHost(RELEASE_UI_HOST,true),true);
+ assert.equal(isModernExamUiHost(HOST,false),true);
+ for(const host of ['localhost','other.'+RELEASE_UI_HOST,RELEASE_UI_HOST+'.invalid','https://'+RELEASE_UI_HOST,HOST])assert.equal(isCanonicalReleaseUiHost(host,true),false);
+ assert.equal(isModernExamUiHost(RELEASE_UI_HOST,false),false);
+ assert.equal(isModernExamUiHost(RELEASE_UI_HOST,true),true);
+ const app=readFileSync('src/App.tsx','utf8');
+ assert.match(app,/directGoogleAdminEnabled&&!releaseUi \? handleDirectGoogleAdmin/);
+ assert.match(app,/releaseUi&& !\/\^test_hv_/);
+ assert.match(readFileSync('vite.config.ts','utf8'),/loadEnv\(mode, process\.cwd\(\), 'PHASE4_RELEASE_HOST_OPT_IN'\)/);
+});
+
+test('release managed student directory uses existing Owner lock/unlock only; legacy provisioning denied',async()=>{
+ const f=await lockedFixture();try{
+  f.sqlite.exec(readFileSync('serverless/d1-phase12b-managed-demo-directory.sql','utf8'));
+  const {PHASE4_PINNED_STAGING_HOST:canonical}=await import('../functions/_shared/phase4-host-guard.mjs');
+  const {createHash}=await import('node:crypto');
+  const changed=now-100,checkpoint=[1,ADMIN_UID,changed,createHash('sha256').update(JSON.stringify(['preview-owner-cutover-checkpoint-v1',PROJECT_ID,canonical,ADMIN_UID,1,changed,[]])).digest('hex')].join(':');
+  const config={AUTH_DB:f.env.AUTH_DB_PREVIEW,AUTH_DB_PREVIEW:undefined,PHASE4_STAGING_HOSTNAME:canonical,PHASE4_PREVIEW_HOST_OPT_IN:undefined,PHASE4_RELEASE_HOST_OPT_IN:'true',PHASE8B_OWNER_CUTOVER_CHECKPOINT:checkpoint,PHASE12B_OWNER_CHECKPOINT_FLOOR:checkpoint,PHASE12_MANAGED_DEMO_ENABLED:'true',PHASE12_MANAGED_DEMO_CONFIG:'{"mode":"directory"}'};
+  const username='test_hv_'+'a'.repeat(12),uid='student_'+'a'.repeat(32);
+  f.sqlite.prepare('INSERT INTO demo_students(username,firebase_uid,password_salt,password_hash,active,created_at,credential_version,managed_email) VALUES(?,?,?,?,0,?,1,?)').run(username,uid,'firebase-password-v1','firebase-password-v1',now,'managed@example.invalid');
+  f.sqlite.prepare('UPDATE demo_students SET active=1 WHERE username=?').run(username);
+  f.account(ADMIN_UID);const issued=await f.call(phase7Route,root,{action:'issue-locked-owner-proof'},config,canonical);
+  assert.equal(issued.status,200);const {proof}=await issued.json();
+  const call=async(body,path=demoRoute135)=>{f.account(ADMIN_UID);return f.call(path,root,{...body,proof},config,canonical);};
+  const listed=await call({action:'list'});assert.equal(listed.status,200);assert.equal((await listed.json()).accounts[0].managedCredential,true);
+  const before=f.snapshot();
+  for(const body of [{action:'create'},{action:'reset-password',username,expectedVersion:1},{action:'delete',username,expectedVersion:1}])assert.equal((await call(body)).status,403);
+  assert.equal((await call({action:'list'},unitRoute135)).status,503);
+  assert.deepEqual(f.snapshot(),before);
+  const locked=await call({action:'lock',username,expectedVersion:1});assert.equal(locked.status,200);assert.equal((await locked.json()).credentialVersion,2);
+  assert.equal((await call({action:'unlock',username,expectedVersion:1})).status,409);
+  const unlocked=await call({action:'unlock',username,expectedVersion:2});assert.equal(unlocked.status,200);assert.equal((await unlocked.json()).credentialVersion,3);
+  const row=f.sqlite.prepare('SELECT active,credential_version,password_hash,managed_email FROM demo_students WHERE username=?').get(username);
+  assert.equal(row.active,1);assert.equal(row.credential_version,3);assert.equal(row.password_hash,'firebase-password-v1');assert.equal(row.managed_email,'managed@example.invalid');
+ }finally{lookupMock=null;f.sqlite.close();}
+});

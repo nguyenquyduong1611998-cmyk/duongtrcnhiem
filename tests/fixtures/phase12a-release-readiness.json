@@ -1,14 +1,14 @@
 {
   "baseline": "e71041e759e571c2678d2a848d839d536711f1d5",
   "branch": "feature/staging-demo-quiz-pilot",
-  "sourceInventoryBlob": "515a9773c36695bb2421ff5aa5569be303c0bc19",
+  "sourceInventoryBlob": "9c3027b4af6a723d1c5908a5f4db883296cb740a",
   "scopeCounts": {
     "root": 17,
     "functions": 69,
     "public": 11,
     "scripts": 14,
     "serverless": 29,
-    "src": 88
+    "src": 89
   },
   "endpointCount": 28,
   "releaseDecision": "NO_GO",
@@ -19,7 +19,7 @@
       "id": "AUTH-01",
       "phase": "12B",
       "status": "BLOCKED",
-      "finding": "Synthetic chained password KDF explicitly not approved for real users; require reviewed standard/managed auth and safe credential migration/reset. Reconciled release draft PR156 retains managed canonical student admission and/or locked Owner core only; actual route, UI, configuration and live verification still blocked; no authorization.",
+      "finding": "Synthetic chained password KDF explicitly not approved for real users; require reviewed standard/managed auth and safe credential migration/reset. Reconciled release draft PR156 retains managed canonical student admission and/or locked Owner core only; actual route, UI, configuration and live verification still blocked; no authorization. Draft canonical UI explicitly derives existing release opt-in at build, strict D1 student session and locked Owner workspace, legacy Firestore pause; existing managed directory list and versioned lock/unlock, no legacy credential provisioning. Actual private account provisioning, remaining PWA/configuration and live acceptance pending exact-head CI and operator review.",
       "evidence": "functions/_shared/auth.mjs",
       "exit": "verify auth and abuse controls on isolated fixtures; no real credential export"
     },
@@ -35,7 +35,7 @@
       "id": "AUTH-03",
       "phase": "12B",
       "status": "BLOCKED",
-      "finding": "Legacy default accounts, localStorage and Firestore rule schemas coexist; pause is client-only, not a security boundary.",
+      "finding": "Legacy default accounts, localStorage and Firestore rule schemas coexist; pause is client-only, not a security boundary. Draft canonical UI explicitly derives existing release opt-in at build, strict D1 student session and locked Owner workspace, legacy Firestore pause; existing managed directory list and versioned lock/unlock, no legacy credential provisioning. Actual private account provisioning, remaining PWA/configuration and live acceptance pending exact-head CI and operator review.",
       "evidence": "src/utils/storage.ts",
       "exit": "prove no real account/answer exposure or local privileged fallback, review deployed rules and retire legacy paths safely"
     },
@@ -43,7 +43,7 @@
       "id": "DEPLOY-01",
       "phase": "12H",
       "status": "BLOCKED",
-      "finding": "Modern exam APIs and PWA are pinned to exact opted-in Preview host; no authorized production design yet. Reconciled release draft PR156 retains managed canonical student admission and/or locked Owner core only; actual route, UI, configuration and live verification still blocked; no authorization. Existing Phase9 question bank and exam/admin publication/results routes now admit canonical locked Owner only; offline HTTP tests pending exact-head CI; remaining account/role/transfer and UI gates blocked. Existing role/Observer/invitation canonical admission prepared with locked checkpoint and isolated candidate binding; HTTP tests pending exact-head CI. Nomination/transfer tooling and account/UI integration remain blocked. Existing Owner nomination/transfer and independent offline journal/recovery prepared for explicit canonical host; Preview anchors unchanged and distinct. Offline HTTP and journal tests pending exact-head CI. Actual operator configuration, account/UI and remote acceptance remain blocked.",
+      "finding": "Modern exam APIs and PWA are pinned to exact opted-in Preview host; no authorized production design yet. Reconciled release draft PR156 retains managed canonical student admission and/or locked Owner core only; actual route, UI, configuration and live verification still blocked; no authorization. Existing Phase9 question bank and exam/admin publication/results routes now admit canonical locked Owner only; offline HTTP tests pending exact-head CI; remaining account/role/transfer and UI gates blocked. Existing role/Observer/invitation canonical admission prepared with locked checkpoint and isolated candidate binding; HTTP tests pending exact-head CI. Nomination/transfer tooling and account/UI integration remain blocked. Existing Owner nomination/transfer and independent offline journal/recovery prepared for explicit canonical host; Preview anchors unchanged and distinct. Offline HTTP and journal tests pending exact-head CI. Actual operator configuration, account/UI and remote acceptance remain blocked. Draft canonical UI explicitly derives existing release opt-in at build, strict D1 student session and locked Owner workspace, legacy Firestore pause; existing managed directory list and versioned lock/unlock, no legacy credential provisioning. Actual private account provisioning, remaining PWA/configuration and live acceptance pending exact-head CI and operator review.",
       "evidence": "functions/api/phase10/session.js",
       "exit": "separate production project/host/flags and credentials, negative cross-environment tests, explicit release approval"
     },
@@ -97,5 +97,5 @@
     }
   ],
   "originalSourceInventoryBlob": "8172ba07d13b2724f258dccf96c8e0948364efc6",
-  "inventoryReviewedAtBase": "4cd8ac9fd0e71692aa545ca49bbda421a52187b7"
+  "inventoryReviewedAtBase": "e14659a05370a931cc5f8ee9aabadc37d6810c32"
 }

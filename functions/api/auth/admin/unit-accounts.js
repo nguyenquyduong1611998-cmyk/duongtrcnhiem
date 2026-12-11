@@ -1,3 +1,4 @@
+import {isApprovedPhase4ReleaseHost} from '../../../_shared/phase4-host-guard.mjs';
 import {normalizeOwnerRuntimeConfig} from '../../../_shared/phase12b-packed-config.mjs';
 import {OWNER_FENCE,ownerDraftFenceBindings} from '../../../_shared/phase6-synthetic-admin-drafts.mjs';
 import {ownerDirectoryResultsPilot,verifyOwnerDirectoryRead,ownerReadDenied,readOwnerDirectoryRows} from '../../../_shared/phase8b-owner-directory-results-read.mjs';
@@ -122,6 +123,7 @@ export async function handleSyntheticUnitAccountAction(db, data, fence) {
 export async function onRequestPost({request, env}) {
   env=normalizeOwnerRuntimeConfig(env);
   if(!env)return json({error:'OWNER_AUTHORITY_NOT_ENABLED'},503);
+  if(isApprovedPhase4ReleaseHost(request,env))return ownerMaintenanceResponse();
   const pilot=ownerDirectoryResultsPilot(env);
   if(!legacyOwnerRoutesAllowed(env)&&!pilot)return ownerMaintenanceResponse();
   env=bindStagingDatabaseForRequest(env,request);

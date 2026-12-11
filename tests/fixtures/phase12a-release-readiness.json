@@ -1,7 +1,7 @@
 {
   "baseline": "e71041e759e571c2678d2a848d839d536711f1d5",
   "branch": "feature/staging-demo-quiz-pilot",
-  "sourceInventoryBlob": "8d77fd2594e6dc5c5990755e238a587f44b74618",
+  "sourceInventoryBlob": "ce4f10398c39ecdce772eac2408a21ad95402a3e",
   "scopeCounts": {
     "root": 17,
     "functions": 68,
@@ -27,7 +27,7 @@
       "id": "AUTH-02",
       "phase": "12B",
       "status": "BLOCKED",
-      "finding": "PR138 adds independent offline SQLite append-only checkpoint journal with external head CAS, one claim, exact receipt reconciliation, reviewed descendant build admission and a retained runtime floor that denies mismatch/legacy fallback. Actual independent anchor provisioning, operator enforcement before deployment, simultaneous rollback of floor/config or old binary, remote transfer and live role matrix remain release blockers; no activation. PR139 accepts optional allowlisted runtime/UI flag packs; invalid/conflicting pack fails closed. Operator has provisioned and locally rehearsed independent journal per chat report; live config, deploy approval/rollback and remote role matrix still require verification. No activation. Operator 2026-12-09 reported dedicated staging Firebase Authentication Viewer, separate JSON key, local OAuth and two accounts:lookup HTTP 200 responses, 9/9 local Reader checks; OFF restored and Preview regression 4/4 reported. No deployed Secret or signed Owner session verified, no authority change. Draft canonical Owner core only: locked floor, isolated binding, host-bound checkpoint and proof; no legacy fallback or live authorization. HTTP integration, operator tooling and UI remain blocked.",
+      "finding": "PR138 adds independent offline SQLite append-only checkpoint journal with external head CAS, one claim, exact receipt reconciliation, reviewed descendant build admission and a retained runtime floor that denies mismatch/legacy fallback. Actual independent anchor provisioning, operator enforcement before deployment, simultaneous rollback of floor/config or old binary, remote transfer and live role matrix remain release blockers; no activation. PR139 accepts optional allowlisted runtime/UI flag packs; invalid/conflicting pack fails closed. Operator has provisioned and locally rehearsed independent journal per chat report; live config, deploy approval/rollback and remote role matrix still require verification. No activation. Operator 2026-12-09 reported dedicated staging Firebase Authentication Viewer, separate JSON key, local OAuth and two accounts:lookup HTTP 200 responses, 9/9 local Reader checks; OFF restored and Preview regression 4/4 reported. No deployed Secret or signed Owner session verified, no authority change. Draft canonical Owner core only: locked floor, isolated binding, host-bound checkpoint and proof; no legacy fallback or live authorization. HTTP integration, operator tooling and UI remain blocked. Operator requires direct installed iPhone Admin Google login. Candidate fixed-origin same-origin Firebase helper proxy and explicit iOS standalone UI opt-in; native device validation and OAuth settings required. Not authorized for release.",
       "evidence": "functions/api/phase9/admin/exam-drafts.js",
       "exit": "role matrix, owner transfer/revocation and stale token denial across every route"
     },
@@ -67,7 +67,7 @@
       "id": "PWA-01",
       "phase": "12E",
       "status": "NOT_CHECKED",
-      "finding": "Preview static cache only; real installed-device auth, update, offline recovery and production scope need release evidence.",
+      "finding": "Preview static cache only; real installed-device auth, update, offline recovery and production scope need release evidence. Operator requires direct installed iPhone Admin Google login. Candidate fixed-origin same-origin Firebase helper proxy and explicit iOS standalone UI opt-in; native device validation and OAuth settings required. Not authorized for release.",
       "evidence": "public/phase6f-preview-sw.js",
       "exit": "PC and iPhone installed PWA; login/logout, offline reconnect, account switch and cache isolation"
     },
@@ -97,5 +97,5 @@
     }
   ],
   "originalSourceInventoryBlob": "8172ba07d13b2724f258dccf96c8e0948364efc6",
-  "inventoryReviewedAtBase": "e907e8e52e67794f0397729cbb7727f97a2b2824"
+  "inventoryReviewedAtBase": "f3a4d56b61b6c55b32148330337d86053162524e"
 }

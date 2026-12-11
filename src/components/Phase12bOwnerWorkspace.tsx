@@ -1,14 +1,15 @@
 import {useEffect,useRef,useState} from 'react';
 import {initializeApp,deleteApp} from 'firebase/app';
 import {initializeAuth,inMemoryPersistence,browserPopupRedirectResolver,GoogleAuthProvider,signInWithPopup,signOut} from 'firebase/auth';
-import stagingConfig from '../../firebase-staging-config.json';
+import stagingConfigBase from '../../firebase-staging-config.json';
 import {auth,IS_FIREBASE_STAGING} from '../firebase';
 import {isLegacyFirestorePausedNow} from '../utils/phase8bLegacyFirestorePause';
-import {needsPreviewSafariNow} from '../utils/phase8bIosGoogleAuth';
+import {needsPreviewSafariNow,sameOriginPwaConfig} from '../utils/phase8bIosGoogleAuth';
 import {Phase12bCandidateConsentPanel} from './Phase12bCandidateConsentPanel';
 import {Phase12bOwnerAdminPanel} from './Phase12bOwnerAdminPanel';
 import {Phase8bSafariGoogleHelp} from './Phase8bSafariGoogleHelp';
 import {ownerWorkspaceEnabled,readOwnerWorkspace} from '../utils/phase12bOwnerWorkspace.mjs';
+const stagingConfig=sameOriginPwaConfig(stagingConfigBase,IS_FIREBASE_STAGING);
 
 const config=()=>({host:typeof window==='undefined'?'':window.location.hostname,staging:IS_FIREBASE_STAGING,
  paused:isLegacyFirestorePausedNow(IS_FIREBASE_STAGING),flag:import.meta.env.VITE_PHASE12B_OWNER_WORKSPACE_UI});

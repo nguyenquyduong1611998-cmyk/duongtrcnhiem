@@ -1,7 +1,7 @@
 // @ts-expect-error Bun runtime test imports aren't in browser TS declarations.
 import {test,expect} from 'bun:test';
 import {readFileSync} from 'node:fs';
-import {needsPreviewSafari,PREVIEW_SAFARI_URL} from '../src/utils/phase8bIosGoogleAuth';
+import {needsPreviewSafari,PREVIEW_SAFARI_URL,pwaGoogleSameOriginEnabled} from '../src/utils/phase8bIosGoogleAuth';
 const host='feature-staging-demo-quiz-pi.duongtrcnhiem-test.pages.dev';
 const ios={staging:true,hostname:host,userAgent:'Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X)',platform:'iPhone',maxTouchPoints:5,standalone:true,standaloneDisplay:false};
 test('only iOS standalone exact staging Preview uses Safari guidance',()=>{
@@ -46,4 +46,13 @@ test('Safari handoff only copies fixed public URL and explains separate sessions
   expect(help).toContain('readOnly value={PREVIEW_SAFARI_URL}');
   expect(help).toContain('Phiên Google không tự chuyển về PWA');
   expect(help).not.toMatch(/getIdToken|signInWithCustomToken|localStorage|sessionStorage|window\.open|location\.assign|postMessage|fetch\(/);
+});
+
+test('direct PWA same-origin candidate is explicit, iOS standalone and pinned-host only',()=>{
+ const enabled={...ios,sameOriginOptIn:true};
+ expect(pwaGoogleSameOriginEnabled(enabled)).toBe(true);
+ expect(needsPreviewSafari(enabled)).toBe(false);
+ for(const e of [{...enabled,staging:false},{...enabled,hostname:'other.duongtrcnhiem-test.pages.dev'},{...enabled,standalone:false,standaloneDisplay:false},{...enabled,userAgent:'Android',platform:'Linux'},{...enabled,sameOriginOptIn:false}])expect(pwaGoogleSameOriginEnabled(e)).toBe(false);
+ expect(pwaGoogleSameOriginEnabled({...enabled,hostname:'duongtrcnhiem-test.pages.dev'})).toBe(true);
+ for(const file of ['src/firebase.ts','src/components/Phase12bOwnerWorkspace.tsx','src/components/Phase12bOwnerAdminPanel.tsx','src/components/Phase12bCandidateConsentPanel.tsx','src/components/Phase8bGoogleInvitePanel.tsx','src/components/Phase8bOwnerNominationPanel.tsx'])expect(readFileSync(file,'utf8')).toContain('sameOriginPwaConfig(');
 });

@@ -1,10 +1,10 @@
 import {useEffect,useRef,useState} from 'react';
 import {initializeApp,deleteApp,type FirebaseApp} from 'firebase/app';
 import {initializeAuth,inMemoryPersistence,browserPopupRedirectResolver,GoogleAuthProvider,signInWithPopup,signOut,onAuthStateChanged,type Auth,type User} from 'firebase/auth';
-import stagingConfig from '../../firebase-staging-config.json';
+import stagingConfigBase from '../../firebase-staging-config.json';
 import {auth as primaryAuth,IS_FIREBASE_STAGING} from '../firebase';
 import {isLegacyFirestorePausedNow} from '../utils/phase8bLegacyFirestorePause';
-import {needsPreviewSafariNow} from '../utils/phase8bIosGoogleAuth';
+import {needsPreviewSafariNow,sameOriginPwaConfig} from '../utils/phase8bIosGoogleAuth';
 import {readOwnerWorkspace} from '../utils/phase12bOwnerWorkspace.mjs';
 import {ownerAdminEnabled,ownerAccountsEnabled,ownerRolesEnabled,ownerTransferEnabled,createOwnerAdminTransport} from '../utils/phase12bOwnerAdminTransport.mjs';
 import {OwnerPanelContext,type OwnerPanelContextValue} from '../utils/phase12bOwnerPanelContext';
@@ -13,6 +13,7 @@ import {Phase12bOwnerAccountsPanel} from './Phase12bOwnerAccountsPanel';
 import {Phase12bOwnerRolesPanel} from './Phase12bOwnerRolesPanel';
 import {Phase12bOwnerTransferPanel} from './Phase12bOwnerTransferPanel';
 import {Phase10AdminResultsPanel} from './Phase10AdminResultsPanel';
+const stagingConfig=sameOriginPwaConfig(stagingConfigBase,IS_FIREBASE_STAGING);
 
 const config=()=>({host:typeof window==='undefined'?'':window.location.hostname,staging:IS_FIREBASE_STAGING,
  paused:isLegacyFirestorePausedNow(IS_FIREBASE_STAGING),flag:import.meta.env.VITE_PHASE12B_OWNER_WORKSPACE_UI,adminFlag:import.meta.env.VITE_PHASE12B_OWNER_ADMIN_UI});

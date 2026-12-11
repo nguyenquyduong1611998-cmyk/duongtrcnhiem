@@ -17,7 +17,25 @@ function setup(){
  const sqlite=new DatabaseSync(':memory:');sqlite.exec(readFileSync('serverless/d1-staging-schema.sql','utf8'));
  sqlite.exec('CREATE TABLE phase6_exam_sessions(student_uid TEXT,session_id TEXT,expires_at INTEGER);CREATE TABLE phase6_exam_submissions(student_uid TEXT,session_id TEXT);');
  sqlite.prepare('INSERT INTO demo_students VALUES (?,?,?,?,?,?,?,?)').run(name,uid,marker,marker,310000,1,1700000000,1);
- const db={prepare(sql){const bind=(...args)=>({async first(){return sqlite.prepare(sql).get(...args)||null},async all(){return {success:true,results:sqlite.prepare(sql).all(...args)}},async run(){const r=sqlite.prepare(sql).run(...args);return {success:true,meta:{changes:Number(r.changes)}}}});return {...bind(),bind}}};
+ // Explicit structural types keep this SQLite-backed D1 test adapter bounded
+ // during TypeScript's analysis of JavaScript fixtures. Runtime assertions unchanged.
+ /** @typedef {import('node:sqlite').SQLInputValue} SQLValue */
+ /** @typedef {Record<string, import('node:sqlite').SQLOutputValue>} SQLRow */
+ /** @typedef {{first:()=>Promise<SQLRow|null>,all:()=>Promise<{success:boolean,results:SQLRow[]}>,run:()=>Promise<{success:boolean,meta:{changes:number}}>}} BoundStatement */
+ /** @typedef {BoundStatement & {bind:(...args:SQLValue[])=>BoundStatement}} PreparedStatement */
+ /** @type {{prepare:(sql:string)=>PreparedStatement}} */
+ const db={prepare(sql){
+  /** @param {SQLValue[]} args @returns {BoundStatement} */
+  function bound(args){
+   return {
+    async first(){return sqlite.prepare(sql).get(...args)||null},
+    async all(){return {success:true,results:sqlite.prepare(sql).all(...args)}},
+    async run(){const r=sqlite.prepare(sql).run(...args);return {success:true,meta:{changes:Number(r.changes)}}}
+   };
+  }
+  const direct=bound([]);
+  return {first:direct.first,all:direct.all,run:direct.run,bind:(...args)=>bound(args)};
+ }};
  const env={AUTH_DB_PREVIEW:db,AUTH_DB:db,STAGING_AUTH_ENABLED:'true',FIREBASE_PROJECT_ID:PROJECT_ID,FIREBASE_SERVICE_ACCOUNT_EMAIL:'fixture@example.invalid',FIREBASE_PRIVATE_KEY:privateKey.export({type:'pkcs8',format:'pem'}),PHASE4_STAGING_HOSTNAME:host,PHASE4_PREVIEW_HOST_OPT_IN:'true',PHASE12_MANAGED_DEMO_ENABLED:'true',PHASE12_MANAGED_DEMO_CONFIG:JSON.stringify({username:name,uid,email,version:1}),PHASE12_MANAGED_DEMO_API_KEY:'fixture_key_not_real_12345'};
  let calls=0,reply=()=>Response.json({localId:uid,email,idToken:token(),refreshToken:'NEVER_RETURN_FIXTURE'});
  const original=globalThis.fetch;
@@ -26,6 +44,7 @@ function setup(){
   calls++;assert.equal(url,'https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key='+env.PHASE12_MANAGED_DEMO_API_KEY);
   assert.equal(init.redirect,'manual');const body=JSON.parse(init.body);assert.deepEqual(Object.keys(body).sort(),['email','password','returnSecureToken']);assert.equal(body.password,password);assert.equal(body.returnSecureToken,true);return reply(body);
  };
+ /** @param {Record<string, unknown>} [patch] @param {string} [hostname] @param {string} [username] @returns {Promise<Response>} */
  const send=(patch={},hostname=host,username=name)=>login({request:new Request('https://'+hostname+'/api/auth/student/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({username,password})}),env:{...env,...patch}});
  return {sqlite,db,send,env,calls:()=>calls,reply:f=>reply=f,close(){globalThis.fetch=original;sqlite.close()}};
 }
@@ -179,8 +198,12 @@ test('release catalog and session HTTP preserve host, managed token and feature 
  const {onRequestPost:session}=await import('../functions/api/auth/student/session.js');
  const claims={demo_credential_version:3,release_scope:'release-v1'};
  const env={...f.env,...releasePatch,PHASE9_EXAM_PUBLICATION_ENABLED:'true',PHASE9_STUDENT_CATALOG_ENABLED:'true',PHASE10_EXAM_SESSION_ENABLED:'true',PHASE10_EXAM_SUBMISSION_ENABLED:'true',PHASE12C_STUDENT_CATALOG_PAGE_ENABLED:'true',PHASE12C_HISTORY_PAGE_ENABLED:'true'};
+ /** @typedef {(context:{request:Request,env:Record<string,unknown>})=>Promise<Response>} HttpHandler */
+ /** @param {HttpHandler} handler @param {Record<string,unknown>} body @param {Record<string,unknown>} [c] @param {Record<string,unknown>} [patch] @param {string} [hostname] @returns {Promise<Response>} */
  const send=(handler,body,c=claims,patch={},hostname=releaseHost)=>handler({request:new Request('https://'+hostname+'/api/test',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+token(c,'custom')},body:JSON.stringify(body)}),env:{...env,...patch}});
- for(const [handler,body] of [[catalog,{action:'catalog-page',cursor:null}],[exam,{action:'list'}],[session,{}]]){
+ /** @type {Array<[HttpHandler,Record<string,unknown>]>} */
+ const cases=[[catalog,{action:'catalog-page',cursor:null}],[exam,{action:'list'}],[session,{}]];
+ for(const [handler,body] of cases){
   const r=await send(handler,body);assert.equal(r.status,200);const result=await r.json();
   if(handler===catalog)assert.deepEqual(result.publications,[]);
   if(handler===exam)assert.deepEqual(result.sessions,[]);

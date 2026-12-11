@@ -126,7 +126,10 @@ Target: exact canonical `duongtrcnhiem-test.pages.dev`, existing separate `AUTH_
 ```json
 [
   "PHASE12C_HISTORY_PAGE_ENABLED",
-  "PHASE12C_STUDENT_CATALOG_PAGE_ENABLED"
+  "PHASE12C_STUDENT_CATALOG_PAGE_ENABLED",
+  "PHASE12C_REPORT_RANGE_ENABLED",
+  "PHASE12C_PUBLICATION_PAGE_ENABLED",
+  "PHASE12C_PUBLICATION_LOOKUP_ENABLED"
 ]
 ```
 
@@ -135,7 +138,11 @@ Target: exact canonical `duongtrcnhiem-test.pages.dev`, existing separate `AUTH_
 ```json
 [
   "VITE_PHASE12C_STUDENT_HISTORY_UI",
-  "VITE_PHASE12C_STUDENT_CATALOG_UI"
+  "VITE_PHASE12C_STUDENT_CATALOG_UI",
+  "VITE_PHASE12C_ADMIN_HISTORY_UI",
+  "VITE_PHASE12C_ADMIN_RANGE_UI",
+  "VITE_PHASE12C_PUBLICATION_HISTORY_UI",
+  "VITE_PHASE12C_PUBLICATION_LOOKUP_UI"
 ]
 ```
 
@@ -144,7 +151,7 @@ Do not mix contradictory individual values with packed values. Omit old Preview 
 ## Remaining blockers and approval gates
 
 - CI #1163 failed two stale source assertions in nomination UI after intentional exact-host release changes. Fix assertions to verify release explicitly disables legacy nomination entry and Safari copies only the fixed allowlisted URL; retain existing no-token isolation assertions. Re-run exact-head full CI.
-- Important parity gap: current locked Owner UI does not pass Phase12C admin history/range/publication history/lookup flags to panels; transport lacks those actions, and backend rejects results-range/publication-page/publication-get in pilot mode. Do not claim these admin features are available by enabling flags. Do not silently remove from agreed scope; operator must decide whether limited first release is acceptable or existing-feature compatibility is required. Proposed packs deliberately leave those unavailable admin flags OFF; student pagination is retained. Existing Owner modal is not the same as the legacy Phase11 admin shell. Managed account creation/password reset remain private operator Firebase/D1 steps, not in-app. Capacity and list limits unchanged.
+- Phase12C parity candidate now wires existing report/history/lookup actions and panels into canonical locked Owner scope, using existing flags and SQL fences; Preview remains unchanged. Exact-head CI and real acceptance pending. Existing Owner modal is not the same as the legacy Phase11 admin shell. Managed account creation/password reset remain private operator Firebase/D1 steps, not in-app. Capacity and list limits unchanged.
 - Verify D1 target schema against locally replayed 25-table candidate, fresh backups and restore/count evidence. Separate explicit approval for remote schema, bootstrap and managed account provisioning. No copying Preview history/credentials. Derive independent canonical checkpoint/journal and retain anchor separately. Verify exact Owner identity and provider permissions without exporting secrets.
 - Confirm release host OAuth authorized domain, actual Access restriction, correct build/root base, exact target bindings, no conflict in packs, actual variable count <=60. Fresh candidate deployment behind Access only after approval; no automatic Production branch switch.
 - Minimal actual acceptance: Owner Google desktop/Safari, student account login/PWA, question import, save/publish, start/save/submit/score/history, account lock/unlock and two-account separation, Owner transfer rehearsal/receipt if needed, offline reconnect and logout. Direct Admin PWA deferred. Confirm rollback to known protected build without resetting authority or losing data.

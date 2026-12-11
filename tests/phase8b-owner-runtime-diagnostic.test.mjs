@@ -1370,3 +1370,24 @@ test('release managed student directory uses existing Owner lock/unlock only; le
   assert.equal(row.active,1);assert.equal(row.credential_version,3);assert.equal(row.password_hash,'firebase-password-v1');assert.equal(row.managed_email,'managed@example.invalid');
  }finally{lookupMock=null;f.sqlite.close();}
 });
+
+test('release existing Phase12C Owner report and publication reads retain proof and opt-in',async()=>{
+ const f=await lockedFixture();try{
+  for(const file of ['d1-phase12c-history-page-indexes','d1-phase12c-publication-history-index'])f.sqlite.exec(readFileSync('serverless/'+file+'.sql','utf8'));
+  const {PHASE4_PINNED_STAGING_HOST:canonical}=await import('../functions/_shared/phase4-host-guard.mjs');
+  const {createHash}=await import('node:crypto');
+  const changed=now-100,checkpoint=[1,ADMIN_UID,changed,createHash('sha256').update(JSON.stringify(['preview-owner-cutover-checkpoint-v1',PROJECT_ID,canonical,ADMIN_UID,1,changed,[]])).digest('hex')].join(':');
+  const config={AUTH_DB:f.env.AUTH_DB_PREVIEW,AUTH_DB_PREVIEW:undefined,PHASE4_STAGING_HOSTNAME:canonical,PHASE4_PREVIEW_HOST_OPT_IN:undefined,PHASE4_RELEASE_HOST_OPT_IN:'true',PHASE8B_OWNER_CUTOVER_CHECKPOINT:checkpoint,PHASE12B_OWNER_CHECKPOINT_FLOOR:checkpoint,PHASE12C_HISTORY_PAGE_ENABLED:'true',PHASE12C_REPORT_RANGE_ENABLED:'true',PHASE12C_PUBLICATION_PAGE_ENABLED:'true',PHASE12C_PUBLICATION_LOOKUP_ENABLED:'true'};
+  const previewProof=await f.mint(root,ADMIN_UID);
+  f.account(ADMIN_UID);const issued=await f.call(phase7Route,root,{action:'issue-locked-owner-proof'},config,canonical);assert.equal(issued.status,200);const {proof}=await issued.json();
+  const before=f.snapshot();
+  for(const [body,flag,status] of [[{action:'results-page',cursor:null},'PHASE12C_HISTORY_PAGE_ENABLED',200],[{action:'results-range',from:now-3600,to:now+3600},'PHASE12C_REPORT_RANGE_ENABLED',200],[{action:'publication-page',cursor:null},'PHASE12C_PUBLICATION_PAGE_ENABLED',200],[{action:'publication-get',publicationId:'p9_exam_'+'a'.repeat(32)+':1'},'PHASE12C_PUBLICATION_LOOKUP_ENABLED',404]]){
+   f.account(ADMIN_UID);const res=await f.call(examRoute,root,{...body,proof},config,canonical);assert.equal(res.status,status,body.action);
+   if(body.action==='publication-get')assert.deepEqual(await res.json(),{error:'PUBLICATION_NOT_FOUND'});
+   f.account(ADMIN_UID);assert.equal((await f.call(examRoute,root,{...body,proof},{...config,[flag]:'false'},canonical)).status,404);
+   f.account(ADMIN_UID);assert.equal((await f.call(examRoute,root,{...body,proof:previewProof},config,canonical)).status,403);
+   f.account(observer);assert.equal((await f.call(examRoute,obs,{...body,proof},config,canonical)).status,403);
+  }
+  assert.deepEqual(f.snapshot(),before);assert.equal(f.counts().wrong,0);
+ }finally{lookupMock=null;f.sqlite.close();}
+});

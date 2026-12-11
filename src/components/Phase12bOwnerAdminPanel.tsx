@@ -1,3 +1,4 @@
+import {isCanonicalReleaseUiHost} from '../utils/releaseUiHost.mjs';
 import {useEffect,useRef,useState} from 'react';
 import {initializeApp,deleteApp,type FirebaseApp} from 'firebase/app';
 import {initializeAuth,inMemoryPersistence,browserPopupRedirectResolver,GoogleAuthProvider,signInWithPopup,signOut,onAuthStateChanged,type Auth,type User} from 'firebase/auth';
@@ -22,6 +23,7 @@ const accountsEnabled=()=>{const c=config();return ownerAccountsEnabled(c.host,c
 const rolesEnabled=()=>{const c=config();return ownerRolesEnabled(c.host,c.staging,c.paused,c.flag,c.adminFlag,import.meta.env.VITE_PHASE12B_OWNER_ROLES_UI);};
 const transferEnabled=()=>{const c=config();return ownerTransferEnabled(c.host,c.staging,c.paused,c.flag,c.adminFlag,import.meta.env.VITE_PHASE12B_OWNER_ROLES_UI,import.meta.env.VITE_PHASE12B_OWNER_TRANSFER_UI);};
 const ui=(flag:unknown)=>flag==='true';
+const releaseReadsEnabled=()=>isCanonicalReleaseUiHost(config().host);
 type Resources={app:FirebaseApp|null;secondary:Auth|null;abort:AbortController;live:boolean;timer?:number;unsubscribe?:()=>void;unsubscribeSecondary?:()=>void};
 type Session={user:User;epoch:number;context:OwnerPanelContextValue};
 const lost='Phiên Owner đã đóng. Nếu vừa gửi thao tác ghi, kết quả có thể chưa xác định. Xác minh lại rồi đọc trạng thái D1 trước khi thao tác tiếp.';
@@ -75,7 +77,7 @@ export function Phase12bOwnerAdminPanel({disabled}:{disabled:boolean}){
    if(!current()||result.role!=='owner')throw Error('ADMIN_AUTH_REQUIRED');
    r.unsubscribe=onAuthStateChanged(primaryAuth,u=>{if(u!==original)invalidate(r);});
    r.unsubscribeSecondary=onAuthStateChanged(r.secondary,u=>{if(u!==user)invalidate(r);});
-   const send=createOwnerAdminTransport({enabled,accountsEnabled,rolesEnabled,transferEnabled,onTransferOutcome:outcome=>{if(mounted.current)setNotice((outcome.status==='recorded'?'Máy chủ đã trả biên nhận ghi chuyển giao. Chưa cấp quyền Owner mới; cần đối chiếu lịch sử và cập nhật checkpoint độc lập.':'Kết quả chuyển giao chưa xác định. Không gửi lại; đối chiếu biên nhận và checkpoint độc lập.')+' Mã thao tác: '+outcome.operationId);},isCurrent:current,getToken:()=>user.getIdToken(),epoch:result.epoch,sessionSignal:r.abort.signal,onInvalidate:()=>invalidate(r)});
+   const send=createOwnerAdminTransport({enabled,accountsEnabled,rolesEnabled,transferEnabled,releaseReadsEnabled,onTransferOutcome:outcome=>{if(mounted.current)setNotice((outcome.status==='recorded'?'Máy chủ đã trả biên nhận ghi chuyển giao. Chưa cấp quyền Owner mới; cần đối chiếu lịch sử và cập nhật checkpoint độc lập.':'Kết quả chuyển giao chưa xác định. Không gửi lại; đối chiếu biên nhận và checkpoint độc lập.')+' Mã thao tác: '+outcome.operationId);},isCurrent:current,getToken:()=>user.getIdToken(),epoch:result.epoch,sessionSignal:r.abort.signal,onInvalidate:()=>invalidate(r)});
    if(!current())throw Error('SESSION_CHANGED');
    setSession({user,epoch:result.epoch,context:{auth:r.secondary,send,isCurrent:current}});
    setNotice('Đã xác minh Owner. Mỗi thao tác D1 sẽ được xác minh lại.');
@@ -107,11 +109,12 @@ export function Phase12bOwnerAdminPanel({disabled}:{disabled:boolean}){
      <Phase9QuestionBankImportPanel draftUser={session.user}
       examPreviewEnabled={ui(import.meta.env.VITE_PHASE9_EXAM_PREVIEW_UI)} examDraftEnabled={ui(import.meta.env.VITE_PHASE9_EXAM_DRAFT_UI)}
       examManageEnabled={ui(import.meta.env.VITE_PHASE9_EXAM_MANAGE_UI)} examPublicationEnabled={ui(import.meta.env.VITE_PHASE9_EXAM_PUBLICATION_UI)}
-      examPolicyEnabled={ui(import.meta.env.VITE_PHASE10_EXAM_POLICY_UI)}/>}
+      examPolicyEnabled={ui(import.meta.env.VITE_PHASE10_EXAM_POLICY_UI)}
+      examPublicationHistoryEnabled={releaseReadsEnabled()&&ui(import.meta.env.VITE_PHASE12C_PUBLICATION_HISTORY_UI)} examPublicationLookupEnabled={releaseReadsEnabled()&&ui(import.meta.env.VITE_PHASE12C_PUBLICATION_LOOKUP_UI)}/>}
     {rolesEnabled()&&<Phase12bOwnerRolesPanel user={session.user} epoch={session.epoch}/>}
     {transferEnabled()&&<Phase12bOwnerTransferPanel user={session.user} epoch={session.epoch}/>}
     {accountsEnabled()&&<Phase12bOwnerAccountsPanel user={session.user}/>}
-    {ui(import.meta.env.VITE_PHASE10_ADMIN_RESULTS_UI)&&<Phase10AdminResultsPanel user={session.user}/>}
+    {ui(import.meta.env.VITE_PHASE10_ADMIN_RESULTS_UI)&&<Phase10AdminResultsPanel user={session.user} historyPageEnabled={releaseReadsEnabled()&&ui(import.meta.env.VITE_PHASE12C_ADMIN_HISTORY_UI)} rangeReportEnabled={releaseReadsEnabled()&&ui(import.meta.env.VITE_PHASE12C_ADMIN_RANGE_UI)}/>}
    </OwnerPanelContext.Provider>}
   </dialog>
  </section>;

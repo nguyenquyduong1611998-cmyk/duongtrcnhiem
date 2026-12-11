@@ -1,3 +1,4 @@
+import {isCanonicalReleaseUiHost} from '../utils/releaseUiHost.mjs';
 import React from 'react';
 import type {User} from 'firebase/auth';
 import {useOwnerPanelContext} from '../utils/phase12bOwnerPanelContext';
@@ -24,7 +25,7 @@ function usePublicationRequest(user:User,admin:boolean,resetKey:boolean|string=f
 }
 export function Phase9PublicationAdminPanel({user,detail,blocked,sourceCount,policyEnabled=false,historyPageEnabled=false,lookupEnabled=false}:{user:User,detail:ManagedExam|null,blocked:boolean,sourceCount:number,policyEnabled?:boolean,historyPageEnabled?:boolean,lookupEnabled?:boolean}){
  const {auth,send,isCurrent}=useOwnerPanelContext();
- const paged=historyPageEnabled&&!send;
+ const paged=historyPageEnabled&&(!send||(typeof window!=='undefined'&&isCanonicalReleaseUiHost(window.location.hostname)));
  const bounded=lookupEnabled&&paged;
  const key=detail?detail.examId+':'+detail.revision:'';
  const [lookup,setLookup]=React.useState<{id:string,publication:Publication|null}|null>(null);

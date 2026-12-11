@@ -1195,3 +1195,34 @@ test('release Owner runtime requires independent floor, locked mode and canonica
  assert.ok(previewProof);assert.equal(await verifyRuntimeDiagnosticProof(releaseReq,env,previewProof.proof,context),null);
 });
 
+
+test('release existing question bank and exam HTTP use canonical locked Owner proof and isolated D1',async()=>{
+ const f=await lockedFixture();try{
+  const {PHASE4_PINNED_STAGING_HOST:canonical}=await import('../functions/_shared/phase4-host-guard.mjs');
+  const {createHash}=await import('node:crypto');
+  const changed=now-100;
+  const checkpoint=[1,ADMIN_UID,changed,createHash('sha256').update(JSON.stringify(['preview-owner-cutover-checkpoint-v1',PROJECT_ID,canonical,ADMIN_UID,1,changed,[]])).digest('hex')].join(':');
+  /** @type {Record<string,unknown>} */
+  const config={AUTH_DB:f.env.AUTH_DB_PREVIEW,AUTH_DB_PREVIEW:undefined,PHASE4_STAGING_HOSTNAME:canonical,PHASE4_PREVIEW_HOST_OPT_IN:undefined,PHASE4_RELEASE_HOST_OPT_IN:'true',PHASE8B_OWNER_CUTOVER_CHECKPOINT:checkpoint,PHASE12B_OWNER_CHECKPOINT_FLOOR:checkpoint};
+  const previewProof=await f.mint(root,ADMIN_UID);
+  f.account(ADMIN_UID);const issued=await f.call(phase7Route,root,{action:'issue-locked-owner-proof'},config,canonical);
+  assert.equal(issued.status,200);
+  const {proof}=await issued.json();
+  const before=f.snapshot();
+  for(const [path,action] of [[bankRoute,'load'],[examRoute,'list'],[examRoute,'publication-list'],[examRoute,'results-list']]){
+   const payload={action,proof};
+   f.account(ADMIN_UID);assert.equal((await f.call(path,root,payload,config,canonical)).status,200,path+' '+action);
+   for(const patch of [{PHASE4_RELEASE_HOST_OPT_IN:'false'},{AUTH_DB_PREVIEW:f.env.AUTH_DB_PREVIEW},{PHASE12B_OWNER_CHECKPOINT_FLOOR:undefined}]){
+    f.account(ADMIN_UID);assert.equal((await f.call(path,root,payload,{...config,...patch},canonical)).status,404);
+   }
+   f.account(ADMIN_UID);assert.equal((await f.call(path,root,{action,proof:previewProof},config,canonical)).status,403);
+   f.account(observer);assert.equal((await f.call(path,obs,payload,config,canonical)).status,403);
+   f.account(ADMIN_UID);assert.equal((await f.call(path,root,payload,config,'other.'+canonical)).status,404);
+  }
+  assert.deepEqual(f.snapshot(),before);
+  f.account(ADMIN_UID);const saved=await f.call(bankRoute,root,{action:'save',version:0,questions:[],synthetic:true,proof},config,canonical);
+  assert.equal(saved.status,200);assert.equal((await saved.json()).version,1);
+  assert.equal(f.sqlite.prepare('SELECT version FROM phase9_question_bank_draft WHERE singleton_id=1').get().version,1);
+  assert.equal(f.counts().wrong,0);
+ }finally{lookupMock=null;f.sqlite.close();}
+});

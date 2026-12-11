@@ -1,7 +1,7 @@
 {
   "baseline": "e71041e759e571c2678d2a848d839d536711f1d5",
   "branch": "feature/staging-demo-quiz-pilot",
-  "sourceInventoryBlob": "ded261effa098fcdb8c5bd5186bec55aeeeb9916",
+  "sourceInventoryBlob": "eb2b19ab9fe52d47ca59a985533264e461852a46",
   "scopeCounts": {
     "root": 17,
     "functions": 69,
@@ -27,7 +27,7 @@
       "id": "AUTH-02",
       "phase": "12B",
       "status": "BLOCKED",
-      "finding": "PR138 adds independent offline SQLite append-only checkpoint journal with external head CAS, one claim, exact receipt reconciliation, reviewed descendant build admission and a retained runtime floor that denies mismatch/legacy fallback. Actual independent anchor provisioning, operator enforcement before deployment, simultaneous rollback of floor/config or old binary, remote transfer and live role matrix remain release blockers; no activation. PR139 accepts optional allowlisted runtime/UI flag packs; invalid/conflicting pack fails closed. Operator has provisioned and locally rehearsed independent journal per chat report; live config, deploy approval/rollback and remote role matrix still require verification. No activation. Operator 2026-12-09 reported dedicated staging Firebase Authentication Viewer, separate JSON key, local OAuth and two accounts:lookup HTTP 200 responses, 9/9 local Reader checks; OFF restored and Preview regression 4/4 reported. No deployed Secret or signed Owner session verified, no authority change. Reconciled release draft PR156 retains managed canonical student admission and/or locked Owner core only; actual route, UI, configuration and live verification still blocked; no authorization.",
+      "finding": "PR138 adds independent offline SQLite append-only checkpoint journal with external head CAS, one claim, exact receipt reconciliation, reviewed descendant build admission and a retained runtime floor that denies mismatch/legacy fallback. Actual independent anchor provisioning, operator enforcement before deployment, simultaneous rollback of floor/config or old binary, remote transfer and live role matrix remain release blockers; no activation. PR139 accepts optional allowlisted runtime/UI flag packs; invalid/conflicting pack fails closed. Operator has provisioned and locally rehearsed independent journal per chat report; live config, deploy approval/rollback and remote role matrix still require verification. No activation. Operator 2026-12-09 reported dedicated staging Firebase Authentication Viewer, separate JSON key, local OAuth and two accounts:lookup HTTP 200 responses, 9/9 local Reader checks; OFF restored and Preview regression 4/4 reported. No deployed Secret or signed Owner session verified, no authority change. Reconciled release draft PR156 retains managed canonical student admission and/or locked Owner core only; actual route, UI, configuration and live verification still blocked; no authorization. Existing Phase9 question bank and exam/admin publication/results routes now admit canonical locked Owner only; offline HTTP tests pending exact-head CI; remaining account/role/transfer and UI gates blocked.",
       "evidence": "functions/api/phase9/admin/exam-drafts.js",
       "exit": "role matrix, owner transfer/revocation and stale token denial across every route"
     },
@@ -43,7 +43,7 @@
       "id": "DEPLOY-01",
       "phase": "12H",
       "status": "BLOCKED",
-      "finding": "Modern exam APIs and PWA are pinned to exact opted-in Preview host; no authorized production design yet. Reconciled release draft PR156 retains managed canonical student admission and/or locked Owner core only; actual route, UI, configuration and live verification still blocked; no authorization.",
+      "finding": "Modern exam APIs and PWA are pinned to exact opted-in Preview host; no authorized production design yet. Reconciled release draft PR156 retains managed canonical student admission and/or locked Owner core only; actual route, UI, configuration and live verification still blocked; no authorization. Existing Phase9 question bank and exam/admin publication/results routes now admit canonical locked Owner only; offline HTTP tests pending exact-head CI; remaining account/role/transfer and UI gates blocked.",
       "evidence": "functions/api/phase10/session.js",
       "exit": "separate production project/host/flags and credentials, negative cross-environment tests, explicit release approval"
     },
@@ -97,5 +97,5 @@
     }
   ],
   "originalSourceInventoryBlob": "8172ba07d13b2724f258dccf96c8e0948364efc6",
-  "inventoryReviewedAtBase": "a5837158a648843fe787e2399b09de9f69d1cfca"
+  "inventoryReviewedAtBase": "02229347ae2ab9832a12062f5be32ebf94a69647"
 }

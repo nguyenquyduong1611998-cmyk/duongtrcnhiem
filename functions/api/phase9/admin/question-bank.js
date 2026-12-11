@@ -1,7 +1,7 @@
 import {normalizeOwnerRuntimeConfig} from '../../../_shared/phase12b-packed-config.mjs';
 // PR93: opt-in Preview only, interim fixed Google Admin authority, default OFF.
 import {verifiedGoogleAdmin,requireStaging,json,failSafe,noSecrets} from '../../../_shared/auth.mjs';
-import {PHASE4_PILOT_PREVIEW_HOST as HOST,isApprovedPhase4StagingHost} from '../../../_shared/phase4-host-guard.mjs';
+import {PHASE4_PILOT_PREVIEW_HOST as HOST,PHASE4_PINNED_STAGING_HOST,approvedOwnerRuntimeHost,isApprovedPhase4StagingHost} from '../../../_shared/phase4-host-guard.mjs';
 import {bindStagingDatabaseForRequest} from '../../../_shared/staging-db-binding.mjs';
 import {legacyOwnerRoutesAllowed,ownerMaintenanceResponse,verifyOwnerDraftWriteContext} from '../../../_shared/phase8b-owner-runtime-diagnostic.mjs';
 import {handlePhase9QuestionBankDraft,readBoundedDraftRequest,MAX_DRAFT_REQUEST_BYTES} from '../../../_shared/phase9-question-bank-draft.mjs';
@@ -15,8 +15,10 @@ export async function onRequestPost({request,env}){
    env.PHASE8B_OWNER_CUTOVER_LOCK==='locked'&&
    typeof env.PHASE8B_OWNER_CUTOVER_CHECKPOINT==='string'&&env.PHASE8B_OWNER_CUTOVER_CHECKPOINT.length>0;
  if(!legacyOwnerRoutesAllowed(env)&&!pilot)return ownerMaintenanceResponse();
- if(env?.PHASE9_QUESTION_BANK_DRAFT_ENABLED!=='true'||env.PHASE4_STAGING_HOSTNAME!==HOST||
-    !isApprovedPhase4StagingHost(request,env))return json({error:'NOT_FOUND'},404);
+ // Canonical release is locked Owner only. Preserve the exact existing Preview path.
+ const release=pilot&&approvedOwnerRuntimeHost(request,env)===PHASE4_PINNED_STAGING_HOST;
+ if(env?.PHASE9_QUESTION_BANK_DRAFT_ENABLED!=='true'||(!release&&(env.PHASE4_STAGING_HOSTNAME!==HOST||
+    !isApprovedPhase4StagingHost(request,env))))return json({error:'NOT_FOUND'},404);
  const url=new URL(request.url);
  if(url.search)return json({error:'INVALID_REQUEST'},400);
  if(request.method!=='POST')return json({error:'METHOD_NOT_ALLOWED'},405);

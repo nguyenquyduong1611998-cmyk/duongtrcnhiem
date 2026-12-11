@@ -4,13 +4,12 @@ export const PREVIEW_SAFARI_URL='https://feature-staging-demo-quiz-pi.duongtrcnh
 export const IOS_GOOGLE_AUTH_MESSAGE='Google Auth trong ứng dụng iPhone/iPad có thể mất phiên xác thực. Hãy mở Safari thông thường và truy cập địa chỉ Preview để xác minh Google.';
 type Environment={staging:boolean;hostname:string;userAgent:string;platform:string;maxTouchPoints:number;standalone:boolean;standaloneDisplay:boolean;sameOriginOptIn?:boolean};
 const PREVIEW_HOST=new URL(PREVIEW_SAFARI_URL).hostname;
-const CANONICAL_HOST='duongtrcnhiem-test.pages.dev';
 function iosStandalone(e:Environment):boolean{
   const ios=/iPhone|iPad|iPod/i.test(e.userAgent)||(e.platform==='MacIntel'&&e.maxTouchPoints>1);
   return ios&&(e.standalone||e.standaloneDisplay);
 }
 export function pwaGoogleSameOriginEnabled(e:Environment):boolean{
-  return e.staging&&e.sameOriginOptIn===true&&iosStandalone(e)&&[PREVIEW_HOST,CANONICAL_HOST].includes(e.hostname);
+  return e.staging&&e.sameOriginOptIn===true&&iosStandalone(e)&&e.hostname===PREVIEW_HOST;
 }
 export function needsPreviewSafari(e:Environment):boolean{
   return isDirectGoogleAdminEnabled(e.staging,e.hostname)&&iosStandalone(e)&&!pwaGoogleSameOriginEnabled(e);

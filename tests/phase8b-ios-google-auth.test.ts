@@ -53,6 +53,6 @@ test('direct PWA same-origin candidate is explicit, iOS standalone and pinned-ho
  expect(pwaGoogleSameOriginEnabled(enabled)).toBe(true);
  expect(needsPreviewSafari(enabled)).toBe(false);
  for(const e of [{...enabled,staging:false},{...enabled,hostname:'other.duongtrcnhiem-test.pages.dev'},{...enabled,standalone:false,standaloneDisplay:false},{...enabled,userAgent:'Android',platform:'Linux'},{...enabled,sameOriginOptIn:false}])expect(pwaGoogleSameOriginEnabled(e)).toBe(false);
- expect(pwaGoogleSameOriginEnabled({...enabled,hostname:'duongtrcnhiem-test.pages.dev'})).toBe(true);
+ expect(pwaGoogleSameOriginEnabled({...enabled,hostname:'duongtrcnhiem-test.pages.dev'})).toBe(false);
  for(const file of ['src/firebase.ts','src/components/Phase12bOwnerWorkspace.tsx','src/components/Phase12bOwnerAdminPanel.tsx','src/components/Phase12bCandidateConsentPanel.tsx','src/components/Phase8bGoogleInvitePanel.tsx','src/components/Phase8bOwnerNominationPanel.tsx'])expect(readFileSync(file,'utf8')).toContain('sameOriginPwaConfig(');
 });

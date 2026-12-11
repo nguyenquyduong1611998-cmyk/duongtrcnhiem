@@ -260,7 +260,7 @@
     "functions/_shared/phase10-admin-results.mjs": "f4ecaf0c3f5c5980d56a56264ac076e83f6e3e46",
     "functions/_shared/phase10-exam-policy.mjs": "5a60501195e40c070e37654499d11ae21e03559f",
     "functions/_shared/phase10-exam-session.mjs": "f72075eba0b31157b6c5722dafcf8e1b3fdd67f6",
-    "functions/_shared/phase12b-packed-config.mjs": "1049b59e213f27763382b924faae2202ee387e14",
+    "functions/_shared/phase12b-packed-config.mjs": "56e4f82e239a2e69b04e2d441306c8e09318ed73",
     "functions/_shared/phase4-host-guard.mjs": "3bb65280a329c9076d50780aedecd09d66e32801",
     "functions/_shared/phase4-staging-preflight.mjs": "e0b834c245a80860a15ed0411dbe20aa54352c27",
     "functions/_shared/phase5-public-content.mjs": "820785ee0741555a6136bf23110f296dd9031fab",
@@ -453,7 +453,7 @@
     "src/utils/phase8aDemoSession.ts": "4d77452c0739fd9a830434f63dabdd2fe49e9b44",
     "src/utils/phase8aDirectGoogleAdmin.ts": "56df3f39ea08932666a0f990be1fd981b9dad8ea",
     "src/utils/phase8aPreviewSession.ts": "2077a27bfae8c647a03ba8bb92e1b5372e5193cd",
-    "src/utils/phase8bIosGoogleAuth.ts": "7a2e9be6e1750e6ba96245b8b10682786c5352f8",
+    "src/utils/phase8bIosGoogleAuth.ts": "e2f6064b74df342f379751bea25a0c53b61d913c",
     "src/utils/phase8bLegacyFirestorePause.ts": "a2c8936f994ed1ad965589b155081b29cc81b6c8",
     "src/utils/phase8bPreviewStudentSession.ts": "f173ec43516600647560a74c6676b5079c84b60c",
     "src/utils/phase9ExamDraftClient.mjs": "4e6a89187ec78717d400d7cd67423dc64cd250d8",
@@ -470,6 +470,6 @@
     "src/utils/syntheticQuizSubmissionRecovery.ts": "682d15ebc4b793a060d0eff0c3be07812f048fdd",
     "tsconfig.json": "fca23493e5d16909e0185dde78d031c7edc0180f",
     "vite.config.ts": "a4d8b24c50a2f23ac0eec914c0b09f9ba6e8e275",
-    "functions/__/[[path]].js": "30c4be320c500e27859c5ddc08f44380fd7c72f4"
+    "functions/__/[[path]].js": "f924d69232ead755ffef0c3104105d90098d38c0"
   }
 }

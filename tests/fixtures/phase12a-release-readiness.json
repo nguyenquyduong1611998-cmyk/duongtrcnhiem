@@ -1,7 +1,7 @@
 {
   "baseline": "e71041e759e571c2678d2a848d839d536711f1d5",
   "branch": "feature/staging-demo-quiz-pilot",
-  "sourceInventoryBlob": "419fbcb34fa415b39e12be41ee57c7838255e238",
+  "sourceInventoryBlob": "ded261effa098fcdb8c5bd5186bec55aeeeb9916",
   "scopeCounts": {
     "root": 17,
     "functions": 69,
@@ -19,7 +19,7 @@
       "id": "AUTH-01",
       "phase": "12B",
       "status": "BLOCKED",
-      "finding": "Synthetic chained password KDF explicitly not approved for real users; require reviewed standard/managed auth and safe credential migration/reset. Draft release candidate starts managed-only canonical login/session with explicit isolated binding and scoped token. No activation; other routes, UI, live Firebase scope and deployment still blocked.",
+      "finding": "Synthetic chained password KDF explicitly not approved for real users; require reviewed standard/managed auth and safe credential migration/reset. Reconciled release draft PR156 retains managed canonical student admission and/or locked Owner core only; actual route, UI, configuration and live verification still blocked; no authorization.",
       "evidence": "functions/_shared/auth.mjs",
       "exit": "verify auth and abuse controls on isolated fixtures; no real credential export"
     },
@@ -27,7 +27,7 @@
       "id": "AUTH-02",
       "phase": "12B",
       "status": "BLOCKED",
-      "finding": "PR138 adds independent offline SQLite append-only checkpoint journal with external head CAS, one claim, exact receipt reconciliation, reviewed descendant build admission and a retained runtime floor that denies mismatch/legacy fallback. Actual independent anchor provisioning, operator enforcement before deployment, simultaneous rollback of floor/config or old binary, remote transfer and live role matrix remain release blockers; no activation. PR139 accepts optional allowlisted runtime/UI flag packs; invalid/conflicting pack fails closed. Operator has provisioned and locally rehearsed independent journal per chat report; live config, deploy approval/rollback and remote role matrix still require verification. No activation. Operator 2026-12-09 reported dedicated staging Firebase Authentication Viewer, separate JSON key, local OAuth and two accounts:lookup HTTP 200 responses, 9/9 local Reader checks; OFF restored and Preview regression 4/4 reported. No deployed Secret or signed Owner session verified, no authority change. Draft canonical Owner core only: locked floor, isolated binding, host-bound checkpoint and proof; no legacy fallback or live authorization. HTTP integration, operator tooling and UI remain blocked. Operator requires direct installed iPhone Admin Google login. Candidate fixed-origin same-origin Firebase helper proxy and explicit iOS standalone UI opt-in; native device validation and OAuth settings required. Not authorized for release.",
+      "finding": "PR138 adds independent offline SQLite append-only checkpoint journal with external head CAS, one claim, exact receipt reconciliation, reviewed descendant build admission and a retained runtime floor that denies mismatch/legacy fallback. Actual independent anchor provisioning, operator enforcement before deployment, simultaneous rollback of floor/config or old binary, remote transfer and live role matrix remain release blockers; no activation. PR139 accepts optional allowlisted runtime/UI flag packs; invalid/conflicting pack fails closed. Operator has provisioned and locally rehearsed independent journal per chat report; live config, deploy approval/rollback and remote role matrix still require verification. No activation. Operator 2026-12-09 reported dedicated staging Firebase Authentication Viewer, separate JSON key, local OAuth and two accounts:lookup HTTP 200 responses, 9/9 local Reader checks; OFF restored and Preview regression 4/4 reported. No deployed Secret or signed Owner session verified, no authority change. Reconciled release draft PR156 retains managed canonical student admission and/or locked Owner core only; actual route, UI, configuration and live verification still blocked; no authorization.",
       "evidence": "functions/api/phase9/admin/exam-drafts.js",
       "exit": "role matrix, owner transfer/revocation and stale token denial across every route"
     },
@@ -43,7 +43,7 @@
       "id": "DEPLOY-01",
       "phase": "12H",
       "status": "BLOCKED",
-      "finding": "Modern exam APIs and PWA are pinned to exact opted-in Preview host; no authorized production design yet. Draft release candidate starts managed-only canonical login/session with explicit isolated binding and scoped token. No activation; other routes, UI, live Firebase scope and deployment still blocked.",
+      "finding": "Modern exam APIs and PWA are pinned to exact opted-in Preview host; no authorized production design yet. Reconciled release draft PR156 retains managed canonical student admission and/or locked Owner core only; actual route, UI, configuration and live verification still blocked; no authorization.",
       "evidence": "functions/api/phase10/session.js",
       "exit": "separate production project/host/flags and credentials, negative cross-environment tests, explicit release approval"
     },
@@ -67,7 +67,7 @@
       "id": "PWA-01",
       "phase": "12E",
       "status": "NOT_CHECKED",
-      "finding": "Preview static cache only; real installed-device auth, update, offline recovery and production scope need release evidence. Operator requires direct installed iPhone Admin Google login. Candidate fixed-origin same-origin Firebase helper proxy and explicit iOS standalone UI opt-in; native device validation and OAuth settings required. Not authorized for release. PWA candidate opt-in uses existing UI pack, not a 61st variable. Not activated; live-device and exact-head CI pending.",
+      "finding": "Preview static cache only; real installed-device auth, update, offline recovery and production scope need release evidence. Isolated Preview-only same-origin Firebase helper candidate, default OFF, existing UI pack; actual installed iPhone acceptance required. Production authorization unchanged. PR158 relocates the default-OFF flag to the operator-confirmed existing Phase12C UI pack without adding any variable. Real iPhone acceptance failed; PWA flag reverted. PR159 isolates proxy transport/response diagnostics; actual endpoint and iPhone verification remain required. Operator approved deferring direct Admin login inside installed iPhone PWA after failed device acceptance; keep opt-in OFF and retain Safari Admin fallback. Student PWA acceptance remains required.",
       "evidence": "public/phase6f-preview-sw.js",
       "exit": "PC and iPhone installed PWA; login/logout, offline reconnect, account switch and cache isolation"
     },
@@ -97,5 +97,5 @@
     }
   ],
   "originalSourceInventoryBlob": "8172ba07d13b2724f258dccf96c8e0948364efc6",
-  "inventoryReviewedAtBase": "89dc30f854608d689d072a47c146363d315bc465"
+  "inventoryReviewedAtBase": "a5837158a648843fe787e2399b09de9f69d1cfca"
 }

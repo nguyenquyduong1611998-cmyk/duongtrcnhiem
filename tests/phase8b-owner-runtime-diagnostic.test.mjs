@@ -1135,7 +1135,8 @@ test('retained cutover lock or checkpoint prevents legacy fallback at all 15 act
   assert.equal(packedUiDefines({[UI_PACK]:JSON.stringify(current),[current[0]]:'true'})['import.meta.env.'+current[0]],'"true"');
   const config=readFileSync('vite.config.ts','utf8');
   assert.match(config,/packedUiDefines\(loadEnv\(mode, process\.cwd\(\), 'VITE_'\)\)/);
-  assert.match(config,/define: uiDefines/);
+  assert.match(config,/const release=loadEnv\(mode, process\.cwd\(\), 'PHASE4_RELEASE_HOST_OPT_IN'\)\.PHASE4_RELEASE_HOST_OPT_IN==='true';/);
+  assert.match(config,/define: \{\.\.\.uiDefines,'import\.meta\.env\.VITE_RELEASE_HOST_OPT_IN':JSON\.stringify\(release\?'true':'false'\)\}/);
  });
  test('PR139 packed-only prepare does not bypass independent transfer pilot or reservation',async()=>{
   const f=await lockedFixture();try{

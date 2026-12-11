@@ -1,3 +1,4 @@
+import {normalizePhase12cRuntimeConfig} from '../../_shared/phase12b-packed-config.mjs';
 // PR101: exact opted-in Preview, active signed DEMO student; independent OFF gate.
 import {json,checkRequest,requireStaging,noSecrets,failSafe,smallJson} from '../../_shared/auth.mjs';
 import {PHASE4_PILOT_PREVIEW_HOST as HOST,isApprovedPhase4StagingHost} from '../../_shared/phase4-host-guard.mjs';
@@ -5,6 +6,10 @@ import {bindStagingDatabaseForRequest} from '../../_shared/staging-db-binding.mj
 import {readVerifiedActiveDemoStudent} from '../../_shared/synthetic-quiz.mjs';
 import {handlePhase10Session,handlePhase10SessionPage} from '../../_shared/phase10-exam-session.mjs';
 export async function onRequestPost({request,env}){
+ if(env?.PHASE12C_RUNTIME_CONFIG!==undefined){
+  env=normalizePhase12cRuntimeConfig(env);
+  if(!env)return json({error:'RUNTIME_CONFIG_INVALID'},503);
+ }
  if(env?.PHASE10_EXAM_SESSION_ENABLED!=='true'||env.PHASE9_EXAM_PUBLICATION_ENABLED!=='true'||env.PHASE9_STUDENT_CATALOG_ENABLED!=='true'||env.PHASE4_STAGING_HOSTNAME!==HOST||!isApprovedPhase4StagingHost(request,env))return json({error:'NOT_FOUND'},404);
  if(new URL(request.url).search)return json({error:'INVALID_REQUEST'},400);
  const bad=checkRequest(request);if(bad)return bad;

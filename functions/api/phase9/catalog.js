@@ -1,3 +1,4 @@
+import {normalizePhase12cRuntimeConfig} from '../../_shared/phase12b-packed-config.mjs';
 // PR100: authenticated active DEMO students only, read-only catalog, no answer data.
 import {json,checkRequest,requireStaging,noSecrets,failSafe} from '../../_shared/auth.mjs';
 import {PHASE4_PILOT_PREVIEW_HOST as HOST,isApprovedPhase4StagingHost} from '../../_shared/phase4-host-guard.mjs';
@@ -6,6 +7,10 @@ import {readBoundedDraftRequest} from '../../_shared/phase9-question-bank-draft.
 import {readVerifiedActiveDemoStudent} from '../../_shared/synthetic-quiz.mjs';
 import {handlePhase9StudentCatalog,handlePhase9StudentCatalogPage} from '../../_shared/phase9-exam-publication.mjs';
 export async function onRequestPost({request,env}){
+ if(env?.PHASE12C_RUNTIME_CONFIG!==undefined){
+  env=normalizePhase12cRuntimeConfig(env);
+  if(!env)return json({error:'RUNTIME_CONFIG_INVALID'},503);
+ }
  if(env?.PHASE9_EXAM_PUBLICATION_ENABLED!=='true'||env.PHASE9_STUDENT_CATALOG_ENABLED!=='true'||env.PHASE4_STAGING_HOSTNAME!==HOST||!isApprovedPhase4StagingHost(request,env))return json({error:'NOT_FOUND'},404);
  const url=new URL(request.url);
  if(url.search)return json({error:'INVALID_REQUEST'},400);

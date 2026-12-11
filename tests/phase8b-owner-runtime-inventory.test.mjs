@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync,lstatSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
-import {packedUiDefines,normalizeOwnerRuntimeConfig,UI_PACK,UI_FLAGS,OWNER_PACK,OWNER_FLAGS,PHASE12C_UI_PACK,PHASE12C_UI_FLAGS} from '../functions/_shared/phase12b-packed-config.mjs';
+import {packedUiDefines,normalizeOwnerRuntimeConfig,UI_PACK,UI_FLAGS,OWNER_PACK,OWNER_FLAGS,PHASE12C_UI_PACK,PHASE12C_UI_FLAGS,PHASE12C_RUNTIME_PACK,PHASE12C_RUNTIME_FLAGS,normalizePhase12cRuntimeConfig} from '../functions/_shared/phase12b-packed-config.mjs';
 const manifest=JSON.parse(readFileSync(new URL('./fixtures/phase8b-owner-runtime-inventory.json',import.meta.url),'utf8'));
 const scope=p=>/^(functions|src|serverless|public|scripts)\//.test(p)||!p.includes('/');
 const tracked=()=>execFileSync('git',['ls-files','-z'],{encoding:'utf8',maxBuffer:8*1024*1024}).split('\0').filter(Boolean).filter(scope).sort();
@@ -99,4 +99,36 @@ test('PR151 PR153 keeps prior five features on and new lookup off until approved
  const current=60,newBackend=1;
  assert.equal(current+newBackend,61);
  assert.equal(64-(current+newBackend),3);
+});
+
+const runtimeFlags=['PHASE12C_HISTORY_PAGE_ENABLED','PHASE12C_REPORT_RANGE_ENABLED','PHASE12C_PUBLICATION_PAGE_ENABLED','PHASE12C_STUDENT_CATALOG_PAGE_ENABLED','PHASE12C_PUBLICATION_LOOKUP_ENABLED'];
+const runtimePack=names=>({[PHASE12C_RUNTIME_PACK]:JSON.stringify(names)});
+test('PR154 exact runtime allowlist, all 32 combinations and 160 conflicts, no secret or authority mutation',()=>{
+ assert.equal(PHASE12C_RUNTIME_PACK,'PHASE12C_RUNTIME_CONFIG');
+ assert.deepEqual(PHASE12C_RUNTIME_FLAGS,runtimeFlags);assert.ok(Object.isFrozen(PHASE12C_RUNTIME_FLAGS));
+ assert.ok(runtimeFlags.every(n=>!OWNER_FLAGS.includes(n)&&!UI_FLAGS.includes(n)&&!PHASE12C_UI_FLAGS.includes(n)));
+ const binding={},legacy=Object.freeze({AUTH_DB_PREVIEW:binding,PHASE8B_OWNER_CUTOVER_LOCK:'locked',PHASE9_EXAM_PUBLICATION_ENABLED:'false',FIREBASE_PRIVATE_KEY:'synthetic'});
+ assert.equal(normalizePhase12cRuntimeConfig(legacy),legacy);
+ for(let mask=0;mask<32;mask++){
+  const names=runtimeFlags.filter((_,i)=>mask&(1<<i));
+  const expected=Object.fromEntries(runtimeFlags.map(n=>[n,names.includes(n)?'true':'false']));
+  const packed=runtimePack(names),overlap=Object.freeze({...legacy,...packed,...expected});
+  assert.deepEqual(normalizePhase12cRuntimeConfig(overlap),overlap);
+  const expanded=normalizePhase12cRuntimeConfig(Object.freeze({...legacy,...packed}));
+  assert.deepEqual(expanded,{...legacy,...packed,...expected});assert.equal(expanded.AUTH_DB_PREVIEW,binding);
+  assert.equal(normalizePhase12cRuntimeConfig(normalizeOwnerRuntimeConfig(overlap)).PHASE8B_OWNER_CUTOVER_LOCK,'locked');
+  for(const n of runtimeFlags)assert.equal(normalizePhase12cRuntimeConfig({...overlap,[n]:expected[n]==='true'?'false':'true'}),null);
+ }
+});
+test('PR154 malformed pack and non-exact overlap deny, packs remain independent',()=>{
+ for(const raw of ['', ' ', '{}','null','true','[1]','[null]',1,null,[],JSON.stringify([runtimeFlags[0],runtimeFlags[0]]),JSON.stringify(['UNKNOWN']),JSON.stringify([OWNER_FLAGS[0]]),JSON.stringify([UI_FLAGS[0]]),JSON.stringify([PHASE12C_UI_FLAGS[0]]),JSON.stringify(['PHASE8B_OWNER_CUTOVER_LOCK']),JSON.stringify(['PHASE9_EXAM_PUBLICATION_ENABLED']),JSON.stringify(['FIREBASE_PRIVATE_KEY']),' '.repeat(4097)])assert.equal(normalizePhase12cRuntimeConfig({[PHASE12C_RUNTIME_PACK]:raw}),null);
+ for(const value of [true,1,'TRUE',''])assert.equal(normalizePhase12cRuntimeConfig({...runtimePack(runtimeFlags),[runtimeFlags[0]]:value}),null);
+ assert.deepEqual(packedUiDefines(runtimePack(runtimeFlags)),{});
+ const old=runtimeFlags.slice(0,4);
+ const env=normalizePhase12cRuntimeConfig(runtimePack(old));assert.equal(env[runtimeFlags[4]],'false');
+ assert.ok(old.every(n=>env[n]==='true'));
+ // Operator-reported 60 Text + Secret, effective deploy 64; never add a 61st variable.
+ const restored=60,retired=4,added=1,limit=60;
+ assert.equal(restored-1+added,limit);assert.equal(restored-retired+added,57);
+ assert.equal(limit-(restored-retired+added),3);
 });

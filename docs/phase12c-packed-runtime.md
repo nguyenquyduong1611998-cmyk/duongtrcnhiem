@@ -1,0 +1,14 @@
+# PR154 — Phase 12C runtime pack
+Base 976ad5d664c7e228e3b51c0eb7c34a2cf6c1e3f2; merge CI #1128 3/3, Chromium 6/6, Miniflare 10/10. Operator reported 61 Text + Secret caused Function publish failure with 65 variables; restored 60 and saved Preview. Restored redeploy remains unverified. Treat 60 Dashboard Text + Secret as hard operational ceiling; 55 is a target, not proven achievable in this PR. No paid upgrade.
+Optional non-secret PHASE12C_RUNTIME_CONFIG exact JSON array, allowlist:
+- PHASE12C_HISTORY_PAGE_ENABLED
+- PHASE12C_REPORT_RANGE_ENABLED
+- PHASE12C_PUBLICATION_PAGE_ENABLED
+- PHASE12C_STUDENT_CATALOG_PAGE_ENABLED
+- PHASE12C_PUBLICATION_LOOKUP_ENABLED
+Missing pack retains legacy standalone behavior. Present pack sets listed names to exact string true, unlisted false. Identical overlap accepted; conflicting overlap, malformed, unknown, duplicate and authority/secret names rejected. Normalize in existing three consumers only; invalid pack returns 503 without authorizing a request. Owner pack and all host/identity/credential/D1/prerequisite gates unchanged. No schema or UI changes.
+## Operator migration — only after exact merge CI and explicit approval
+First verify restored Preview deployment success on base 976ad5d with 60 variables. Count actual Text + Secret, verify the four existing listed flags are present and true, lookup absent, existing five-name UI pack unchanged. Never expose secrets. If mismatch stop. 
+At hard ceiling do NOT add pack as 61st variable. Replace ONE existing Phase12C standalone flag with Text PHASE12C_RUNTIME_CONFIG containing the first four names (lookup OFF), in the same saved configuration, leaving three matching standalone flags. Count remains 60. If dashboard cannot stage replacement in one save, stop; no unapproved interruption. Redeploy exact merged commit and verify legacy features. Then remove only the three redundant matching standalone flags, save, redeploy, verify 57 and legacy features. Alternatively remove four and add pack in one saved change if explicitly approved. Do not remove Owner/security/prerequisite flags. 
+After independent migration acceptance and explicit approval, add lookup name INSIDE runtime pack and existing lookup UI name INSIDE VITE_PHASE12C_UI_CONFIG, preserving other names. No added variable; expected 57. Redeploy, DEMO PC/iPhone checks. If lookup activation fails remove only lookup names from both packs; keep prior four runtime and five UI. If migration fails restore old standalone values/remove runtime pack in one saved change, count <=60, no binary/security rollback. 
+32 runtime combinations/160 conflicts plus Miniflare packed coverage; prior UI matrix unchanged. No Production, Firebase or D1 changes. AUTH-02 BLOCKED, CAP-01 NOT_CHECKED, NO_GO unchanged. Further safe optimization needed to reach <=55.

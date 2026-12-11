@@ -43,6 +43,20 @@ export const PHASE12C_UI_FLAGS=Object.freeze([
  'VITE_PHASE12C_STUDENT_CATALOG_UI',
  'VITE_PHASE12C_PUBLICATION_LOOKUP_UI'
 ]);
+// PR154: non-secret feature switches only, not authority or prerequisite gates.
+export const PHASE12C_RUNTIME_PACK='PHASE12C_RUNTIME_CONFIG';
+export const PHASE12C_RUNTIME_FLAGS=Object.freeze([
+ 'PHASE12C_HISTORY_PAGE_ENABLED',
+ 'PHASE12C_REPORT_RANGE_ENABLED',
+ 'PHASE12C_PUBLICATION_PAGE_ENABLED',
+ 'PHASE12C_STUDENT_CATALOG_PAGE_ENABLED',
+ 'PHASE12C_PUBLICATION_LOOKUP_ENABLED'
+]);
+export function normalizePhase12cRuntimeConfig(env){
+ const expanded=expand(env,PHASE12C_RUNTIME_PACK,PHASE12C_RUNTIME_FLAGS);
+ if(expanded===null)return null;
+ return env[PHASE12C_RUNTIME_PACK]===undefined?env:{...env,...expanded};
+}
 function expand(env,key,flags){
  if(!env||typeof env!=='object')return null;
  if(env[key]===undefined)return {};

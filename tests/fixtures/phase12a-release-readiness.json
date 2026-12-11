@@ -1,7 +1,7 @@
 {
   "baseline": "e71041e759e571c2678d2a848d839d536711f1d5",
   "branch": "feature/staging-demo-quiz-pilot",
-  "sourceInventoryBlob": "b5eca2f3c2e22fd24f4ac7ee14b0d697830dfe1c",
+  "sourceInventoryBlob": "627f662ef9f0ad977988c8a4a95003603ef1fb53",
   "scopeCounts": {
     "root": 17,
     "functions": 69,
@@ -67,7 +67,7 @@
       "id": "PWA-01",
       "phase": "12E",
       "status": "NOT_CHECKED",
-      "finding": "Preview static cache only; real installed-device auth, update, offline recovery and production scope need release evidence. Isolated Preview-only same-origin Firebase helper candidate, default OFF, existing UI pack; actual installed iPhone acceptance required. Production authorization unchanged.",
+      "finding": "Preview static cache only; real installed-device auth, update, offline recovery and production scope need release evidence. Isolated Preview-only same-origin Firebase helper candidate, default OFF, existing UI pack; actual installed iPhone acceptance required. Production authorization unchanged. PR158 relocates the default-OFF flag to the operator-confirmed existing Phase12C UI pack without adding any variable.",
       "evidence": "public/phase6f-preview-sw.js",
       "exit": "PC and iPhone installed PWA; login/logout, offline reconnect, account switch and cache isolation"
     },
@@ -97,5 +97,5 @@
     }
   ],
   "originalSourceInventoryBlob": "8172ba07d13b2724f258dccf96c8e0948364efc6",
-  "inventoryReviewedAtBase": "c911e0df03030a984c1d816e2b2b296dcad02723"
+  "inventoryReviewedAtBase": "38d4cfcf55831f3d577519fe1297474e62fb3fa2"
 }

@@ -14,6 +14,7 @@ on:
       - 'feature/phase10*'
       - 'feature/phase11*'
       - 'feature/phase12*'
+      - 'release/final-production-readiness'
   workflow_dispatch:
 
 permissions:

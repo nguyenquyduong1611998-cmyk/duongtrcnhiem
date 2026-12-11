@@ -1,7 +1,7 @@
 // Phase 8B: exact Preview, read-only self-session validation.
 import {bindStagingDatabaseForRequest} from '../../../_shared/staging-db-binding.mjs';
 import {checkRequest,smallJson,json,requireStaging,noSecrets,failSafe} from '../../../_shared/auth.mjs';
-import {PHASE4_PILOT_PREVIEW_HOST,isApprovedPhase4StagingHost} from '../../../_shared/phase4-host-guard.mjs';
+import {PHASE4_PILOT_PREVIEW_HOST,isApprovedPhase4StagingHost,isApprovedPhase4ReleaseHost} from '../../../_shared/phase4-host-guard.mjs';
 import {readVerifiedActiveDemoStudent} from '../../../_shared/synthetic-quiz.mjs';
 
 export async function readActivePreviewStudent(db,request,options={}){
@@ -13,7 +13,8 @@ export async function readActivePreviewStudent(db,request,options={}){
 }
 export async function onRequestPost({request,env}){
   const url=new URL(request.url);
-  if(url.hostname!==PHASE4_PILOT_PREVIEW_HOST||!isApprovedPhase4StagingHost(request,env))
+  const release=isApprovedPhase4ReleaseHost(request,env);
+  if(!release&&(url.hostname!==PHASE4_PILOT_PREVIEW_HOST||!isApprovedPhase4StagingHost(request,env)))
     return json({error:'NOT_FOUND'},404);
   const invalid=checkRequest(request);
   if(invalid)return invalid;
@@ -23,6 +24,6 @@ export async function onRequestPost({request,env}){
   if(Object.keys(data).length!==0)return json({error:'INVALID_REQUEST'},400);
   const bound=bindStagingDatabaseForRequest(env,request);
   try{requireStaging(bound);}catch{return noSecrets();}
-  try{return await readActivePreviewStudent(bound.AUTH_DB,request);}
+  try{return await readActivePreviewStudent(bound.AUTH_DB,request,release?{releaseScope:true}:{});}
   catch(error){console.error('Preview session check category:',error?.name||'unknown');return failSafe();}
 }

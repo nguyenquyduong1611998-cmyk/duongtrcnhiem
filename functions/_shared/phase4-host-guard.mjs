@@ -25,3 +25,13 @@ export function isApprovedPhase4StagingHost(request,env){
       url.username===''&&url.password==='';
   }catch{return false;}
 }
+
+// Final release candidate: explicit canonical-host opt-in, separate D1.
+// Does not enable any other exam, Owner, or legacy route.
+export function isApprovedPhase4ReleaseHost(request,env){
+  return env?.PHASE4_RELEASE_HOST_OPT_IN==='true' &&
+    env.PHASE4_STAGING_HOSTNAME===PHASE4_PINNED_STAGING_HOST &&
+    env.PHASE4_PREVIEW_HOST_OPT_IN!=='true' &&
+    !!env.AUTH_DB && !env.AUTH_DB_PREVIEW &&
+    isApprovedPhase4StagingHost(request,env);
+}

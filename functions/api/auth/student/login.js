@@ -1,4 +1,4 @@
-import {PHASE4_PILOT_PREVIEW_HOST,isApprovedPhase4StagingHost} from '../../../_shared/phase4-host-guard.mjs';
+import {PHASE4_PILOT_PREVIEW_HOST,PHASE4_PINNED_STAGING_HOST,isApprovedPhase4StagingHost,isApprovedPhase4ReleaseHost} from '../../../_shared/phase4-host-guard.mjs';
 import {recordLoginFailure} from '../../../_shared/login-failure-counter.mjs';
 import {bindStagingDatabaseForRequest} from '../../../_shared/staging-db-binding.mjs';
 import {
@@ -10,6 +10,11 @@ const DUMMY_SALT='cf-chain-v1.AAAAAAAAAAAAAAAAAAAAAA';
 
 
 export async function onRequestPost({request,env}){
+  const canonical=new URL(request.url).hostname===PHASE4_PINNED_STAGING_HOST;
+  const release=isApprovedPhase4ReleaseHost(request,env);
+  // A configured release cannot silently fall back to legacy canonical login.
+  if(canonical&&env?.PHASE4_RELEASE_HOST_OPT_IN!==undefined&&env.PHASE4_RELEASE_HOST_OPT_IN!=='false'&&!release)return json({error:'NOT_FOUND'},404);
+  if(release&&(env.PHASE12_MANAGED_DEMO_ENABLED!=='true'||!managedDemoDirectoryMode(env)))return json({error:'NOT_FOUND'},404);
   env=bindStagingDatabaseForRequest(env,request);
   const invalid=checkRequest(request);
   if(invalid)return invalid;
@@ -21,8 +26,9 @@ export async function onRequestPost({request,env}){
   if(!username || typeof password!=='string' || password.length>128 || password.length===0)
     return json({error:GENERIC_LOGIN_ERROR},401);
   const preview=new URL(request.url).hostname===PHASE4_PILOT_PREVIEW_HOST;
+  const versioned=preview||release;
   // Preview is a synthetic-only pilot. Reject other names before D1/KDF work.
-  if(preview&&!/^test_hv_[a-f0-9]{12}$/.test(username))return json({error:GENERIC_LOGIN_ERROR},401);
+  if(versioned&&!/^test_hv_[a-f0-9]{12}$/.test(username))return json({error:GENERIC_LOGIN_ERROR},401);
   try{
     const now=Math.floor(Date.now()/1000);
     const old=await env.AUTH_DB.prepare(
@@ -31,18 +37,19 @@ export async function onRequestPost({request,env}){
     if(old && old.locked_until>now) return json({error:GENERIC_LOGIN_ERROR},429);
     const user=await env.AUTH_DB.prepare(
       'SELECT username, firebase_uid, password_salt, password_hash, kdf_iterations, active'+
-      (preview?', credential_version':'')+' FROM demo_students WHERE username=?'
+      (versioned?', credential_version':'')+' FROM demo_students WHERE username=?'
     ).bind(username).first();
     // A malformed legacy row must not mint a Preview custom token or create
     // a counter. Use the dummy KDF for absent/ineligible records.
-    const eligible=!preview||!!(user&&user.username===username&&
+    const eligible=!versioned||!!(user&&user.username===username&&
       typeof user.firebase_uid==='string'&&/^student_[a-f0-9]{32}$/.test(user.firebase_uid)&&
       Number.isSafeInteger(user.credential_version)&&user.credential_version>=0&&user.credential_version<=2147483647);
     const candidate=eligible?user:null;
     const managed=isManagedPasswordRow(user);
+    if(release&&!managed)return json({error:GENERIC_LOGIN_ERROR},401);
     // Never fall back to the custom KDF for a marked row, including OFF,
     // partial marker, non-Preview or mismatched operator configuration.
-    if(managed&&(!preview||!isApprovedPhase4StagingHost(request,env)||!candidate||
+    if(managed&&(!versioned||!isApprovedPhase4StagingHost(request,env)||!candidate||
       env.PHASE12_MANAGED_DEMO_ENABLED!=='true'))return json({error:GENERIC_LOGIN_ERROR},401);
     const directory=managed&&managedDemoDirectoryMode(env);
     if(directory){
@@ -59,12 +66,12 @@ export async function onRequestPost({request,env}){
       // Unknown Preview names must not grow the login_attempts table.
       // Atomic snapshot fence also prevents a deleted/reset account from
       // being charged a failure from an old in-flight credential check.
-      if(!preview||candidate)await recordLoginFailure(env.AUTH_DB,username,now,preview?{
+      if(!versioned||candidate)await recordLoginFailure(env.AUTH_DB,username,now,versioned?{
         uid:candidate.firebase_uid,version:candidate.credential_version
       }:undefined);
       return json({error:GENERIC_LOGIN_ERROR},401);
     }
-    if(preview){
+    if(versioned){
       // Version from the same credential snapshot that was verified. A reset
       // after this check cannot grant a current-version token to an old password.
       if(!Number.isSafeInteger(user.credential_version)||user.credential_version<0||user.credential_version>2147483647)
@@ -77,7 +84,7 @@ export async function onRequestPost({request,env}){
     }else{
       await env.AUTH_DB.prepare('DELETE FROM login_attempts WHERE username=?').bind(username).run();
     }
-    const token=await mintFirebaseToken(env,user.firebase_uid,preview?user.credential_version:undefined);
+    const token=await mintFirebaseToken(env,user.firebase_uid,versioned?user.credential_version:undefined,release?'release-v1':undefined);
     return json({customToken:token,account:{id:user.firebase_uid,username:user.username,role:'student',active:true}});
   }catch(error){
     // Do not log credentials or Firebase key material.

@@ -157,7 +157,8 @@ export async function signJwt(env,body) {
   const sig=await crypto.subtle.sign('RSASSA-PKCS1-v1_5',await rsaKey(env.FIREBASE_PRIVATE_KEY),te.encode(input));
   return input+'.'+encodeB64(new Uint8Array(sig));
 }
-export async function mintFirebaseToken(env,uid,credentialVersion) {
+export async function mintFirebaseToken(env,uid,credentialVersion,releaseScope) {
+  if(releaseScope!==undefined&&(releaseScope!=='release-v1'||!Number.isSafeInteger(credentialVersion)||credentialVersion<1))throw Error('INVALID_RELEASE_SCOPE');
   if(credentialVersion!==undefined&&(!Number.isSafeInteger(credentialVersion)||credentialVersion<0||credentialVersion>2147483647))
     throw Error('INVALID_CREDENTIAL_VERSION');
   const now=Math.floor(Date.now()/1000);
@@ -165,7 +166,7 @@ export async function mintFirebaseToken(env,uid,credentialVersion) {
     iss:env.FIREBASE_SERVICE_ACCOUNT_EMAIL,sub:env.FIREBASE_SERVICE_ACCOUNT_EMAIL,
     aud:'https://identitytoolkit.googleapis.com/google.identity.identitytoolkit.v1.IdentityToolkit',
     iat:now,exp:now+3600,uid,
-    ...(credentialVersion===undefined?{}:{claims:{demo_credential_version:credentialVersion}}),
+    ...(credentialVersion===undefined?{}:{claims:{demo_credential_version:credentialVersion,...(releaseScope===undefined?{}:{release_scope:releaseScope})}}),
   });
 }
 

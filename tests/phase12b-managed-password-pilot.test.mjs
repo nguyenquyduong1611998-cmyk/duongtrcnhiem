@@ -139,3 +139,34 @@ test('directory mode OFF, wrong host and invalid config never exchange password'
  assert.equal(f.calls(),0);
  }finally{f.close()}
 });
+
+// Release-only regression, using the same mocked Firebase provider and SQLite.
+const releaseHost='duongtrcnhiem-test.pages.dev';
+const releasePatch={...directoryPatch,PHASE4_STAGING_HOSTNAME:releaseHost,PHASE4_PREVIEW_HOST_OPT_IN:undefined,PHASE4_RELEASE_HOST_OPT_IN:'true',AUTH_DB_PREVIEW:undefined};
+test('canonical release requires explicit isolated binding and managed directory; issues scoped versioned token',async()=>{
+ const f=setup();try{migrate(f);mapFirst(f);
+ const r=await f.send(releasePatch,releaseHost);assert.equal(r.status,200);
+ const b=await r.json();assert.deepEqual(decodeSegment(b.customToken.split('.')[1]).claims,{demo_credential_version:3,release_scope:'release-v1'});
+ for(const patch of [{AUTH_DB_PREVIEW:f.db},{PHASE4_PREVIEW_HOST_OPT_IN:'true'},{PHASE4_RELEASE_HOST_OPT_IN:'invalid'},{PHASE12_MANAGED_DEMO_ENABLED:'false'},{PHASE12_MANAGED_DEMO_CONFIG:'{}'}])assert.equal((await f.send({...releasePatch,...patch},releaseHost)).status,404);
+ assert.equal(f.calls(),1);
+ }finally{f.close()}
+});
+test('canonical release refuses unmanaged students before legacy KDF',async()=>{
+ const f=setup();try{migrate(f);
+ f.sqlite.exec("UPDATE demo_students SET password_salt='legacy',password_hash='legacy'");
+ assert.equal((await f.send(releasePatch,releaseHost)).status,401);assert.equal(f.calls(),0);
+ }finally{f.close()}
+});
+test('release session scope and current managed credential version are mandatory',async()=>{
+ const f=setup();try{migrate(f);mapFirst(f);
+ const {readVerifiedActiveDemoStudent}=await import('../functions/_shared/synthetic-quiz.mjs');
+ const req=(claims,hostname=releaseHost)=>new Request('https://'+hostname+'/api/auth/student/session',{headers:{authorization:'Bearer '+token(claims,'custom')}});
+ const opts={keys:[jwk],releaseScope:true};
+ const valid={demo_credential_version:3,release_scope:'release-v1'};
+ assert.deepEqual(await readVerifiedActiveDemoStudent(f.db,req(valid),opts),{firebase_uid:uid,username:name,credential_version:3});
+ for(const claims of [{demo_credential_version:3},{...valid,demo_credential_version:2},{...valid,demo_credential_version:undefined}])assert.equal(await readVerifiedActiveDemoStudent(f.db,req(claims),opts),null);
+ assert.equal(await readVerifiedActiveDemoStudent(f.db,req(valid,host),{keys:[jwk]}),null);
+ f.sqlite.exec('UPDATE demo_students SET active=0,credential_version=4');
+ assert.equal(await readVerifiedActiveDemoStudent(f.db,req(valid),opts),null);
+ }finally{f.close()}
+});

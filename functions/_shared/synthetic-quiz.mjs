@@ -66,7 +66,8 @@ async function verifyDemoQuizIdentity(token,options={}) {
     const payload=decodeSegment(parts[1]);
     if(!header||Array.isArray(header)||typeof header!=='object'||
       !payload||Array.isArray(payload)||typeof payload!=='object'||
-      !validTokenClaims(header,payload,now)){
+      !validTokenClaims(header,payload,now)||
+      (options.releaseScope===true?payload.release_scope!=='release-v1':payload.release_scope!==undefined)){
       noteAuthDiagnostic(options,'TOKEN_CLAIMS_REJECTED');
       return null;
     }
@@ -128,8 +129,9 @@ export async function readVerifiedActiveDemoStudent(db,request,options={}) {
   if(!identity)return null;
   const {uid,credentialVersion}=identity;
   const preview=new URL(request.url).hostname===PHASE4_PILOT_PREVIEW_HOST;
+  const release=options.releaseScope===true;
   const row=await db.prepare(
-    (preview?'SELECT firebase_uid,username,credential_version FROM demo_students ':
+    (release?'SELECT firebase_uid,username,credential_version,managed_email,password_salt,password_hash FROM demo_students ':preview?'SELECT firebase_uid,username,credential_version FROM demo_students ':
       'SELECT firebase_uid FROM demo_students ')+
     'WHERE firebase_uid=? AND active=1'
   ).bind(uid).first();
@@ -137,11 +139,13 @@ export async function readVerifiedActiveDemoStudent(db,request,options={}) {
     noteAuthDiagnostic(options,'DEMO_ACCOUNT_NOT_ACTIVE_IN_BOUND_D1');
     return null;
   }
-  if(preview&&!validDemoCredentialVersion(row.credential_version,credentialVersion)){
+  if(release&&(!Number.isSafeInteger(row.credential_version)||row.credential_version<1||!row.managed_email||row.password_salt!=='firebase-password-v1'||row.password_hash!=='firebase-password-v1'))return null;
+  if((preview||release)&&!validDemoCredentialVersion(row.credential_version,credentialVersion)){
     noteAuthDiagnostic(options,'DEMO_CREDENTIAL_VERSION_MISMATCH');
     return null;
   }
-  return row;
+  // Do not expose credential marker or email to callers.
+  return release?{firebase_uid:row.firebase_uid,username:row.username,credential_version:row.credential_version}:row;
 }
 export async function verifyActiveDemoQuizStudent(db,request,options={}) {
   return (await readVerifiedActiveDemoStudent(db,request,options))?.firebase_uid??null;

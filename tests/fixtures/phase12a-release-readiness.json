@@ -4,7 +4,7 @@
   "sourceInventoryBlob": "ce4f10398c39ecdce772eac2408a21ad95402a3e",
   "scopeCounts": {
     "root": 17,
-    "functions": 68,
+    "functions": 69,
     "public": 11,
     "scripts": 14,
     "serverless": 29,

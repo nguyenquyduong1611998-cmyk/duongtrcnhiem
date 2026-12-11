@@ -21,7 +21,7 @@ function environmentNow(staging:boolean):Environment|null{
     staging,hostname:window.location.hostname,userAgent:navigator.userAgent,platform:navigator.platform,
     maxTouchPoints:navigator.maxTouchPoints,standalone:(navigator as Navigator&{standalone?:boolean}).standalone===true,
     standaloneDisplay:typeof window.matchMedia==='function'&&window.matchMedia('(display-mode: standalone)').matches,
-    sameOriginOptIn:import.meta.env?.VITE_PWA_GOOGLE_SAME_ORIGIN==='true',
+    sameOriginOptIn:import.meta.env.VITE_PWA_GOOGLE_SAME_ORIGIN==='true',
   };
 }
 export function needsPreviewSafariNow(staging:boolean):boolean{

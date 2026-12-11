@@ -1,7 +1,7 @@
 {
   "baseline": "e71041e759e571c2678d2a848d839d536711f1d5",
   "branch": "feature/staging-demo-quiz-pilot",
-  "sourceInventoryBlob": "ce4f10398c39ecdce772eac2408a21ad95402a3e",
+  "sourceInventoryBlob": "419fbcb34fa415b39e12be41ee57c7838255e238",
   "scopeCounts": {
     "root": 17,
     "functions": 69,
@@ -67,7 +67,7 @@
       "id": "PWA-01",
       "phase": "12E",
       "status": "NOT_CHECKED",
-      "finding": "Preview static cache only; real installed-device auth, update, offline recovery and production scope need release evidence. Operator requires direct installed iPhone Admin Google login. Candidate fixed-origin same-origin Firebase helper proxy and explicit iOS standalone UI opt-in; native device validation and OAuth settings required. Not authorized for release.",
+      "finding": "Preview static cache only; real installed-device auth, update, offline recovery and production scope need release evidence. Operator requires direct installed iPhone Admin Google login. Candidate fixed-origin same-origin Firebase helper proxy and explicit iOS standalone UI opt-in; native device validation and OAuth settings required. Not authorized for release. PWA candidate opt-in uses existing UI pack, not a 61st variable. Not activated; live-device and exact-head CI pending.",
       "evidence": "public/phase6f-preview-sw.js",
       "exit": "PC and iPhone installed PWA; login/logout, offline reconnect, account switch and cache isolation"
     },
@@ -97,5 +97,5 @@
     }
   ],
   "originalSourceInventoryBlob": "8172ba07d13b2724f258dccf96c8e0948364efc6",
-  "inventoryReviewedAtBase": "f3a4d56b61b6c55b32148330337d86053162524e"
+  "inventoryReviewedAtBase": "89dc30f854608d689d072a47c146363d315bc465"
 }

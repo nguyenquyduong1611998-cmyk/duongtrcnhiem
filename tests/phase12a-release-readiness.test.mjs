@@ -189,7 +189,7 @@ test('PR155 offline capacity envelope: 500 drafts, 1000 publications, 50000 immu
   assert.equal(await traverse(cursor=>handlePhase10AdminResults(adapter,{action:'results-page',cursor}),decodeAdminHistoryPage,'rows',sessions(null)),1000);
   const stale=await handlePhase10SessionPage(adapter,{...identity,credential_version:1},{action:'list-page',cursor:null});assert.equal(stale.status,401);
   const other=await handlePhase10SessionPage(adapter,identity,{action:'list-page',cursor:{sessionId:sid(2),startedAt:base}});assert.equal(other.status,400);
-  const exact=await handlePhase9Publication(adapter,{action:'publication-get',publicationId:pid(1000)});assert.equal(exact.status,200);assert.equal(decodePublicationLookup(await exact.json(),pid(1000)).publication.publicationId,pid(1000));
+  const exact=await handlePhase9Publication(adapter,{action:'publication-get',publicationId:pid(1000)});assert.equal(exact.status,200);assert.equal(decodePublicationLookup(await exact.json(),pid(1000)).publicationId,pid(1000));
   const absent=await handlePhase9Publication(adapter,{action:'publication-get',publicationId:eid(9999)+':1'});assert.equal(absent.status,404);assert.deepEqual(await absent.json(),{error:'PUBLICATION_NOT_FOUND'});
   // Old full-list contracts remain deliberately bounded; raising write limits now breaks draft listing and legacy report paths.
   for(const r of [await handlePhase9ExamDraft(adapter,{action:'list'}),await handlePhase9Publication(adapter,{action:'publication-list'}),await handlePhase9StudentCatalog(adapter,{action:'list'}),await handlePhase10AdminResults(adapter,{action:'results-list'})])assert.equal(r.status,503);

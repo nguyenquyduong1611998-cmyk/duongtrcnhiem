@@ -1077,7 +1077,7 @@ test('retained cutover lock or checkpoint prevents legacy fallback at all 15 act
   }finally{lookupMock=null;f.sqlite.close();}
  });
 
- import {OWNER_PACK,UI_PACK,OWNER_FLAGS,UI_FLAGS,normalizeOwnerRuntimeConfig,packedUiDefines} from '../functions/_shared/phase12b-packed-config.mjs';
+ import {OWNER_PACK,UI_PACK,OWNER_FLAGS,UI_FLAGS,normalizeOwnerRuntimeConfig,packedUiDefines,PHASE12C_UI_FLAGS,PHASE12C_UI_PACK} from '../functions/_shared/phase12b-packed-config.mjs';
  const pack139=f=>({[OWNER_PACK]:JSON.stringify(OWNER_FLAGS.filter(k=>f.env[k]==='true')),...Object.fromEntries(OWNER_FLAGS.map(k=>[k,undefined]))});
  test('PR139 absent pack preserves legacy; exact packed flags preserve bindings, secrets and transfer controls',()=>{
   const db={},env={AUTH_DB_PREVIEW:db,PHASE8B_OWNER_PROOF_KEY:'fixture-secret',PHASE8B_OWNER_TRANSFER_PILOT_ENABLED:'false',PHASE8B_OWNER_CUTOVER_CHECKPOINT:'retained',PHASE12B_OWNER_CHECKPOINT_FLOOR:'retained'};
@@ -1125,11 +1125,11 @@ test('retained cutover lock or checkpoint prevents legacy fallback at all 15 act
  });
  test('PR139 UI pack defines only reviewed public flags, default off and rejects incompatible or unknown entries',()=>{
   assert.deepEqual(packedUiDefines({}),{});
-  const current=UI_FLAGS.filter(k=>!k.startsWith('VITE_PHASE12B_')&&k!=='VITE_PWA_GOOGLE_SAME_ORIGIN');
+  const current=UI_FLAGS.filter(k=>!k.startsWith('VITE_PHASE12B_'));
   assert.equal(current.length,11);
   const d=packedUiDefines({[UI_PACK]:JSON.stringify(current)});
   for(const k of UI_FLAGS)assert.equal(d['import.meta.env.'+k],JSON.stringify(current.includes(k)?'true':'false'));
-  assert.equal(Object.keys(d).length,17);
+  assert.equal(Object.keys(d).length,16);
   for(const raw of ['bad','{}','["VITE_FIREBASE_ENV"]','["FIREBASE_PRIVATE_KEY"]',JSON.stringify([current[0],current[0]])])assert.throws(()=>packedUiDefines({[UI_PACK]:raw}));
   assert.throws(()=>packedUiDefines({[UI_PACK]:'[]',[current[0]]:'true'}));
   assert.equal(packedUiDefines({[UI_PACK]:JSON.stringify(current),[current[0]]:'true'})['import.meta.env.'+current[0]],'"true"');
@@ -1149,16 +1149,21 @@ test('retained cutover lock or checkpoint prevents legacy fallback at all 15 act
   }finally{lookupMock=null;f.sqlite.close();}
  });
 
-test('release PWA UI opt-in fits the existing pack with exact parity and default OFF',async()=>{
- const {UI_FLAGS,UI_PACK,packedUiDefines}=await import('../functions/_shared/phase12b-packed-config.mjs');
+test('PR158 PWA opt-in uses existing Phase12C pack without changing six UI switches or Phase12B',()=>{
+ 
  const flag='VITE_PWA_GOOGLE_SAME_ORIGIN';
- const previous=UI_FLAGS.filter(k=>k!==flag);
- const before=packedUiDefines({[UI_PACK]:JSON.stringify(previous)});
- const after=packedUiDefines({[UI_PACK]:JSON.stringify([...previous,flag])});
+ const previous=PHASE12C_UI_FLAGS.filter(k=>k!==flag);
+ const old={[UI_PACK]:JSON.stringify(UI_FLAGS.slice(0,11))};
+ const before=packedUiDefines({...old,[PHASE12C_UI_PACK]:JSON.stringify(previous)});
+ const after=packedUiDefines({...old,[PHASE12C_UI_PACK]:JSON.stringify([...previous,flag])});
  assert.equal(before['import.meta.env.'+flag],'"false"');
  assert.equal(after['import.meta.env.'+flag],'"true"');
- for(const k of previous)assert.equal(after['import.meta.env.'+k],before['import.meta.env.'+k]);
- assert.throws(()=>packedUiDefines({[UI_PACK]:JSON.stringify([...previous,flag]),[flag]:'false'}));
- assert.throws(()=>packedUiDefines({[UI_PACK]:JSON.stringify([...previous,flag,flag])}));
+ for(const k of [...previous,...UI_FLAGS])assert.equal(after['import.meta.env.'+k],before['import.meta.env.'+k]);
+ assert.throws(()=>packedUiDefines({[PHASE12C_UI_PACK]:JSON.stringify([...previous,flag]),[flag]:'false'}));
+ assert.throws(()=>packedUiDefines({[PHASE12C_UI_PACK]:JSON.stringify([...previous,flag,flag])}));
+ assert.throws(()=>packedUiDefines({[UI_PACK]:JSON.stringify([flag])}));
  assert.deepEqual(packedUiDefines({[flag]:'true'}),{});
+ const only={[PHASE12C_UI_PACK]:JSON.stringify(previous)};
+ const updated={...only,[PHASE12C_UI_PACK]:JSON.stringify([...previous,flag])};
+ assert.equal(Object.keys(only).length,Object.keys(updated).length);
 });

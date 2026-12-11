@@ -1,0 +1,152 @@
+# Canonical release configuration candidate — NOT APPROVED / DO NOT APPLY
+
+43 proposed Text + Secret names, excluding D1 binding and platform-injected variables. One temporary transfer reservation may bring the proposed list to 44. Actual dashboard count and platform deployment limits must be verified; hard ceiling 60, target <=55. This is a minimum-path proposal, not a proven parity configuration. Leave Preview untouched. Do not copy the entire Preview configuration or DEMO rows. No new services, feature expansion, or paid tier authorized.
+
+Target: exact canonical `duongtrcnhiem-test.pages.dev`, existing separate `AUTH_DB` -> operator-confirmed staging D1 (never `AUTH_DB_PREVIEW`). Current Firebase project is pinned to `duongtrcnhiem-staging`; it is shared with Preview, not a separate production Firebase project. Verify account/claim separation and Firebase credentials/authorized domain before proceeding. The canonical build flag is derived from `PHASE4_RELEASE_HOST_OPT_IN`, not a separate Vite variable. Keep release OFF until actual approval. OFF alone does not make old canonical routes safe: maintain Access restriction and verify deployed route behavior before any exposure.
+
+## Proposed configuration groups
+
+### core (7)
+
+| Name | Candidate value / evidence |
+|---|---|
+| `STAGING_AUTH_ENABLED` | `true` |
+| `FIREBASE_PROJECT_ID` | `duongtrcnhiem-staging` |
+| `FIREBASE_SERVICE_ACCOUNT_EMAIL` | `<reviewed signing identity>` |
+| `FIREBASE_PRIVATE_KEY` | `<secret>` |
+| `PHASE4_STAGING_HOSTNAME` | `duongtrcnhiem-test.pages.dev` |
+| `PHASE4_RELEASE_HOST_OPT_IN` | `false (true only after activation approval)` |
+| `VITE_FIREBASE_ENV` | `staging` |
+
+### student (3)
+
+| Name | Candidate value / evidence |
+|---|---|
+| `PHASE12_MANAGED_DEMO_ENABLED` | `true after verification` |
+| `PHASE12_MANAGED_DEMO_CONFIG` | `{"mode":"directory"}` |
+| `PHASE12_MANAGED_DEMO_API_KEY` | `<secret>` |
+
+### owner (11)
+
+| Name | Candidate value / evidence |
+|---|---|
+| `PHASE12B_OWNER_RUNTIME_CONFIG` | `see pack below` |
+| `PHASE8B_OWNER_AUTHORITY_MODE` | `draft-write-pilot` |
+| `PHASE8B_OWNER_CUTOVER_LOCK` | `locked` |
+| `PHASE8B_OWNER_CUTOVER_CHECKPOINT` | `<canonical checkpoint>` |
+| `PHASE12B_OWNER_CHECKPOINT_FLOOR` | `<independent canonical floor>` |
+| `PHASE8B_OWNER_LOOKUP_PROJECT_ID` | `duongtrcnhiem-staging` |
+| `PHASE8B_OWNER_LOOKUP_SERVICE_ACCOUNT_EMAIL` | `<separate reviewed reader>` |
+| `PHASE8B_OWNER_LOOKUP_PRIVATE_KEY` | `<secret distinct reader key>` |
+| `PHASE8B_OWNER_PROOF_KEY` | `<secret distinct canonical key>` |
+| `PHASE8B_OWNER_OBSERVER_CONSENT_KEY` | `<secret distinct canonical key>` |
+| `PHASE8B_OWNER_TRANSFER_PILOT_ENABLED` | `false` |
+
+### roles (4)
+
+| Name | Candidate value / evidence |
+|---|---|
+| `PHASE8B_GOOGLE_ADMIN_ROLE_ENABLED` | `true` |
+| `PHASE8B_GOOGLE_OBSERVER_MANAGEMENT_ENABLED` | `true` |
+| `PHASE8B_GOOGLE_ADMIN_INVITE_ENABLED` | `true` |
+| `PHASE8B_OWNER_NOMINATION_ENABLED` | `true` |
+
+### exam (11)
+
+| Name | Candidate value / evidence |
+|---|---|
+| `PHASE9_QUESTION_BANK_DRAFT_ENABLED` | `true` |
+| `PHASE9_EXAM_DRAFT_ENABLED` | `true` |
+| `PHASE9_EXAM_MANAGE_ENABLED` | `true` |
+| `PHASE9_EXAM_PUBLICATION_ENABLED` | `true` |
+| `PHASE9_STUDENT_CATALOG_ENABLED` | `true` |
+| `PHASE10_EXAM_SESSION_ENABLED` | `true` |
+| `PHASE10_EXAM_SUBMISSION_ENABLED` | `true` |
+| `PHASE10_EXAM_POLICY_ENABLED` | `true` |
+| `PHASE10_ADMIN_RESULTS_ENABLED` | `true` |
+| `PHASE6_ADMIN_DRAFTS_ENABLED` | `true` |
+| `PHASE12C_RUNTIME_CONFIG` | `see pack below` |
+
+### ui (7)
+
+| Name | Candidate value / evidence |
+|---|---|
+| `VITE_PHASE12B_UI_CONFIG` | `see pack below` |
+| `VITE_PHASE12C_UI_CONFIG` | `see pack below` |
+| `VITE_PHASE11_SHELL_UI` | `true` |
+| `VITE_PHASE11_ADMIN_UI` | `true` |
+| `VITE_PHASE11_STUDENT_UI` | `true` |
+| `VITE_PHASE11_DARK_MODE_UI` | `true` |
+| `VITE_PHASE6F_PWA_PREVIEW_UI` | `true` |
+
+## Existing allowlisted packs
+
+### PHASE12B_OWNER_RUNTIME_CONFIG
+
+```json
+[
+  "PHASE7_PREVIEW_SCHEMA_PREFLIGHT_ENABLED",
+  "PHASE8B_OWNER_DRAFT_WRITE_ENABLED",
+  "PHASE8B_OWNER_DIRECTORY_RESULTS_ENABLED",
+  "PHASE8B_OWNER_DEMO_MUTATIONS_ENABLED",
+  "PHASE8B_OWNER_PUBLISH_ENABLED",
+  "PHASE8B_OWNER_OBSERVER_MANAGEMENT_PILOT_ENABLED",
+  "PHASE8B_OWNER_INVITE_TENURE_PILOT_ENABLED",
+  "PHASE8B_OWNER_ROLE_DISCOVERY_PILOT_ENABLED",
+  "PHASE8B_OWNER_OBSERVER_APPROVAL_PILOT_ENABLED",
+  "PHASE8B_OWNER_NOMINATION_TENURE_PILOT_ENABLED"
+]
+```
+
+### VITE_PHASE12B_UI_CONFIG
+
+```json
+[
+  "VITE_PHASE9_STUDENT_CATALOG_UI",
+  "VITE_PHASE9_QUESTION_BANK_IMPORT_UI",
+  "VITE_PHASE9_QUESTION_BANK_DRAFT_UI",
+  "VITE_PHASE9_EXAM_PREVIEW_UI",
+  "VITE_PHASE9_EXAM_DRAFT_UI",
+  "VITE_PHASE9_EXAM_MANAGE_UI",
+  "VITE_PHASE9_EXAM_PUBLICATION_UI",
+  "VITE_PHASE10_EXAM_SESSION_UI",
+  "VITE_PHASE10_EXAM_SUBMISSION_UI",
+  "VITE_PHASE10_ADMIN_RESULTS_UI",
+  "VITE_PHASE10_EXAM_POLICY_UI",
+  "VITE_PHASE12B_OWNER_WORKSPACE_UI",
+  "VITE_PHASE12B_OWNER_ADMIN_UI",
+  "VITE_PHASE12B_OWNER_ACCOUNTS_UI",
+  "VITE_PHASE12B_OWNER_ROLES_UI",
+  "VITE_PHASE12B_OWNER_TRANSFER_UI"
+]
+```
+
+### PHASE12C_RUNTIME_CONFIG
+
+```json
+[
+  "PHASE12C_HISTORY_PAGE_ENABLED",
+  "PHASE12C_STUDENT_CATALOG_PAGE_ENABLED"
+]
+```
+
+### VITE_PHASE12C_UI_CONFIG
+
+```json
+[
+  "VITE_PHASE12C_STUDENT_HISTORY_UI",
+  "VITE_PHASE12C_STUDENT_CATALOG_UI"
+]
+```
+
+Do not mix contradictory individual values with packed values. Omit old Preview opt-in, old legacy UI flags, synthetic unit-account flag, same-origin Google PWA flag and transfer reservation at baseline. The transfer flag remains false until independently authorized, exact reservation and recovery evidence. No keys, tokens or checkpoint values in Git or chat.
+
+## Remaining blockers and approval gates
+
+- CI #1163 failed two stale source assertions in nomination UI after intentional exact-host release changes. Fix assertions to verify release explicitly disables legacy nomination entry and Safari copies only the fixed allowlisted URL; retain existing no-token isolation assertions. Re-run exact-head full CI.
+- Important parity gap: current locked Owner UI does not pass Phase12C admin history/range/publication history/lookup flags to panels; transport lacks those actions, and backend rejects results-range/publication-page/publication-get in pilot mode. Do not claim these admin features are available by enabling flags. Do not silently remove from agreed scope; operator must decide whether limited first release is acceptable or existing-feature compatibility is required. Proposed packs deliberately leave those unavailable admin flags OFF; student pagination is retained. Existing Owner modal is not the same as the legacy Phase11 admin shell. Managed account creation/password reset remain private operator Firebase/D1 steps, not in-app. Capacity and list limits unchanged.
+- Verify D1 target schema against locally replayed 25-table candidate, fresh backups and restore/count evidence. Separate explicit approval for remote schema, bootstrap and managed account provisioning. No copying Preview history/credentials. Derive independent canonical checkpoint/journal and retain anchor separately. Verify exact Owner identity and provider permissions without exporting secrets.
+- Confirm release host OAuth authorized domain, actual Access restriction, correct build/root base, exact target bindings, no conflict in packs, actual variable count <=60. Fresh candidate deployment behind Access only after approval; no automatic Production branch switch.
+- Minimal actual acceptance: Owner Google desktop/Safari, student account login/PWA, question import, save/publish, start/save/submit/score/history, account lock/unlock and two-account separation, Owner transfer rehearsal/receipt if needed, offline reconnect and logout. Direct Admin PWA deferred. Confirm rollback to known protected build without resetting authority or losing data.
+
+NO_GO until exact CI, actual environment evidence, and explicit operator decision on parity/acceptance. This document contains no secrets and no remote operations.

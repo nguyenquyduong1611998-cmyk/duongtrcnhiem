@@ -14,7 +14,7 @@ test('default off and exact Preview host; bootstrap Owner guard on mount and act
  assert.match(owner,/if\(!allowed\(\)\)return null/);
  const app=read('src/App.tsx');
  const unwrappedApp=app.replace(/<\/?Phase11AdminGroup\b[^>]*>/g,'');
- assert.match(app,/ownerNominationEnabled=\{directGoogleAdminEnabled&&isOwnerNominationUiEnabled\(\)\}/);
+ assert.match(app,/ownerNominationEnabled=\{directGoogleAdminEnabled&&!releaseUi&&isOwnerNominationUiEnabled\(\)\}/);
  assert.match(unwrappedApp,/adminAccessAllowed && firebaseUser && firebaseUser.uid===BOOTSTRAPPED_ADMIN_UID && isOwnerNominationUiEnabled\(\) && \(\s*<Phase8bOwnerNominationPanel/);
 });
 test('consent only; request has exact fixed route and checks current user and no authority in response',()=>{
@@ -55,7 +55,10 @@ test('iOS standalone uses existing fixed-URL Safari help; no popup or input cred
  assert.match(candidate,/if\(needsPreviewSafariNow\(IS_FIREBASE_STAGING\)\)return <Phase8bSafariGoogleHelp purpose="nomination"\/>/);
  const help=read('src/components/Phase8bSafariGoogleHelp.tsx');
  assert.match(help,/purpose==='nomination'\?'chọn Bạn có đề cử tiếp nhận Owner\?/);
- assert.match(help,/navigator.clipboard.writeText\(PREVIEW_SAFARI_URL\)/);
+ assert.match(help,/const safariUrl=safariHandoffUrl\(/);
+ assert.match(help,/navigator.clipboard.writeText\(safariUrl\)/);
+ assert.match(help,/readOnly value=\{safariUrl\}/);
+ assert.doesNotMatch(help,/getIdToken|signInWithCustomToken|localStorage|sessionStorage|window\.open|location\.assign|postMessage|fetch\(/);
  assert.match(help,/Phiên Google không tự chuyển về PWA/);
 });
 

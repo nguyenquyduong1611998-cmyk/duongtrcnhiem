@@ -8,6 +8,7 @@ const IMMUTABLE_ASSET=/^\/assets\/[A-Za-z0-9_./-]+-[A-Za-z0-9_-]{8,}\.(?:js|css|
 
 // Static, identity-free notice. Constructed only on failed navigation fetch.
 // Never cache navigation, authenticated HTML, exam data or credentials.
+const RELEASE_ORIGIN='https://duongtrcnhiem-test.pages.dev';
 const OFFLINE_NOTICE=`<!doctype html>
 <html lang="vi">
 <head>
@@ -21,7 +22,7 @@ main{width:min(100%,430px);background:#fff;border:1px solid #dde3dc;border-radiu
 h1{font-size:1.5rem;margin:0 0 10px}p{margin:10px 0;color:#44574a}.brand{font-weight:800;letter-spacing:.08em;color:#1f4d36;font-size:.9rem;margin-bottom:20px}
 </style>
 </head>
-<body><main><div class="brand">TIỂU ĐOÀN 3 — DEMO</div>
+<body><main><div class="brand">TIỂU ĐOÀN 3${self.location.origin===RELEASE_ORIGIN?'':' — DEMO'}</div>
 <h1>Bạn đang ngoại tuyến</h1>
 <p>Hãy bật Wi-Fi hoặc dữ liệu di động, sau đó mở lại ứng dụng để tiếp tục.</p>
 <p>Không thể làm bài, nộp bài hoặc xem điểm khi mất kết nối.</p>

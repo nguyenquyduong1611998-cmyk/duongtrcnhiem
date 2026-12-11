@@ -1,10 +1,9 @@
-import {isCanonicalReleaseUiHost,RELEASE_UI_HOST} from '../utils/releaseUiHost.mjs';
 import {useRef,useState} from 'react';
-import {PREVIEW_SAFARI_URL,IOS_GOOGLE_AUTH_MESSAGE} from '../utils/phase8bIosGoogleAuth';
+import {PREVIEW_SAFARI_URL,IOS_GOOGLE_AUTH_MESSAGE,safariHandoffUrl} from '../utils/phase8bIosGoogleAuth';
 
 // Explicit manual Safari handoff: no token, invitation code, UID or session transfer.
 export function Phase8bSafariGoogleHelp({purpose}:{purpose:'admin'|'observer'|'nomination'|'owner-workspace'}){
-  const safariUrl=typeof window!=='undefined'&&isCanonicalReleaseUiHost(window.location.hostname)?'https://'+RELEASE_UI_HOST+'/':PREVIEW_SAFARI_URL;
+  const safariUrl=safariHandoffUrl(typeof window==='undefined'?'':window.location.hostname);
   const field=useRef<HTMLInputElement>(null);
   const [notice,setNotice]=useState('');
   const copy=async()=>{
@@ -19,7 +18,7 @@ export function Phase8bSafariGoogleHelp({purpose}:{purpose:'admin'|'observer'|'n
   return <section className="rounded-lg border border-[#DDE3DC] bg-[#F3F8F4] p-3 space-y-2 text-left">
     <h3 className="text-sm font-semibold">Xác minh Google qua Safari (iPhone/iPad)</h3>
     <p className="text-xs">{safariUrl===PREVIEW_SAFARI_URL?IOS_GOOGLE_AUTH_MESSAGE:'Hãy mở Safari thông thường và truy cập địa chỉ website để xác minh Google.'}</p>
-    <input ref={field} aria-label="Địa chỉ Preview để mở Safari" readOnly value={safariUrl}
+    <input ref={field} aria-label={safariUrl===PREVIEW_SAFARI_URL?"Địa chỉ Preview để mở Safari":"Địa chỉ website để mở Safari"} readOnly value={safariUrl}
       className="w-full rounded border bg-white px-2 py-2 text-xs" onFocus={e=>e.currentTarget.select()}/>
     <button type="button" onClick={()=>void copy()} className="rounded border border-[#1F4D36] px-3 py-2 text-xs font-semibold">Sao chép địa chỉ Safari</button>
     <p className="text-xs">Mở ứng dụng Safari từ màn hình chính (không dùng tab riêng tư), dán địa chỉ trên và {purpose==='owner-workspace'?'chọn Xác minh vai trò Owner/Observer.':purpose==='admin'?'chọn Đăng nhập Google Admin.':purpose==='nomination'?'chọn Bạn có đề cử tiếp nhận Owner? để xác minh Google và đồng ý tiếp nhận.':'chọn Bạn có lời mời quản trị? để nhận lời mời hoặc kiểm tra vai trò.'}</p>

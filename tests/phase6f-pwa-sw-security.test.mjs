@@ -7,7 +7,8 @@ import {runInNewContext} from 'node:vm';
 
 const script=readFileSync('public/phase6f-preview-sw.js','utf8');
 const origin='https://feature-staging-demo-quiz-pi.duongtrcnhiem-test.pages.dev';
-function harness(){
+function harness(originOverride=origin){
+  const origin=originOverride;
   const listeners=new Map();
   const stored=new Map();
   const cacheOps=[];
@@ -154,4 +155,14 @@ test('manifest declares installable shell but SW never provides fake offline exa
   assert.match(script,/new Response\s*\(OFFLINE_NOTICE/);
   assert.doesNotMatch(script,/caches\s*\.\s*open\s*\(\s*['"](?:api|answers|grades)/);
   assert.doesNotMatch(script,/localStorage|indexedDB|Bearer|firebase_uid|answers_json/i);
+});
+
+test('canonical offline notice is identity-free and uses same no-cache boundaries',async()=>{
+ const h=harness('https://duongtrcnhiem-test.pages.dev');h.setOffline(true);
+ const reply=await h.eventFor('/',{mode:'navigate'});assert.equal(reply.status,503);assert.match(reply.headers.get('cache-control'),/no-store/);
+ const html=await reply.text();assert.match(html,/Bạn đang ngoại tuyến/);assert.doesNotMatch(html,/— DEMO|<script|<form/);
+ for(const path of ['/api/phase10/session','/__/auth/iframe','/phase6f-release.webmanifest'])assert.equal(h.eventFor(path),undefined);
+ assert.equal(h.cacheOps.length,0);assert.equal(h.stored.size,0);
+ const m=JSON.parse(readFileSync('public/phase6f-release.webmanifest','utf8'));
+ assert.equal(m.display,'standalone');assert.equal(m.start_url,'/');assert.equal(m.scope,'/');assert.doesNotMatch(m.name,/DEMO/);
 });

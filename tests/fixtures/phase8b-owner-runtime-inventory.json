@@ -334,7 +334,7 @@
     "public/assets/aistudio/image_d37119e8.png": "a6c8758d8deec9de88d079389d69929b01fe3912",
     "public/assets/aistudio/image_eff2b4ed.png": "0a99307dd9b6f455ef69976143244724b99753f9",
     "public/phase6f-preview-icon.svg": "91aa25678596aebee2a81d286a8a47bedb4012c5",
-    "public/phase6f-preview-sw.js": "75cff9d14ad48a01d4317d55078ad47bb36759b3",
+    "public/phase6f-preview-sw.js": "5ddc34f79b3d9c83c241ba05a359ca802216e9ef",
     "public/phase6f-preview.webmanifest": "e00b83cc2a642e6b222414036938b29f041afbc9",
     "scripts/phase12b-owner-checkpoint-history.mjs": "a18501cd960c7e40d0a23dbf8bd2119eddb5dd4d",
     "scripts/phase12b-owner-checkpoint-journal.mjs": "06681d93cfd54228f48b6857d2b7f86e517b7df1",
@@ -409,7 +409,7 @@
     "src/components/Phase8bGoogleInvitePanel.tsx": "c5a2d2300c91961cfbd0ac9cbbb0bafbd3623024",
     "src/components/Phase8bObserverManagementPanel.tsx": "151780f714851964852ad77185983dde53603a89",
     "src/components/Phase8bOwnerNominationPanel.tsx": "d3d0a0dfb502ffece00ddb50f673435c17d76150",
-    "src/components/Phase8bSafariGoogleHelp.tsx": "e762d9a853a2d43c7b144acd64022bc30aba71a1",
+    "src/components/Phase8bSafariGoogleHelp.tsx": "3bc5dd78de47ae9a74bbe5221cb73d7ede852e9c",
     "src/components/Phase9ExamDraftPanel.tsx": "725b2a06c54cc0fb9cecfc5168253fa5c1a55352",
     "src/components/Phase9ExamPreviewPanel.tsx": "2aaba3e99303c21e1923d1e2c692845019329b26",
     "src/components/Phase9ExamPublicationPanel.tsx": "1ac52f6232e71c6ac94682e29a6958d135b692b0",
@@ -446,14 +446,14 @@
     "src/utils/phase6ExamTime.ts": "2d121cf7ee479bd315669b24bee7ec079fa60f49",
     "src/utils/phase6Results.ts": "d01d2d157d965b20c2bf17d0f6635763824a911a",
     "src/utils/phase6StudentExam.ts": "59566a51d5138a0903f407063be63edb623e8570",
-    "src/utils/phase6fPreviewPwa.ts": "a9e4c3f32db3b73ce1bfaedbb711434254adf5ef",
+    "src/utils/phase6fPreviewPwa.ts": "65c396f903d8045befb49874959e09b73a7b188f",
     "src/utils/phase7HistoryReadGate.ts": "556f2897e219be507a8a6a8cd3133f28879a0a2b",
     "src/utils/phase7PreviewPreflight.ts": "d6f07e138bc40e1f464022944cbdb6bb1786fbdd",
     "src/utils/phase7SessionRefresh.ts": "e4f40ceba3ea668c0fa757358843d743dcec6a6a",
     "src/utils/phase8aDemoSession.ts": "4d77452c0739fd9a830434f63dabdd2fe49e9b44",
     "src/utils/phase8aDirectGoogleAdmin.ts": "79b11be820b75d7d125b24f487b5ced624150a74",
     "src/utils/phase8aPreviewSession.ts": "2077a27bfae8c647a03ba8bb92e1b5372e5193cd",
-    "src/utils/phase8bIosGoogleAuth.ts": "e2f6064b74df342f379751bea25a0c53b61d913c",
+    "src/utils/phase8bIosGoogleAuth.ts": "9345d1ca3a09319edb067e9f352556c183e501ca",
     "src/utils/phase8bLegacyFirestorePause.ts": "654df9a0a6b47d8291551341c94975492a1cfdb3",
     "src/utils/phase8bPreviewStudentSession.ts": "f173ec43516600647560a74c6676b5079c84b60c",
     "src/utils/phase9ExamDraftClient.mjs": "4e6a89187ec78717d400d7cd67423dc64cd250d8",
@@ -471,6 +471,7 @@
     "tsconfig.json": "fca23493e5d16909e0185dde78d031c7edc0180f",
     "vite.config.ts": "4b061baf427c9b3d6ccecfffbec0ab53d8555a0e",
     "functions/__/[[path]].js": "f924d69232ead755ffef0c3104105d90098d38c0",
-    "src/utils/releaseUiHost.mjs": "60c5ad4664759c1fd41ffea0cc8022b4f80f9e93"
+    "src/utils/releaseUiHost.mjs": "60c5ad4664759c1fd41ffea0cc8022b4f80f9e93",
+    "public/phase6f-release.webmanifest": "4e8e89a60dabeefbf0c824ad531059851ea3dbe6"
   }
 }

@@ -70,7 +70,7 @@
       "principal": "student-credential",
       "effect": "write",
       "actions": "login and failure counter",
-      "gate": "preserve credential/version fences and counter isolation"
+      "gate": "preserve credential/version fences and counter isolation; draft release opt-in exact canonical host and isolated AUTH_DB, managed directory only, versioned release-scoped token; Preview unchanged"
     },
     {
       "path": "functions/api/auth/student/session.js",
@@ -78,7 +78,7 @@
       "principal": "student-token",
       "effect": "read",
       "actions": "active session",
-      "gate": "preserve verified active student and version"
+      "gate": "preserve verified active student and version; draft release opt-in scoped token, managed marker and positive matching version required"
     },
     {
       "path": "functions/api/auth/student/unit-change-password.js",
@@ -254,14 +254,14 @@
     "firestore.rules": "83623b4adcc5271d2d0f39b644c6f9b558ab54b3",
     "firestore.rules.test.ts": "7b9c86ca1b953ceaeab9cebda58624631339ff9b",
     "firestore.staging.rules": "efe1cbc3113bb1f0f149537cf9da4717569107bd",
-    "functions/_shared/auth.mjs": "7c012ed44c557abcde07dc70a46bbba6138a0999",
+    "functions/_shared/auth.mjs": "23326772314e3a2fb41aa267beed91221820d2d3",
     "functions/_shared/demo-quiz-token.mjs": "3ac02d2b633c8e417e357e595e054c0e4c78e8a7",
     "functions/_shared/login-failure-counter.mjs": "3d65d551d11a2c09b2d4154216b190cacbda7b10",
     "functions/_shared/phase10-admin-results.mjs": "f4ecaf0c3f5c5980d56a56264ac076e83f6e3e46",
     "functions/_shared/phase10-exam-policy.mjs": "5a60501195e40c070e37654499d11ae21e03559f",
     "functions/_shared/phase10-exam-session.mjs": "f72075eba0b31157b6c5722dafcf8e1b3fdd67f6",
     "functions/_shared/phase12b-packed-config.mjs": "301c44b4c3ad90889d775f5e2ad3e65951c03480",
-    "functions/_shared/phase4-host-guard.mjs": "72d31e6c77fae2a4bab1beb6eff6eefb36ed533b",
+    "functions/_shared/phase4-host-guard.mjs": "c1ac78ea66878b13c03f82f86bd86b2992cdbb39",
     "functions/_shared/phase4-staging-preflight.mjs": "e0b834c245a80860a15ed0411dbe20aa54352c27",
     "functions/_shared/phase5-public-content.mjs": "820785ee0741555a6136bf23110f296dd9031fab",
     "functions/_shared/phase5-readonly-topics.mjs": "f17bf3421ea4b40d3efe0fe07c8f7bfd0032d5d1",
@@ -293,7 +293,7 @@
     "functions/_shared/phase9-exam-publication.mjs": "ed0ad0752b509a897c5ee7ed03d0586ba0f22cb0",
     "functions/_shared/phase9-question-bank-draft.mjs": "8a26b8c1dce3d4be60ab36b2a33879bf21bc9242",
     "functions/_shared/staging-db-binding.mjs": "2fe938628f44d3cb556126d84d701def59e30193",
-    "functions/_shared/synthetic-quiz.mjs": "3a99ff3a02d82709f182ddbfea7dea56602e35ad",
+    "functions/_shared/synthetic-quiz.mjs": "2bfc8bd5e9dfff86cc179cde55ba4b1591a7e217",
     "functions/api/auth/admin/demo.js": "2bce94cf2a2b57d6bd4779ebba1ebeb19815d88c",
     "functions/api/auth/admin/preview-invite.js": "ac3f104a269471b7883084e26a394965e7d4fb45",
     "functions/api/auth/admin/preview-observers.js": "06a59b2b4a53f8e7051f06b02e763b4e978d2fd3",
@@ -301,8 +301,8 @@
     "functions/api/auth/admin/preview-role.js": "be67773d834fe1aabd9c216cc751d4a4124a5f33",
     "functions/api/auth/admin/unit-accounts.js": "037124caf2a7f0239b4a5dd0bdd8ea666dee3de3",
     "functions/api/auth/status.js": "0b72761e44e60ee51c3da04ec0b39fe857b1f25b",
-    "functions/api/auth/student/login.js": "85e59105ae12050444d4e7afbc620b6cbf53c63d",
-    "functions/api/auth/student/session.js": "39b46ee6f8bb5027e3f2b03a8f37d54f962a56b1",
+    "functions/api/auth/student/login.js": "a9a2ba321f2aa9a85d90bfbdfee8fa3e9c9c7393",
+    "functions/api/auth/student/session.js": "431e5f7abb3e7d19f24dd426726e72216adcd7cc",
     "functions/api/auth/student/unit-change-password.js": "306764707c427cc2ed61ff3a4497b1ca7be87897",
     "functions/api/auth/student/unit-verify.js": "80dd0f8db7e9d0a1a2dcf683b4f5d8022a3d7350",
     "functions/api/demo-quiz/admin.js": "c51e5533185440d6eca137afa3af279e77c3e1a7",

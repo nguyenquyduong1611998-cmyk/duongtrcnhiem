@@ -71,17 +71,18 @@ export async function handlePhase9StudentCatalogPage(db,identity,data){
  const publications=rows.slice(0,50).map(({withdrawnAt,policy,...x})=>x),last=publications.at(-1);
  return json({publications,nextCursor:rows.length>50?{publishedAt:last.publishedAt,publicationId:last.publicationId}:null});
 }
-export async function handlePhase9Publication(db,data,configuredEnabled=false,fence){
- return withOwnerDraftFence(fence,scope=>handle(db,data,configuredEnabled,scope));
+export async function handlePhase9Publication(db,data,configuredEnabled=false,fence,release=false){
+ return withOwnerDraftFence(fence,scope=>handle(db,data,configuredEnabled,scope,release));
 }
-async function handle(db,data,configuredEnabled,scope){
+async function handle(db,data,configuredEnabled,scope,release){
  if(data?.action==='publication-page')return publicationPage(db,data,scope);
  // PR152: bounded exact primary-key lookup, not a scan of publication history.
  // The route restricts this to fixed Admin; never admit the locked Owner pilot here.
  if(data?.action==='publication-get'){
-  if(scope)return missing();
+  if(scope&&!release)return missing();
+  if(release&&!scope)return missing();
   if(!exact(data,'action,publicationId')||!pubOK(data.publicationId))return invalid();
-  const row=await read(db,data.publicationId,null);
+  const row=await read(db,data.publicationId,scope);
   if(row===null)return json({error:'PUBLICATION_NOT_FOUND'},404);
   const out=summary(row);
   return out&&out.publicationId===data.publicationId?json({publication:out}):failSafe();

@@ -1135,7 +1135,8 @@ test('retained cutover lock or checkpoint prevents legacy fallback at all 15 act
   assert.equal(packedUiDefines({[UI_PACK]:JSON.stringify(current),[current[0]]:'true'})['import.meta.env.'+current[0]],'"true"');
   const config=readFileSync('vite.config.ts','utf8');
   assert.match(config,/packedUiDefines\(loadEnv\(mode, process\.cwd\(\), 'VITE_'\)\)/);
-  assert.match(config,/define: uiDefines/);
+  assert.match(config,/const release=loadEnv\(mode, process\.cwd\(\), 'PHASE4_RELEASE_HOST_OPT_IN'\)\.PHASE4_RELEASE_HOST_OPT_IN==='true';/);
+  assert.match(config,/define: \{\.\.\.uiDefines,'import\.meta\.env\.VITE_RELEASE_HOST_OPT_IN':JSON\.stringify\(release\?'true':'false'\)\}/);
  });
  test('PR139 packed-only prepare does not bypass independent transfer pilot or reservation',async()=>{
   const f=await lockedFixture();try{
@@ -1166,4 +1167,228 @@ test('PR158 PWA opt-in uses existing Phase12C pack without changing six UI switc
  const only={[PHASE12C_UI_PACK]:JSON.stringify(previous)};
  const updated={...only,[PHASE12C_UI_PACK]:JSON.stringify([...previous,flag])};
  assert.equal(Object.keys(only).length,Object.keys(updated).length);
+});
+
+test('release Owner runtime requires independent floor, locked mode and canonical-only binding; proof cannot cross hosts',async()=>{
+ const {approvedOwnerRuntimeHost,PHASE4_PINNED_STAGING_HOST:canonical}=await import('../functions/_shared/phase4-host-guard.mjs');
+ const {issueRuntimeDiagnosticProof,verifyRuntimeDiagnosticProof}=await import('../functions/_shared/phase8b-owner-runtime-proof.mjs');
+ const {readCutoverAuthority}=await import('../functions/_shared/phase8b-owner-cutover-lock.mjs');
+ const {createHash}=await import('node:crypto');
+ const changedAt=now-100;
+ const checkpointFor=host=>[1,ADMIN_UID,changedAt,createHash('sha256').update(JSON.stringify(['preview-owner-cutover-checkpoint-v1',PROJECT_ID,host,ADMIN_UID,1,changedAt,[]])).digest('hex')].join(':');
+ const db={prepare(){return {async all(){return {success:true,results:[{singleton_id:1,owner_uid:ADMIN_UID,authority_epoch:1,changed_at:changedAt,operation_id:null,nomination_id:null}]}}}}};
+ const checkpoint=checkpointFor(canonical),previewCheckpoint=checkpointFor(HOST);
+ const env={AUTH_DB:db,PHASE4_STAGING_HOSTNAME:canonical,PHASE4_RELEASE_HOST_OPT_IN:'true',PHASE8B_OWNER_AUTHORITY_MODE:'draft-write-pilot',PHASE8B_OWNER_DRAFT_WRITE_ENABLED:'true',PHASE8B_OWNER_CUTOVER_LOCK:'locked',PHASE8B_OWNER_CUTOVER_CHECKPOINT:checkpoint,PHASE12B_OWNER_CHECKPOINT_FLOOR:checkpoint,PHASE7_PREVIEW_SCHEMA_PREFLIGHT_ENABLED:'true',PHASE8B_OWNER_PROOF_KEY:Buffer.from(Array.from({length:32},(_,i)=>i+1)).toString('base64url')};
+ const releaseReq=new Request('https://'+canonical+'/api/phase7/preflight'),previewReq=new Request('https://'+HOST+'/api/phase7/preflight');
+ const previewEnv={...env,AUTH_DB_PREVIEW:db,PHASE4_STAGING_HOSTNAME:HOST,PHASE4_PREVIEW_HOST_OPT_IN:'true',PHASE4_RELEASE_HOST_OPT_IN:undefined,PHASE8B_OWNER_CUTOVER_CHECKPOINT:previewCheckpoint,PHASE12B_OWNER_CHECKPOINT_FLOOR:previewCheckpoint};
+ assert.equal(approvedOwnerRuntimeHost(releaseReq,env),canonical);
+ assert.equal(approvedOwnerRuntimeHost(previewReq,previewEnv),HOST);
+ for(const patch of [{PHASE12B_OWNER_CHECKPOINT_FLOOR:undefined},{PHASE8B_OWNER_CUTOVER_LOCK:'off'},{AUTH_DB_PREVIEW:db},{PHASE4_RELEASE_HOST_OPT_IN:'false'},{PHASE8B_OWNER_AUTHORITY_MODE:'diagnostic'}])assert.equal(approvedOwnerRuntimeHost(releaseReq,{...env,...patch}),null);
+ assert.equal(legacyOwnerRoutesAllowed({PHASE4_RELEASE_HOST_OPT_IN:'true'}),false);
+ assert.ok(await readCutoverAuthority(releaseReq,env,db));
+ assert.equal(await readCutoverAuthority(releaseReq,{...env,PHASE8B_OWNER_CUTOVER_CHECKPOINT:previewCheckpoint,PHASE12B_OWNER_CHECKPOINT_FLOOR:previewCheckpoint},db),null);
+ assert.equal(await readCutoverAuthority(releaseReq,env,{...db}),null);
+ const t=Math.floor(Date.now()/1000),context={authorityGranted:false,revocationCheck:'verified',uid:ADMIN_UID,authorityEpoch:1,changedAt,authTime:t-10,tokenExp:t+100,verifiedAt:t,startedAt:t,token:root};
+ const proof=await issueRuntimeDiagnosticProof(releaseReq,env,context);
+ assert.ok(proof);assert.ok(await verifyRuntimeDiagnosticProof(releaseReq,env,proof.proof,context));
+ assert.equal(await verifyRuntimeDiagnosticProof(previewReq,previewEnv,proof.proof,context),null);
+ const previewProof=await issueRuntimeDiagnosticProof(previewReq,previewEnv,context);
+ assert.ok(previewProof);assert.equal(await verifyRuntimeDiagnosticProof(releaseReq,env,previewProof.proof,context),null);
+});
+
+
+test('release existing question bank and exam HTTP use canonical locked Owner proof and isolated D1',async()=>{
+ const f=await lockedFixture();try{
+  const {PHASE4_PINNED_STAGING_HOST:canonical}=await import('../functions/_shared/phase4-host-guard.mjs');
+  const {createHash}=await import('node:crypto');
+  const changed=now-100;
+  const checkpoint=[1,ADMIN_UID,changed,createHash('sha256').update(JSON.stringify(['preview-owner-cutover-checkpoint-v1',PROJECT_ID,canonical,ADMIN_UID,1,changed,[]])).digest('hex')].join(':');
+  /** @type {Record<string,unknown>} */
+  const config={AUTH_DB:f.env.AUTH_DB_PREVIEW,AUTH_DB_PREVIEW:undefined,PHASE4_STAGING_HOSTNAME:canonical,PHASE4_PREVIEW_HOST_OPT_IN:undefined,PHASE4_RELEASE_HOST_OPT_IN:'true',PHASE8B_OWNER_CUTOVER_CHECKPOINT:checkpoint,PHASE12B_OWNER_CHECKPOINT_FLOOR:checkpoint};
+  const previewProof=await f.mint(root,ADMIN_UID);
+  f.account(ADMIN_UID);const issued=await f.call(phase7Route,root,{action:'issue-locked-owner-proof'},config,canonical);
+  assert.equal(issued.status,200);
+  const {proof}=await issued.json();
+  const before=f.snapshot();
+  for(const [path,action] of [[bankRoute,'load'],[examRoute,'list'],[examRoute,'publication-list'],[examRoute,'results-list']]){
+   const payload={action,proof};
+   f.account(ADMIN_UID);assert.equal((await f.call(path,root,payload,config,canonical)).status,200,path+' '+action);
+   for(const patch of [{PHASE4_RELEASE_HOST_OPT_IN:'false'},{AUTH_DB_PREVIEW:f.env.AUTH_DB_PREVIEW},{PHASE12B_OWNER_CHECKPOINT_FLOOR:undefined}]){
+    f.account(ADMIN_UID);assert.equal((await f.call(path,root,payload,{...config,...patch},canonical)).status,404);
+   }
+   f.account(ADMIN_UID);assert.equal((await f.call(path,root,{action,proof:previewProof},config,canonical)).status,403);
+   f.account(observer);assert.equal((await f.call(path,obs,payload,config,canonical)).status,403);
+   f.account(ADMIN_UID);assert.equal((await f.call(path,root,payload,config,'other.'+canonical)).status,404);
+  }
+  assert.deepEqual(f.snapshot(),before);
+  f.account(ADMIN_UID);const saved=await f.call(bankRoute,root,{action:'save',version:0,questions:[],synthetic:true,proof},config,canonical);
+  assert.equal(saved.status,200);assert.equal((await saved.json()).version,1);
+  assert.equal(f.sqlite.prepare('SELECT version FROM phase9_question_bank_draft WHERE singleton_id=1').get().version,1);
+  assert.equal(f.counts().wrong,0);
+ }finally{lookupMock=null;f.sqlite.close();}
+});
+
+test('release existing role and Observer invite routes preserve locked authority and isolated candidate consent',async()=>{
+ const f=await lockedFixture();try{
+  const {PHASE4_PINNED_STAGING_HOST:canonical}=await import('../functions/_shared/phase4-host-guard.mjs');
+  const {createHash}=await import('node:crypto');
+  const changed=now-100;
+  const checkpoint=[1,ADMIN_UID,changed,createHash('sha256').update(JSON.stringify(['preview-owner-cutover-checkpoint-v1',PROJECT_ID,canonical,ADMIN_UID,1,changed,[]])).digest('hex')].join(':');
+  /** @type {Record<string,unknown>} */
+  const config={AUTH_DB:f.env.AUTH_DB_PREVIEW,AUTH_DB_PREVIEW:undefined,PHASE4_STAGING_HOSTNAME:canonical,PHASE4_PREVIEW_HOST_OPT_IN:undefined,PHASE4_RELEASE_HOST_OPT_IN:'true',PHASE8B_OWNER_CUTOVER_CHECKPOINT:checkpoint,PHASE12B_OWNER_CHECKPOINT_FLOOR:checkpoint,PHASE8B_OWNER_OBSERVER_APPROVAL_PILOT_ENABLED:'true',PHASE8B_OWNER_OBSERVER_CONSENT_KEY:Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64url')};
+  f.account(ADMIN_UID);const issued=await f.call(phase7Route,root,{action:'issue-locked-owner-proof'},config,canonical);
+  assert.equal(issued.status,200);const {proof}=await issued.json();
+  const before=f.snapshot();
+  f.account(ADMIN_UID);const role=await f.call(roleRoute,root,{action:'inspect-locked-role'},config,canonical);
+  assert.equal(role.status,200);assert.equal((await role.json()).role,'owner');
+  f.account(ADMIN_UID);assert.equal((await f.call(observerRoute136,root,{action:'list',afterUid:'',proof},config,canonical)).status,200);
+  for(const [path,body] of [[roleRoute,{action:'inspect-locked-role'}],[observerRoute136,{action:'list',afterUid:'',proof}],[inviteRoute136,{action:'create',email:observerEmail136,proof}]]){
+   for(const patch of [{PHASE4_RELEASE_HOST_OPT_IN:'false'},{AUTH_DB_PREVIEW:f.env.AUTH_DB_PREVIEW},{PHASE12B_OWNER_CHECKPOINT_FLOOR:undefined}]){
+    f.account(ADMIN_UID);assert.equal((await f.call(path,root,body,{...config,...patch},canonical)).status,404);
+   }
+   f.account(ADMIN_UID);assert.equal((await f.call(path,root,body,config,'other.'+canonical)).status,404);
+  }
+  assert.deepEqual(f.snapshot(),before);
+  f.account(ADMIN_UID);const created=await f.call(inviteRoute136,root,{action:'create',email:observerEmail136,proof},config,canonical);
+  assert.equal(created.status,200);const n=await created.json();
+  const jwt=await token(observer,{email:observerEmail136});
+  const candidate={inviteId:n.inviteId,code:n.code,tenure:n.tenure};
+  f.account(observer,{email:observerEmail136});
+  assert.equal((await f.call(inviteRoute136,jwt,{action:'accept-locked',...candidate},config,canonical)).status,200);
+  assert.equal(f.sqlite.prepare('SELECT count(*) n FROM preview_google_admin_roles').get().n,0);
+  f.account(observer,{email:observerEmail136});
+  const prepared=await f.call(inviteRoute136,jwt,{action:'prepare-locked-approval',...candidate},config,canonical);
+  assert.equal(prepared.status,200);const consent=await prepared.json();
+  assert.ok(consent.consent);assert.equal(consent.authorityGranted,false);
+  assert.equal(f.sqlite.prepare('SELECT count(*) n FROM preview_google_admin_roles').get().n,0);
+  assert.equal(f.counts().wrong,0);
+ }finally{lookupMock=null;f.sqlite.close();}
+});
+
+test('release Owner nomination and transfer use canonical receipt and reject stale or Preview checkpoint',async()=>{
+ const f=await lockedFixture();try{
+  const {PHASE4_PINNED_STAGING_HOST:canonical}=await import('../functions/_shared/phase4-host-guard.mjs');
+  const {createHash}=await import('node:crypto');
+  const changed=now-100,checkpoint=[1,ADMIN_UID,changed,createHash('sha256').update(JSON.stringify(['preview-owner-cutover-checkpoint-v1',PROJECT_ID,canonical,ADMIN_UID,1,changed,[]])).digest('hex')].join(':');
+  /** @type {Record<string,unknown>} */
+  const config={AUTH_DB:f.env.AUTH_DB_PREVIEW,AUTH_DB_PREVIEW:undefined,PHASE4_STAGING_HOSTNAME:canonical,PHASE4_PREVIEW_HOST_OPT_IN:undefined,PHASE4_RELEASE_HOST_OPT_IN:'true',PHASE8B_OWNER_CUTOVER_CHECKPOINT:checkpoint,PHASE12B_OWNER_CHECKPOINT_FLOOR:checkpoint};
+  f.account(ADMIN_UID);const issued=await f.call(phase7Route,root,{action:'issue-locked-owner-proof'},config,canonical);
+  assert.equal(issued.status,200);const {proof}=await issued.json();
+  f.account(ADMIN_UID);const created=await f.call(nominationRoute,root,{action:'create',email:candidateEmail,proof},config,canonical);
+  assert.equal(created.status,200);const n=await created.json();
+  const candidate=await token(next,{email:candidateEmail});
+  const accept={action:'accept-locked',nominationId:n.nominationId,code:n.code,tenure:n.tenure};
+  f.account(next,{email:candidateEmail});
+  assert.equal((await f.call(nominationRoute,candidate,accept,config,canonical)).status,200);
+  const row=f.sqlite.prepare('SELECT * FROM preview_owner_nominations WHERE nomination_id=?').get(n.nominationId);
+  const intent={checkpoint,operationId:'f'.repeat(32),nominationId:n.nominationId,candidateUid:next,acceptedAt:row.accepted_at};
+  const history=history131(f),reservation=await reserveCheckpoint131(intent,history,canonical);
+  assert.ok(reservation);assert.equal(await reserveCheckpoint131(intent,history),null);
+  const body={action:'transfer',nominationId:intent.nominationId,candidateUid:next,acceptedAt:intent.acceptedAt,operationId:intent.operationId,confirmation:'TRANSFER_OWNER',proof};
+  const enabled={...config,PHASE8B_OWNER_TRANSFER_PILOT_ENABLED:'true',PHASE8B_OWNER_TRANSFER_RESERVATION:JSON.stringify(reservation)};
+  const before=f.snapshot();
+  for(const patch of [{PHASE8B_OWNER_TRANSFER_RESERVATION:'wrong'},{PHASE8B_OWNER_TRANSFER_PILOT_ENABLED:'false'}]){
+   dualLookup(f);assert.equal((await f.call(nominationRoute,root,body,{...enabled,...patch},canonical)).status,403);
+  }
+  assert.deepEqual(f.snapshot(),before);
+  dualLookup(f);const prepared=await f.call(nominationRoute,root,{action:'prepare-transfer',nominationId:intent.nominationId,operationId:intent.operationId,proof},enabled,canonical);
+  assert.equal(prepared.status,200);assert.equal((await prepared.json()).reservationReady,true);
+  dualLookup(f);const result=await f.call(nominationRoute,root,body,enabled,canonical);
+  assert.equal(result.status,200);assert.equal((await result.json()).checkpointUpdateRequired,true);
+  const after=f.snapshot();dualLookup(f);assert.equal((await f.call(nominationRoute,root,body,enabled,canonical)).status,403);
+  assert.deepEqual(f.snapshot(),after);
+  const recovered=await recoverCheckpoint131(reservation,history131(f),canonical);
+  assert.ok(recovered);assert.equal(recovered.epoch,2);assert.equal(await recoverCheckpoint131(reservation,history131(f)),null);
+  assert.equal(f.counts().wrong,0);assert.deepEqual(f.sqlite.prepare('PRAGMA foreign_key_check').all(),[]);
+ }finally{lookupMock=null;f.sqlite.close();}
+});
+
+test('release independent journal keeps Preview anchors and canonical anchors separate throughout existing reservation and recovery',async()=>{
+ const {PHASE4_PINNED_STAGING_HOST:canonical}=await import('../functions/_shared/phase4-host-guard.mjs');
+ const dir=mkdtempSync(join(tmpdir(),'release-owner-journal-')),path=join(dir,'journal.sqlite'),previewPath=join(dir,'preview.sqlite');
+ try{
+  const e=await evidence138();
+  const h=await inspectTransferHistory86({prepare(){return {async all(){return {success:true,results:e.initial};}}}},{host:canonical});
+  const checkpoint=[h.epoch,h.uid,h.changedAt,h.historyDigest].join(':');
+  assert.notEqual(checkpoint,e.checkpoint);
+  const input={checkpoint,build:journalBuild138,confirmation:'INITIALIZE_INDEPENDENT_JOURNAL',host:canonical};
+  await assert.rejects(()=>initJournal138(path,{...input,checkpoint:e.checkpoint},e.initial));
+  const a=await initJournal138(path,input,e.initial);
+  const preview=await initJournal138(previewPath,{...input,host:HOST,checkpoint:e.checkpoint},e.initial);
+  assert.equal(a.anchor.host,canonical);assert.notEqual(a.anchor.head,preview.anchor.head);
+  assert.throws(()=>readJournal138(path,{...a.anchor,host:HOST}));
+  assert.throws(()=>readJournal138(previewPath,a.anchor));
+  assert.equal(await checkJournal138(path,a.anchor,cfg138(a.state),e.initial),false);
+  const config=(state,transfer=false)=>({...cfg138(state,transfer),host:canonical});
+  assert.equal(await checkJournal138(path,a.anchor,config(a.state),e.initial),true);
+  await assert.rejects(()=>reserveJournal138(path,a.anchor,e.intent,e.initial));
+  const reservation=await reserveJournal138(path,a.anchor,{...e.intent,checkpoint},e.initial);
+  await assert.rejects(()=>claimJournal138(path,reservation.anchor,cfg138(reservation.state,true),e.initial,'CLAIM_ONE_TRANSFER'));
+  const claim=await claimJournal138(path,reservation.anchor,config(reservation.state,true),e.initial,'CLAIM_ONE_TRANSFER');
+  const recovered=await recoverJournal138(path,claim.anchor,e.history,'RECONCILE_EXACT_RECEIPT');
+  assert.equal(recovered.state.checkpoint.split(':')[0],'2');assert.equal(recovered.anchor.host,canonical);
+  assert.equal(await checkJournal138(path,recovered.anchor,config(recovered.state),e.history),true);
+  assert.equal(await checkJournal138(previewPath,preview.anchor,cfg138(preview.state),e.initial),true);
+ }finally{rmSync(dir,{recursive:true,force:true});}
+});
+
+test('release UI host is explicit and exact; Preview and all other hosts retain existing scope',async()=>{
+ const {isCanonicalReleaseUiHost,isModernExamUiHost,RELEASE_UI_HOST}=await import('../src/utils/releaseUiHost.mjs');
+ for(const flag of [undefined,false,'true',1])assert.equal(isCanonicalReleaseUiHost(RELEASE_UI_HOST,flag),false);
+ assert.equal(isCanonicalReleaseUiHost(RELEASE_UI_HOST,true),true);
+ assert.equal(isModernExamUiHost(HOST,false),true);
+ for(const host of ['localhost','other.'+RELEASE_UI_HOST,RELEASE_UI_HOST+'.invalid','https://'+RELEASE_UI_HOST,HOST])assert.equal(isCanonicalReleaseUiHost(host,true),false);
+ assert.equal(isModernExamUiHost(RELEASE_UI_HOST,false),false);
+ assert.equal(isModernExamUiHost(RELEASE_UI_HOST,true),true);
+ const app=readFileSync('src/App.tsx','utf8');
+ assert.match(app,/directGoogleAdminEnabled&&!releaseUi \? handleDirectGoogleAdmin/);
+ assert.match(app,/releaseUi&& !\/\^test_hv_/);
+ assert.match(readFileSync('vite.config.ts','utf8'),/loadEnv\(mode, process\.cwd\(\), 'PHASE4_RELEASE_HOST_OPT_IN'\)/);
+});
+
+test('release managed student directory uses existing Owner lock/unlock only; legacy provisioning denied',async()=>{
+ const f=await lockedFixture();try{
+  f.sqlite.exec(readFileSync('serverless/d1-phase12b-managed-demo-directory.sql','utf8'));
+  const {PHASE4_PINNED_STAGING_HOST:canonical}=await import('../functions/_shared/phase4-host-guard.mjs');
+  const {createHash}=await import('node:crypto');
+  const changed=now-100,checkpoint=[1,ADMIN_UID,changed,createHash('sha256').update(JSON.stringify(['preview-owner-cutover-checkpoint-v1',PROJECT_ID,canonical,ADMIN_UID,1,changed,[]])).digest('hex')].join(':');
+  const config={AUTH_DB:f.env.AUTH_DB_PREVIEW,AUTH_DB_PREVIEW:undefined,PHASE4_STAGING_HOSTNAME:canonical,PHASE4_PREVIEW_HOST_OPT_IN:undefined,PHASE4_RELEASE_HOST_OPT_IN:'true',PHASE8B_OWNER_CUTOVER_CHECKPOINT:checkpoint,PHASE12B_OWNER_CHECKPOINT_FLOOR:checkpoint,PHASE12_MANAGED_DEMO_ENABLED:'true',PHASE12_MANAGED_DEMO_CONFIG:'{"mode":"directory"}'};
+  const username='test_hv_'+'a'.repeat(12),uid='student_'+'a'.repeat(32);
+  f.sqlite.prepare('INSERT INTO demo_students(username,firebase_uid,password_salt,password_hash,active,created_at,credential_version,managed_email) VALUES(?,?,?,?,0,?,1,?)').run(username,uid,'firebase-password-v1','firebase-password-v1',now,'managed@example.invalid');
+  f.sqlite.prepare('UPDATE demo_students SET active=1 WHERE username=?').run(username);
+  f.account(ADMIN_UID);const issued=await f.call(phase7Route,root,{action:'issue-locked-owner-proof'},config,canonical);
+  assert.equal(issued.status,200);const {proof}=await issued.json();
+  const call=async(body,path=demoRoute135)=>{f.account(ADMIN_UID);return f.call(path,root,{...body,proof},config,canonical);};
+  const listed=await call({action:'list'});assert.equal(listed.status,200);assert.equal((await listed.json()).accounts[0].managedCredential,true);
+  const before=f.snapshot();
+  for(const body of [{action:'create'},{action:'reset-password',username,expectedVersion:1},{action:'delete',username,expectedVersion:1}])assert.equal((await call(body)).status,403);
+  assert.equal((await call({action:'list'},unitRoute135)).status,503);
+  assert.deepEqual(f.snapshot(),before);
+  const locked=await call({action:'lock',username,expectedVersion:1});assert.equal(locked.status,200);assert.equal((await locked.json()).credentialVersion,2);
+  assert.equal((await call({action:'unlock',username,expectedVersion:1})).status,409);
+  const unlocked=await call({action:'unlock',username,expectedVersion:2});assert.equal(unlocked.status,200);assert.equal((await unlocked.json()).credentialVersion,3);
+  const row=f.sqlite.prepare('SELECT active,credential_version,password_hash,managed_email FROM demo_students WHERE username=?').get(username);
+  assert.equal(row.active,1);assert.equal(row.credential_version,3);assert.equal(row.password_hash,'firebase-password-v1');assert.equal(row.managed_email,'managed@example.invalid');
+ }finally{lookupMock=null;f.sqlite.close();}
+});
+
+test('release existing Phase12C Owner report and publication reads retain proof and opt-in',async()=>{
+ const f=await lockedFixture();try{
+  for(const file of ['d1-phase12c-history-page-indexes','d1-phase12c-publication-history-index'])f.sqlite.exec(readFileSync('serverless/'+file+'.sql','utf8'));
+  const {PHASE4_PINNED_STAGING_HOST:canonical}=await import('../functions/_shared/phase4-host-guard.mjs');
+  const {createHash}=await import('node:crypto');
+  const changed=now-100,checkpoint=[1,ADMIN_UID,changed,createHash('sha256').update(JSON.stringify(['preview-owner-cutover-checkpoint-v1',PROJECT_ID,canonical,ADMIN_UID,1,changed,[]])).digest('hex')].join(':');
+  const config={AUTH_DB:f.env.AUTH_DB_PREVIEW,AUTH_DB_PREVIEW:undefined,PHASE4_STAGING_HOSTNAME:canonical,PHASE4_PREVIEW_HOST_OPT_IN:undefined,PHASE4_RELEASE_HOST_OPT_IN:'true',PHASE8B_OWNER_CUTOVER_CHECKPOINT:checkpoint,PHASE12B_OWNER_CHECKPOINT_FLOOR:checkpoint,PHASE12C_HISTORY_PAGE_ENABLED:'true',PHASE12C_REPORT_RANGE_ENABLED:'true',PHASE12C_PUBLICATION_PAGE_ENABLED:'true',PHASE12C_PUBLICATION_LOOKUP_ENABLED:'true'};
+  const previewProof=await f.mint(root,ADMIN_UID);
+  f.account(ADMIN_UID);const issued=await f.call(phase7Route,root,{action:'issue-locked-owner-proof'},config,canonical);assert.equal(issued.status,200);const {proof}=await issued.json();
+  const before=f.snapshot();
+  for(const [body,flag,status] of [[{action:'results-page',cursor:null},'PHASE12C_HISTORY_PAGE_ENABLED',200],[{action:'results-range',from:now-3600,to:now+3600},'PHASE12C_REPORT_RANGE_ENABLED',200],[{action:'publication-page',cursor:null},'PHASE12C_PUBLICATION_PAGE_ENABLED',200],[{action:'publication-get',publicationId:'p9_exam_'+'a'.repeat(32)+':1'},'PHASE12C_PUBLICATION_LOOKUP_ENABLED',404]]){
+   f.account(ADMIN_UID);const res=await f.call(examRoute,root,{...body,proof},config,canonical);assert.equal(res.status,status,body.action);
+   if(body.action==='publication-get')assert.deepEqual(await res.json(),{error:'PUBLICATION_NOT_FOUND'});
+   f.account(ADMIN_UID);assert.equal((await f.call(examRoute,root,{...body,proof},{...config,[flag]:'false'},canonical)).status,404);
+   f.account(ADMIN_UID);assert.equal((await f.call(examRoute,root,{...body,proof:previewProof},config,canonical)).status,403);
+   f.account(observer);assert.equal((await f.call(examRoute,obs,{...body,proof},config,canonical)).status,403);
+  }
+  assert.deepEqual(f.snapshot(),before);assert.equal(f.counts().wrong,0);
+ }finally{lookupMock=null;f.sqlite.close();}
 });

@@ -11,6 +11,7 @@ const noExams=[
   ['phase6_exam_submissions','student_uid'],
 ].map(([table,col])=>`NOT EXISTS (SELECT 1 FROM ${table} WHERE ${col}=demo_students.firebase_uid)`).join(' AND ');
 // Managed pilot credentials are never replaced or deleted by the legacy directory.
+const managedCredential=`password_salt='${MANAGED_PASSWORD_MARKER}' AND password_hash='${MANAGED_PASSWORD_MARKER}' AND managed_email IS NOT NULL AND credential_version>=1`;
 const legacyCredential=`password_salt<>'${MANAGED_PASSWORD_MARKER}' AND password_hash<>'${MANAGED_PASSWORD_MARKER}'`;
 const eligible=`username=? AND ${synthetic} AND ${legacyCredential} AND ${noExams}`;
 // Locked Owner rollout has the Phase10 schema. Older isolated pilots retain their
@@ -18,8 +19,8 @@ const eligible=`username=? AND ${synthetic} AND ${legacyCredential} AND ${noExam
 const noPhase10="NOT EXISTS (SELECT 1 FROM phase10_exam_sessions WHERE student_uid=demo_students.firebase_uid)";
 const noRunningPhase10="NOT EXISTS (SELECT 1 FROM phase10_exam_sessions s WHERE s.student_uid=demo_students.firebase_uid AND s.expires_at>unixepoch() AND NOT EXISTS (SELECT 1 FROM phase10_exam_results r WHERE r.session_id=s.session_id))";
 const protectedExams=locked=>noExams+(locked?' AND '+noPhase10:'');
-export async function listPreviewDemoAccounts(db,fence,locked=false){
-  const sql=`SELECT username,active,created_at,credential_version,(${protectedExams(locked)}) AS no_exams${locked?`, (${legacyCredential}) AS legacy_credential`:``} FROM demo_students WHERE ${synthetic} ORDER BY created_at DESC,username DESC LIMIT 51`;
+export async function listPreviewDemoAccounts(db,fence,locked=false,release=false){
+  const sql=`SELECT username,active,created_at,credential_version,(${protectedExams(locked)}) AS no_exams${locked?`, (${legacyCredential}) AS legacy_credential`:``} FROM demo_students WHERE ${synthetic}${release?' AND '+managedCredential:''} ORDER BY created_at DESC,username DESC LIMIT 51`;
   const guarded=fence?await readOwnerDirectoryRows(db,sql,[],'created_at DESC,username DESC',fence):null;
   if(fence&&!guarded)return ownerReadDenied();
   const result=fence?{success:true,results:guarded}:await db.prepare(sql).all();
@@ -87,11 +88,12 @@ function singleWrite(result){
     throw Error('OWNER_DEMO_WRITE_UNCONFIRMED');
   return result.meta.changes===1;
 }
-export async function mutateOwnerFencedDemoAccount(db,data,fence,locked=false){
+export async function mutateOwnerFencedDemoAccount(db,data,fence,locked=false,release=false){
   const args=ownerDraftFenceBindings(fence);
   if(!db?.prepare||!args)return ownerReadDenied();
   const exact=(keys)=>data&&Object.keys(data).sort().join(',')===keys.slice().sort().join(',');
   const action=data?.action;
+  if(release&&(!locked||!['lock','unlock'].includes(action)))return ownerReadDenied();
   if(action==='create'){
     if(!exact(['action']))return json({error:'INVALID_REQUEST'},400);
     const username='test_hv_'+crypto.randomUUID().replaceAll('-','').slice(0,12);
@@ -108,7 +110,7 @@ export async function mutateOwnerFencedDemoAccount(db,data,fence,locked=false){
     !name.test(data.username)||!validVersion(data.expectedVersion))
     return json({error:'INVALID_REQUEST'},400);
   const {username,expectedVersion}=data;
-  const versioned=`username=? AND ${synthetic} AND ${legacyCredential} AND credential_version=?`;
+  const versioned=`username=? AND ${synthetic} AND ${release?managedCredential:legacyCredential} AND credential_version=?`;
   if(action==='lock'||action==='unlock'){
     const active=action==='unlock'?1:0;
     // Invalidate previously issued student sessions even after unlocking.

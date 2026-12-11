@@ -1,7 +1,7 @@
 // PR86: opt-in fail-closed cutover admission. Never writes D1 or config.
 // Operator checkpoint must be retained independently of D1 backups and code rollbacks.
 import {ADMIN_UID,PROJECT_ID} from './auth.mjs';
-import {PHASE4_PILOT_PREVIEW_HOST as HOST,isApprovedPhase4StagingHost} from './phase4-host-guard.mjs';
+import {PHASE4_PILOT_PREVIEW_HOST as HOST,approvedOwnerRuntimeHost} from './phase4-host-guard.mjs';
 export const ownerCutoverConfigured=env=>env?.PHASE8B_OWNER_CUTOVER_LOCK!==undefined||env?.PHASE8B_OWNER_CUTOVER_CHECKPOINT!==undefined||env?.PHASE12B_OWNER_CHECKPOINT_FLOOR!==undefined;
 const positive=n=>Number.isSafeInteger(n)&&n>0;
 const uid=x=>typeof x==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(x)&&!x.startsWith('student_');
@@ -18,8 +18,9 @@ const sql=`SELECT a.singleton_id,a.owner_uid,a.authority_epoch,a.changed_at,
  ORDER BY r.new_epoch LIMIT 101`;
 export async function readCutoverAuthority(request,env,db){
  try{
+  const runtimeHost=approvedOwnerRuntimeHost(request,env);
   if(env?.PHASE8B_OWNER_CUTOVER_LOCK!=='locked'||env.PHASE8B_OWNER_AUTHORITY_MODE!=='draft-write-pilot'||
-     env.PHASE4_STAGING_HOSTNAME!==HOST||!isApprovedPhase4StagingHost(request,env)||!db?.prepare||db!==env.AUTH_DB_PREVIEW)return null;
+     !runtimeHost||!db?.prepare||db!==(runtimeHost===HOST?env.AUTH_DB_PREVIEW:env.AUTH_DB))return null;
   const raw=env.PHASE8B_OWNER_CUTOVER_CHECKPOINT;
   // Optional independently supplied floor: presence alone permanently fences
   // legacy paths while retained. Empty/mismatched values deny, never fallback.
@@ -50,7 +51,7 @@ export async function readCutoverAuthority(request,env,db){
    }
    if(prevUid!==owner||prevTime!==changedAt)return null;
   }
-  const bytes=new TextEncoder().encode(JSON.stringify(['preview-owner-cutover-checkpoint-v1',PROJECT_ID,HOST,owner,epoch,changedAt,history]));
+  const bytes=new TextEncoder().encode(JSON.stringify(['preview-owner-cutover-checkpoint-v1',PROJECT_ID,runtimeHost,owner,epoch,changedAt,history]));
   const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),x=>x.toString(16).padStart(2,'0')).join('');
   if(hash!==expectedHash||now()<end||now()-start>5)return null;
   return {success:true,results:[{singleton_id:1,owner_uid:owner,authority_epoch:epoch,changed_at:changedAt}]};

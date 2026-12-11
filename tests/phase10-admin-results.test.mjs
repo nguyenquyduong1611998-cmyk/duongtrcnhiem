@@ -64,7 +64,7 @@ test('PR144 complete report filter, stats and CSV remain independent of visible 
  assert.equal(makeAdminResultsCsv(filtered).split('\r\n').filter(Boolean).length,102);
  assert.notEqual(summarizeAdminResults(filtered.slice(0,20)).total,summarizeAdminResults(filtered).total);
  const ui=readFileSync('src/components/Phase10AdminResultsPanel.tsx','utf8');
- assert.match(ui,/paged=historyPageEnabled&&!send/);
+ assert.match(ui,/paged=historyPageEnabled&&\(!send\|\|\(typeof window!=='undefined'&&isCanonicalReleaseUiHost\(window\.location\.hostname\)\)\)/);
  assert.match(ui,/setReport\(null\);setNotice/);
  assert.match(ui,/if\(!report\|\|!rows.length/);
  assert.match(ui,/makeAdminResultsCsv\(rows\)/);

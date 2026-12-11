@@ -1,7 +1,7 @@
 // PR72: server-only account status lookup, exact Preview diagnostic mode only.
 // Uses separate reader credentials; never reuse the token-minting identity.
 import {PROJECT_ID,signJwt} from './auth.mjs';
-import {PHASE4_PILOT_PREVIEW_HOST as HOST,isApprovedPhase4StagingHost} from './phase4-host-guard.mjs';
+import {approvedOwnerRuntimeHost} from './phase4-host-guard.mjs';
 const TOKEN_URL='https://oauth2.googleapis.com/token';
 const LOOKUP_URL='https://identitytoolkit.googleapis.com/v1/projects/'+PROJECT_ID+'/accounts:lookup';
 const SCOPE='https://www.googleapis.com/auth/identitytoolkit';
@@ -87,7 +87,7 @@ export async function readRuntimeOwnerAccount(request,env,uid,includeEmail=false
     if(!['diagnostic-lookup','diagnostic-proof','draft-write-pilot'].includes(env?.PHASE8B_OWNER_AUTHORITY_MODE)||
       (env.PHASE8B_OWNER_AUTHORITY_MODE==='draft-write-pilot'&&env.PHASE8B_OWNER_DRAFT_WRITE_ENABLED!=='true')||
       env.PHASE7_PREVIEW_SCHEMA_PREFLIGHT_ENABLED!=='true'||
-      env.PHASE4_STAGING_HOSTNAME!==HOST||!isApprovedPhase4StagingHost(request,env)||
+      !approvedOwnerRuntimeHost(request,env)||
       env.STAGING_AUTH_ENABLED!=='true'||env.FIREBASE_PROJECT_ID!==PROJECT_ID||
       env.PHASE8B_OWNER_LOOKUP_PROJECT_ID!==PROJECT_ID||
       !env.FIREBASE_SERVICE_ACCOUNT_EMAIL||!env.FIREBASE_PRIVATE_KEY||

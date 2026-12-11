@@ -18,7 +18,7 @@ test('original navigation, authentication handlers and existing privileged guard
  assert.match(app,/if \(tab === 'admin' && !adminAccessAllowed\)/);
  assert.match(app,/setActiveQuizTopic\(null\);\s*setActiveTab\(tab\)/);
  assert.match(app,/<LoginScreen onLogin=\{handleLogin\}/);
- assert.match(app,/onGoogleAdminLogin=\{directGoogleAdminEnabled \? handleDirectGoogleAdmin : undefined\}/);
+ assert.match(app,/onGoogleAdminLogin=\{directGoogleAdminEnabled&&!releaseUi \? handleDirectGoogleAdmin : undefined\}/);
  assert.match(app,/!legacyFirestorePaused && activeTab === 'honor'/);
  assert.match(app,/!legacyFirestorePaused && activeTab === 'history'/);
  assert.match(app,/currentUser\.role === 'student' && legacyFirestorePaused && firebaseUser && currentUser\.id===firebaseUser\.uid/);

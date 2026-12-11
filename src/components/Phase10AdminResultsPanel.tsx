@@ -1,3 +1,4 @@
+import {isCanonicalReleaseUiHost} from '../utils/releaseUiHost.mjs';
 import React from 'react';
 import type {User} from 'firebase/auth';
 import {useOwnerPanelContext} from '../utils/phase12bOwnerPanelContext';
@@ -10,7 +11,7 @@ export function Phase10AdminResultsPanel({user,polished=false,historyPageEnabled
  const {auth,send,isCurrent}=useOwnerPanelContext();
  const [report,setReport]=React.useState<Report|null>(null),[busy,setBusy]=React.useState(false),[notice,setNotice]=React.useState('');
  // Only the existing fixed Admin surface opts in; isolated Owner context stays unchanged.
- const paged=historyPageEnabled&&!send;
+ const paged=historyPageEnabled&&(!send||(typeof window!=='undefined'&&isCanonicalReleaseUiHost(window.location.hostname)));
  const ranged=rangeReportEnabled&&paged;
  const [start,setStart]=React.useState(''),[end,setEnd]=React.useState(''),[rangeSnapshot,setRangeSnapshot]=React.useState<{start:string,end:string}|null>(null);
  const range=parseAdminReportRange(start,end);

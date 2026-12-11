@@ -1,7 +1,7 @@
 // PR73: short-lived diagnostic proof, never an authorization grant.
 // Only server-verified context from the runtime diagnostic may reach the issuer.
 import {PROJECT_ID,encodeB64} from './auth.mjs';
-import {PHASE4_PILOT_PREVIEW_HOST as HOST,isApprovedPhase4StagingHost} from './phase4-host-guard.mjs';
+import {approvedOwnerRuntimeHost} from './phase4-host-guard.mjs';
 const PURPOSE='preview-owner-diagnostic-proof-v1',TTL=120;
 const purpose=env=>env.PHASE8B_OWNER_AUTHORITY_MODE==='draft-write-pilot'?'preview-owner-draft-write-proof-v1':PURPOSE;
 const te=new TextEncoder(),td=new TextDecoder('utf-8',{fatal:true});
@@ -18,7 +18,7 @@ async function key(request,env){
   if(!['diagnostic-proof','draft-write-pilot'].includes(env?.PHASE8B_OWNER_AUTHORITY_MODE)||
     (env.PHASE8B_OWNER_AUTHORITY_MODE==='draft-write-pilot'&&env.PHASE8B_OWNER_DRAFT_WRITE_ENABLED!=='true')||
     env.PHASE7_PREVIEW_SCHEMA_PREFLIGHT_ENABLED!=='true'||
-    env.PHASE4_STAGING_HOSTNAME!==HOST||!isApprovedPhase4StagingHost(request,env))return null;
+    !approvedOwnerRuntimeHost(request,env))return null;
   const raw=unb64(env.PHASE8B_OWNER_PROOF_KEY);
   if(raw.length!==32||new Set(raw).size<8)return null;
   return crypto.subtle.importKey('raw',raw,{name:'HMAC',hash:'SHA-256'},false,['sign','verify']);
@@ -37,7 +37,7 @@ export async function issueRuntimeDiagnosticProof(request,env,a){
     if(!k||!contextOK(a,t))return null;
     const exp=Math.min(t+TTL,a.authTime+300,a.tokenExp);
     if(exp<=t)return null;
-    const body=encodeB64(te.encode(JSON.stringify([purpose(env),PROJECT_ID,HOST,a.uid,a.authorityEpoch,a.changedAt,a.authTime,await digest(a.token),t,exp])));
+    const body=encodeB64(te.encode(JSON.stringify([purpose(env),PROJECT_ID,approvedOwnerRuntimeHost(request,env),a.uid,a.authorityEpoch,a.changedAt,a.authTime,await digest(a.token),t,exp])));
     const mac=encodeB64(new Uint8Array(await crypto.subtle.sign('HMAC',k,te.encode(body))));
     if(!contextOK(a,now())||now()>=exp)return null;
     return {proof:body+'.'+mac,expiresAt:exp};
@@ -54,7 +54,7 @@ export async function verifyRuntimeDiagnosticProof(request,env,proof,a){
     const p=JSON.parse(td.decode(body));
     if(!Array.isArray(p)||p.length!==10)return null;
     const [proofPurpose,project,host,uid,epoch,changed,auth,d,issued,exp]=p;
-    if(proofPurpose!==purpose(env)||project!==PROJECT_ID||host!==HOST||
+    if(proofPurpose!==purpose(env)||project!==PROJECT_ID||host!==approvedOwnerRuntimeHost(request,env)||
       uid!==a.uid||epoch!==a.authorityEpoch||changed!==a.changedAt||auth!==a.authTime||
       d!==await digest(a.token)||![issued,exp].every(pos)||
       !(changed<auth&&auth<=issued&&issued<=t&&t<exp)||

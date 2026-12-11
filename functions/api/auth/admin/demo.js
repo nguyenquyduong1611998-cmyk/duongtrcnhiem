@@ -1,12 +1,12 @@
 import {normalizeOwnerRuntimeConfig} from '../../../_shared/phase12b-packed-config.mjs';
 import {ownerDirectoryResultsPilot,verifyOwnerDirectoryRead,ownerReadDenied} from '../../../_shared/phase8b-owner-directory-results-read.mjs';
 import {legacyOwnerRoutesAllowed,ownerMaintenanceResponse} from '../../../_shared/phase8b-owner-runtime-diagnostic.mjs';
-import {PHASE4_PILOT_PREVIEW_HOST,isApprovedPhase4StagingHost} from '../../../_shared/phase4-host-guard.mjs';
+import {PHASE4_PILOT_PREVIEW_HOST,isApprovedPhase4StagingHost,isApprovedPhase4ReleaseHost} from '../../../_shared/phase4-host-guard.mjs';
 import {listPreviewDemoAccounts,deleteUnusedPreviewDemoAccount,changePreviewDemoAccountStatus,resetPreviewDemoAccountPassword,mutateOwnerFencedDemoAccount} from '../../../_shared/phase8b-demo-directory.mjs';
 import {bindStagingDatabaseForRequest} from '../../../_shared/staging-db-binding.mjs';
 import {
   requireStaging,json,checkRequest,smallJson,verifiedGoogleAdmin,
-  usernameKey,hashPassword,randomPassword,noSecrets
+  usernameKey,hashPassword,randomPassword,noSecrets,managedDemoDirectoryMode
 } from '../../../_shared/auth.mjs';
 
 export async function onRequestPost({request,env}){
@@ -14,6 +14,8 @@ export async function onRequestPost({request,env}){
   if(!env)return json({error:'OWNER_AUTHORITY_NOT_ENABLED'},503);
   const pilot=ownerDirectoryResultsPilot(env);
   if(!legacyOwnerRoutesAllowed(env)&&!pilot)return ownerMaintenanceResponse();
+  const release=isApprovedPhase4ReleaseHost(request,env);
+  if(release&&(env.PHASE12_MANAGED_DEMO_ENABLED!=='true'||!managedDemoDirectoryMode(env)))return ownerMaintenanceResponse();
   env=bindStagingDatabaseForRequest(env,request);
   const invalid=checkRequest(request);
   if(invalid)return invalid;
@@ -25,13 +27,14 @@ export async function onRequestPost({request,env}){
     try{
       const actions={list:['action']};
       if(env.PHASE8B_OWNER_DEMO_MUTATIONS_ENABLED==='true'){
-        Object.assign(actions,{create:['action'],lock:['action','username','expectedVersion'],unlock:['action','username','expectedVersion'],'reset-password':['action','username','expectedVersion'],delete:['action','username','expectedVersion']});
+        Object.assign(actions,{lock:['action','username','expectedVersion'],unlock:['action','username','expectedVersion']});
+        if(!release)Object.assign(actions,{create:['action'],'reset-password':['action','username','expectedVersion'],delete:['action','username','expectedVersion']});
       }
       const verified=await verifyOwnerDirectoryRead(request,env,data,actions);
       if(!verified)return ownerReadDenied();
       const locked=env.PHASE8B_OWNER_CUTOVER_LOCK==='locked';
-      if(verified.payload.action==='list')return await listPreviewDemoAccounts(env.AUTH_DB,verified.fence,locked);
-      return await mutateOwnerFencedDemoAccount(env.AUTH_DB,verified.payload,verified.fence,locked);
+      if(verified.payload.action==='list')return await listPreviewDemoAccounts(env.AUTH_DB,verified.fence,locked,release);
+      return await mutateOwnerFencedDemoAccount(env.AUTH_DB,verified.payload,verified.fence,locked,release);
     }catch{return json({error:'D1_DIRECTORY_FAILED'},503);}
   }
   const action=data.action;

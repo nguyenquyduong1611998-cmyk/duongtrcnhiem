@@ -92,3 +92,15 @@ describe('Phase6F PWA Preview-only independent opt-in',()=>{
     expect(await pwa.registerPhase6fPreviewPwa('true')).toBe(false);
   });
 });
+
+test('canonical learner PWA requires explicit release opt-in plus existing HTTPS PWA gate',()=>{
+ const canonical='duongtrcnhiem-test.pages.dev';
+ expect(pwa.isPhase6fPreviewPwaEnabled(canonical,'https:','true',true,true)).toBe(true);
+ expect(pwa.isPhase6fPreviewPwaEnabled(canonical,'https:','true',true,false)).toBe(false);
+ expect(pwa.isPhase6fPreviewPwaEnabled(canonical,'http:','true',true,true)).toBe(false);
+ expect(pwa.isPhase6fPreviewPwaEnabled(canonical,'https:','false',true,true)).toBe(false);
+ expect(pwa.isPhase6fPreviewPwaEnabled(canonical,'https:','true',false,true)).toBe(false);
+ expect(pwa.isPhase6fPreviewPwaEnabled('other.'+canonical,'https:','true',true,true)).toBe(false);
+ expect(pwa.pwaManifestPath(canonical,true)).toBe('/phase6f-release.webmanifest');
+ expect(pwa.pwaManifestPath(HOST,true)).toBe('/phase6f-preview.webmanifest');
+});

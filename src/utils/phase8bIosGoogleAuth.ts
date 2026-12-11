@@ -1,6 +1,10 @@
+import {isCanonicalReleaseUiHost,RELEASE_UI_HOST,releaseUiBuildFlag} from './releaseUiHost.mjs';
 // UI compatibility guard only; never a source of authorization.
 import {isDirectGoogleAdminEnabled} from './phase8aDirectGoogleAdmin';
 export const PREVIEW_SAFARI_URL='https://feature-staging-demo-quiz-pi.duongtrcnhiem-test.pages.dev/';
+export function safariHandoffUrl(host:string,release=releaseUiBuildFlag()):string{
+ return isCanonicalReleaseUiHost(host,release)?'https://'+RELEASE_UI_HOST+'/':PREVIEW_SAFARI_URL;
+}
 export const IOS_GOOGLE_AUTH_MESSAGE='Google Auth trong ứng dụng iPhone/iPad có thể mất phiên xác thực. Hãy mở Safari thông thường và truy cập địa chỉ Preview để xác minh Google.';
 type Environment={staging:boolean;hostname:string;userAgent:string;platform:string;maxTouchPoints:number;standalone:boolean;standaloneDisplay:boolean;sameOriginOptIn?:boolean};
 const PREVIEW_HOST=new URL(PREVIEW_SAFARI_URL).hostname;

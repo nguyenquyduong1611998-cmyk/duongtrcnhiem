@@ -14,10 +14,10 @@ export const ownerAccountsEnabled=(host,staging,paused,flag,adminFlag,accountsFl
 export const ownerRolesEnabled=(host,staging,paused,flag,adminFlag,rolesFlag)=>ownerAdminEnabled(host,staging,paused,flag,adminFlag)&&rolesFlag==='true';
 export const ownerTransferEnabled=(host,staging,paused,flag,adminFlag,rolesFlag,transferFlag)=>ownerRolesEnabled(host,staging,paused,flag,adminFlag,rolesFlag)&&transferFlag==='true';
 /**
- * @param {{enabled:()=>boolean,accountsEnabled?:()=>boolean,rolesEnabled?:()=>boolean,transferEnabled?:()=>boolean,onTransferOutcome?:(outcome:{status:'recorded'|'unconfirmed',operationId:string,nominationId:string,authorityEpoch?:number})=>void,isCurrent:()=>boolean,getToken:()=>Promise<string>,epoch:number,sessionSignal:AbortSignal,onInvalidate:()=>void,send?:typeof fetch,clock?:()=>number}} options
+ * @param {{enabled:()=>boolean,accountsEnabled?:()=>boolean,rolesEnabled?:()=>boolean,transferEnabled?:()=>boolean,releaseReadsEnabled?:()=>boolean,onTransferOutcome?:(outcome:{status:'recorded'|'unconfirmed',operationId:string,nominationId:string,authorityEpoch?:number})=>void,isCurrent:()=>boolean,getToken:()=>Promise<string>,epoch:number,sessionSignal:AbortSignal,onInvalidate:()=>void,send?:typeof fetch,clock?:()=>number}} options
  * @returns {typeof fetch}
  */
-export function createOwnerAdminTransport({enabled,accountsEnabled=()=>false,rolesEnabled=()=>false,transferEnabled=()=>false,onTransferOutcome=()=>{},isCurrent,getToken,epoch,sessionSignal,onInvalidate,send=globalThis.fetch,clock=()=>Math.floor(Date.now()/1000)}){
+export function createOwnerAdminTransport({enabled,accountsEnabled=()=>false,rolesEnabled=()=>false,transferEnabled=()=>false,releaseReadsEnabled=()=>false,onTransferOutcome=()=>{},isCurrent,getToken,epoch,sessionSignal,onInvalidate,send=globalThis.fetch,clock=()=>Math.floor(Date.now()/1000)}){
  let busy=false,closed=false;
  const invalidate=()=>{if(!closed){closed=true;onInvalidate();}};
  return async (input,init)=>{
@@ -27,9 +27,11 @@ export function createOwnerAdminTransport({enabled,accountsEnabled=()=>false,rol
   if(typeof input!=='string'||!(actions.has(input)||account&&accountsEnabled()||roles&&rolesEnabled())||!init||init.method!=='POST'||init.cache!=='no-store'||init.credentials!=='same-origin'||init.redirect!=='error'||typeof init.body!=='string')throw Error('OWNER_ROUTE_DENIED');
   if(new TextEncoder().encode(init.body).length>1048576)throw Error('OWNER_ROUTE_DENIED');
   let body;try{body=JSON.parse(init.body);}catch{throw Error('OWNER_ROUTE_DENIED');}
+  const releaseRead=input===exam&&['results-page','results-range','publication-page','publication-get'].includes(body?.action);
+  if(releaseRead&&!releaseReadsEnabled())throw Error('OWNER_ROUTE_DENIED');
   const transfer=input===transferPath&&['prepare-transfer','transfer'].includes(body?.action);
   if(transfer&&(!transferEnabled()||!rolesEnabled()||!validTransferBody(body)))throw Error('OWNER_ROUTE_DENIED');
-  if(!body||typeof body!=='object'||Array.isArray(body)||Object.hasOwn(body,'proof')||(!transfer&&!(account?accountActions:roles?roleRoutes.get(input):actions.get(input)).has(body.action)))throw Error('OWNER_ROUTE_DENIED');
+  if(!body||typeof body!=='object'||Array.isArray(body)||Object.hasOwn(body,'proof')||(!transfer&&!releaseRead&&!(account?accountActions:roles?roleRoutes.get(input):actions.get(input)).has(body.action)))throw Error('OWNER_ROUTE_DENIED');
   if(account){
    const keys=Object.keys(body).sort().join(',');
    const validName=input===demo?/^test_hv_[a-f0-9]{12}$/:/^test_unit_[a-f0-9]{12}$/;
@@ -55,7 +57,7 @@ export function createOwnerAdminTransport({enabled,accountsEnabled=()=>false,rol
   busy=true;
   const ac=new AbortController(),abort=()=>ac.abort();
   sessionSignal.addEventListener('abort',abort,{once:true});init.signal?.addEventListener('abort',abort,{once:true});
-  const check=()=>{if(closed||!enabled()||account&&!accountsEnabled()||roles&&!rolesEnabled()||transfer&&!transferEnabled()||!isCurrent()||sessionSignal.aborted||init.signal?.aborted||ac.signal.aborted)throw Error('SESSION_CHANGED');};
+  const check=()=>{if(closed||!enabled()||account&&!accountsEnabled()||roles&&!rolesEnabled()||transfer&&!transferEnabled()||releaseRead&&!releaseReadsEnabled()||!isCurrent()||sessionSignal.aborted||init.signal?.aborted||ac.signal.aborted)throw Error('SESSION_CHANGED');};
   let dispatched=false;
   const isCommit=transfer&&body.action==='transfer';
   try{

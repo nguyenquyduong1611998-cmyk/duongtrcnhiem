@@ -14,7 +14,7 @@ test('default off and exact Preview host; bootstrap Owner guard on mount and act
  assert.match(owner,/if\(!allowed\(\)\)return null/);
  const app=read('src/App.tsx');
  const unwrappedApp=app.replace(/<\/?Phase11AdminGroup\b[^>]*>/g,'');
- assert.match(app,/ownerNominationEnabled=\{directGoogleAdminEnabled&&isOwnerNominationUiEnabled\(\)\}/);
+ assert.match(app,/ownerNominationEnabled=\{directGoogleAdminEnabled&&!releaseUi&&isOwnerNominationUiEnabled\(\)\}/);
  assert.match(unwrappedApp,/adminAccessAllowed && firebaseUser && firebaseUser.uid===BOOTSTRAPPED_ADMIN_UID && isOwnerNominationUiEnabled\(\) && \(\s*<Phase8bOwnerNominationPanel/);
 });
 test('consent only; request has exact fixed route and checks current user and no authority in response',()=>{
@@ -55,7 +55,10 @@ test('iOS standalone uses existing fixed-URL Safari help; no popup or input cred
  assert.match(candidate,/if\(needsPreviewSafariNow\(IS_FIREBASE_STAGING\)\)return <Phase8bSafariGoogleHelp purpose="nomination"\/>/);
  const help=read('src/components/Phase8bSafariGoogleHelp.tsx');
  assert.match(help,/purpose==='nomination'\?'chọn Bạn có đề cử tiếp nhận Owner\?/);
- assert.match(help,/navigator.clipboard.writeText\(PREVIEW_SAFARI_URL\)/);
+ assert.match(help,/const safariUrl=safariHandoffUrl\(/);
+ assert.match(help,/navigator.clipboard.writeText\(safariUrl\)/);
+ assert.match(help,/readOnly value=\{safariUrl\}/);
+ assert.doesNotMatch(help,/getIdToken|signInWithCustomToken|localStorage|sessionStorage|window\.open|location\.assign|postMessage|fetch\(/);
  assert.match(help,/Phiên Google không tự chuyển về PWA/);
 });
 
@@ -352,4 +355,22 @@ test('PR137 lost, invalid or denied transfer reply closes session and never retr
   assert.deepEqual(outcomes,[{status:'unconfirmed',operationId:prep137.operationId,nominationId:prep137.nominationId}]);
   await assert.rejects(()=>f.send(nom136,init134(commit137)));assert.equal(f.calls.length,3);
  }
+});
+
+test('release existing Owner report reads require explicit release admission and fresh proof',async()=>{
+ const bodies=[{action:'results-page',cursor:null},{action:'results-range',from:1000,to:1001},{action:'publication-page',cursor:null},{action:'publication-get',publicationId:'p9_exam_'+'a'.repeat(32)+':1'}];
+ for(const body of bodies){
+  const off=mock134([]);await assert.rejects(()=>off.send(exam134,init134(body)),/OWNER_ROUTE_DENIED/);assert.equal(off.calls.length,0);
+  const on=mock134([role133(),proof133,{ok:true},role133()].map(x=>response134(x)),{releaseReadsEnabled:()=>true});
+  const reply=await on.send(exam134,init134(body));assert.equal(reply.status,200);
+  assert.deepEqual(on.calls.map(x=>x.body.action),['inspect-locked-role','issue-locked-owner-proof',body.action,'inspect-locked-role']);
+  assert.deepEqual(on.calls[2].body,{...body,proof:'mock.payload'});
+  const denied=mock134([response134(role133('observer'))],{releaseReadsEnabled:()=>true});
+  await assert.rejects(()=>denied.send(exam134,init134(body)));assert.equal(denied.calls.length,1);
+  const stale=mock134([response134(role133()),response134(proof133),response134({ok:true}),response134(role133('owner',3))],{releaseReadsEnabled:()=>true});
+  await assert.rejects(()=>stale.send(exam134,init134(body)));assert.equal(stale.invalidations(),1);
+ }
+ const panel=read('src/components/Phase12bOwnerAdminPanel.tsx');
+ assert.match(panel,/const releaseReadsEnabled=\(\)=>isCanonicalReleaseUiHost\(config\(\).host\)/);
+ for(const flag of ['VITE_PHASE12C_ADMIN_HISTORY_UI','VITE_PHASE12C_ADMIN_RANGE_UI','VITE_PHASE12C_PUBLICATION_HISTORY_UI','VITE_PHASE12C_PUBLICATION_LOOKUP_UI'])assert.ok(panel.includes('releaseReadsEnabled()&&ui(import.meta.env.'+flag+')'));
 });

@@ -14,6 +14,7 @@ on:
       - 'feature/phase10*'
       - 'feature/phase11*'
       - 'feature/phase12*'
+      - 'release/final-production-readiness'
   workflow_dispatch:
 
 permissions:
@@ -350,7 +351,7 @@ jobs:
         run: |
           BASE="$RUNNER_TEMP/owner-d1-pr65"
           mkdir -p "$BASE/src/utils"
-          cp src/utils/phase9QuestionBank{Import,DraftClient}.mjs "$BASE/src/utils/"
+          cp src/utils/phase9QuestionBank{Import,DraftClient}.mjs src/utils/releaseUiHost.mjs "$BASE/src/utils/"
           cp tests/phase9-question-bank-d1.emulator.mjs "$BASE/tests/"
           cp serverless/d1-phase9b-question-bank-draft.sql "$BASE/serverless/"
           cd "$BASE"

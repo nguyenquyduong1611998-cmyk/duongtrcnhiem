@@ -17,7 +17,25 @@ function setup(){
  const sqlite=new DatabaseSync(':memory:');sqlite.exec(readFileSync('serverless/d1-staging-schema.sql','utf8'));
  sqlite.exec('CREATE TABLE phase6_exam_sessions(student_uid TEXT,session_id TEXT,expires_at INTEGER);CREATE TABLE phase6_exam_submissions(student_uid TEXT,session_id TEXT);');
  sqlite.prepare('INSERT INTO demo_students VALUES (?,?,?,?,?,?,?,?)').run(name,uid,marker,marker,310000,1,1700000000,1);
- const db={prepare(sql){return {bind(...args){return {async first(){return sqlite.prepare(sql).get(...args)||null},async run(){const r=sqlite.prepare(sql).run(...args);return {success:true,meta:{changes:Number(r.changes)}}}}}}}};
+ // Explicit structural types keep this SQLite-backed D1 test adapter bounded
+ // during TypeScript's analysis of JavaScript fixtures. Runtime assertions unchanged.
+ /** @typedef {import('node:sqlite').SQLInputValue} SQLValue */
+ /** @typedef {Record<string, import('node:sqlite').SQLOutputValue>} SQLRow */
+ /** @typedef {{first:()=>Promise<SQLRow|null>,all:()=>Promise<{success:boolean,results:SQLRow[]}>,run:()=>Promise<{success:boolean,meta:{changes:number}}>}} BoundStatement */
+ /** @typedef {BoundStatement & {bind:(...args:SQLValue[])=>BoundStatement}} PreparedStatement */
+ /** @type {{prepare:(sql:string)=>PreparedStatement}} */
+ const db={prepare(sql){
+  /** @param {SQLValue[]} args @returns {BoundStatement} */
+  function bound(args){
+   return {
+    async first(){return sqlite.prepare(sql).get(...args)||null},
+    async all(){return {success:true,results:sqlite.prepare(sql).all(...args)}},
+    async run(){const r=sqlite.prepare(sql).run(...args);return {success:true,meta:{changes:Number(r.changes)}}}
+   };
+  }
+  const direct=bound([]);
+  return {first:direct.first,all:direct.all,run:direct.run,bind:(...args)=>bound(args)};
+ }};
  const env={AUTH_DB_PREVIEW:db,AUTH_DB:db,STAGING_AUTH_ENABLED:'true',FIREBASE_PROJECT_ID:PROJECT_ID,FIREBASE_SERVICE_ACCOUNT_EMAIL:'fixture@example.invalid',FIREBASE_PRIVATE_KEY:privateKey.export({type:'pkcs8',format:'pem'}),PHASE4_STAGING_HOSTNAME:host,PHASE4_PREVIEW_HOST_OPT_IN:'true',PHASE12_MANAGED_DEMO_ENABLED:'true',PHASE12_MANAGED_DEMO_CONFIG:JSON.stringify({username:name,uid,email,version:1}),PHASE12_MANAGED_DEMO_API_KEY:'fixture_key_not_real_12345'};
  let calls=0,reply=()=>Response.json({localId:uid,email,idToken:token(),refreshToken:'NEVER_RETURN_FIXTURE'});
  const original=globalThis.fetch;
@@ -26,6 +44,7 @@ function setup(){
   calls++;assert.equal(url,'https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key='+env.PHASE12_MANAGED_DEMO_API_KEY);
   assert.equal(init.redirect,'manual');const body=JSON.parse(init.body);assert.deepEqual(Object.keys(body).sort(),['email','password','returnSecureToken']);assert.equal(body.password,password);assert.equal(body.returnSecureToken,true);return reply(body);
  };
+ /** @param {Record<string, unknown>} [patch] @param {string} [hostname] @param {string} [username] @returns {Promise<Response>} */
  const send=(patch={},hostname=host,username=name)=>login({request:new Request('https://'+hostname+'/api/auth/student/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({username,password})}),env:{...env,...patch}});
  return {sqlite,db,send,env,calls:()=>calls,reply:f=>reply=f,close(){globalThis.fetch=original;sqlite.close()}};
 }
@@ -137,5 +156,67 @@ test('directory mode OFF, wrong host and invalid config never exchange password'
  for(const p of [{...directoryPatch,PHASE12_MANAGED_DEMO_ENABLED:'false'},{...directoryPatch,PHASE4_PREVIEW_HOST_OPT_IN:'false'},{PHASE12_MANAGED_DEMO_CONFIG:'{"mode":"directory","extra":true}'}])assert.equal((await f.send(p)).status,401);
  assert.equal((await f.send(directoryPatch,'duongtrcnhiem-test.pages.dev')).status,401);
  assert.equal(f.calls(),0);
+ }finally{f.close()}
+});
+
+// Release-only regression, using the same mocked Firebase provider and SQLite.
+const releaseHost='duongtrcnhiem-test.pages.dev';
+const releasePatch={...directoryPatch,PHASE4_STAGING_HOSTNAME:releaseHost,PHASE4_PREVIEW_HOST_OPT_IN:undefined,PHASE4_RELEASE_HOST_OPT_IN:'true',AUTH_DB_PREVIEW:undefined};
+test('canonical release requires explicit isolated binding and managed directory; issues scoped versioned token',async()=>{
+ const f=setup();try{migrate(f);mapFirst(f);
+ const r=await f.send(releasePatch,releaseHost);assert.equal(r.status,200);
+ const b=await r.json();assert.deepEqual(decodeSegment(b.customToken.split('.')[1]).claims,{demo_credential_version:3,release_scope:'release-v1'});
+ for(const patch of [{AUTH_DB_PREVIEW:f.db},{PHASE4_PREVIEW_HOST_OPT_IN:'true'},{PHASE4_RELEASE_HOST_OPT_IN:'invalid'},{PHASE12_MANAGED_DEMO_ENABLED:'false'},{PHASE12_MANAGED_DEMO_CONFIG:'{}'}])assert.equal((await f.send({...releasePatch,...patch},releaseHost)).status,404);
+ assert.equal(f.calls(),1);
+ }finally{f.close()}
+});
+test('canonical release refuses unmanaged students before legacy KDF',async()=>{
+ const f=setup();try{migrate(f);
+ f.sqlite.exec("UPDATE demo_students SET password_salt='legacy',password_hash='legacy'");
+ assert.equal((await f.send(releasePatch,releaseHost)).status,401);assert.equal(f.calls(),0);
+ }finally{f.close()}
+});
+test('release session scope and current managed credential version are mandatory',async()=>{
+ const f=setup();try{migrate(f);mapFirst(f);
+ const {readVerifiedActiveDemoStudent}=await import('../functions/_shared/synthetic-quiz.mjs');
+ const req=(claims,hostname=releaseHost)=>new Request('https://'+hostname+'/api/auth/student/session',{headers:{authorization:'Bearer '+token(claims,'custom')}});
+ const opts={keys:[jwk],releaseScope:true};
+ const valid={demo_credential_version:3,release_scope:'release-v1'};
+ assert.deepEqual(await readVerifiedActiveDemoStudent(f.db,req(valid),opts),{firebase_uid:uid,username:name,credential_version:3});
+ for(const claims of [{demo_credential_version:3},{...valid,demo_credential_version:2},{...valid,demo_credential_version:undefined}])assert.equal(await readVerifiedActiveDemoStudent(f.db,req(claims),opts),null);
+ assert.equal(await readVerifiedActiveDemoStudent(f.db,req(valid,host),{keys:[jwk]}),null);
+ f.sqlite.exec('UPDATE demo_students SET active=0,credential_version=4');
+ assert.equal(await readVerifiedActiveDemoStudent(f.db,req(valid),opts),null);
+ }finally{f.close()}
+});
+
+test('release catalog and session HTTP preserve host, managed token and feature gates',async()=>{
+ const f=setup();try{migrate(f);mapFirst(f);
+ for(const file of ['d1-phase9c-exam-publication.sql','d1-phase10a-exam-sessions.sql','d1-phase10b-exam-results.sql','d1-phase12c-history-page-indexes.sql','d1-phase12c-student-catalog-index.sql'])f.sqlite.exec(readFileSync('serverless/'+file,'utf8'));
+ const {onRequestPost:catalog}=await import('../functions/api/phase9/catalog.js');
+ const {onRequestPost:exam}=await import('../functions/api/phase10/session.js');
+ const {onRequestPost:session}=await import('../functions/api/auth/student/session.js');
+ const claims={demo_credential_version:3,release_scope:'release-v1'};
+ const env={...f.env,...releasePatch,PHASE9_EXAM_PUBLICATION_ENABLED:'true',PHASE9_STUDENT_CATALOG_ENABLED:'true',PHASE10_EXAM_SESSION_ENABLED:'true',PHASE10_EXAM_SUBMISSION_ENABLED:'true',PHASE12C_STUDENT_CATALOG_PAGE_ENABLED:'true',PHASE12C_HISTORY_PAGE_ENABLED:'true'};
+ /** @typedef {(context:{request:Request,env:Record<string,unknown>})=>Promise<Response>} HttpHandler */
+ /** @param {HttpHandler} handler @param {Record<string,unknown>} body @param {Record<string,unknown>} [c] @param {Record<string,unknown>} [patch] @param {string} [hostname] @returns {Promise<Response>} */
+ const send=(handler,body,c=claims,patch={},hostname=releaseHost)=>handler({request:new Request('https://'+hostname+'/api/test',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+token(c,'custom')},body:JSON.stringify(body)}),env:{...env,...patch}});
+ /** @type {Array<[HttpHandler,Record<string,unknown>]>} */
+ const cases=[[catalog,{action:'catalog-page',cursor:null}],[exam,{action:'list'}],[session,{}]];
+ for(const [handler,body] of cases){
+  const r=await send(handler,body);assert.equal(r.status,200);const result=await r.json();
+  if(handler===catalog)assert.deepEqual(result.publications,[]);
+  if(handler===exam)assert.deepEqual(result.sessions,[]);
+  if(handler===session)assert.equal(result.uid,uid);
+  assert.equal((await send(handler,body,{demo_credential_version:3})).status,401);
+  assert.equal((await send(handler,body,{...claims,demo_credential_version:2})).status,401);
+  for(const patch of [{PHASE4_RELEASE_HOST_OPT_IN:'false'},{AUTH_DB_PREVIEW:f.db},{PHASE12_MANAGED_DEMO_ENABLED:'false'}])assert.equal((await send(handler,body,claims,patch)).status,404);
+  assert.equal((await send(handler,body,claims,{},'other.'+releaseHost)).status,404);
+ }
+ assert.equal((await send(exam,{action:'list'},claims,{PHASE10_EXAM_SESSION_ENABLED:'false'})).status,404);
+ f.sqlite.exec('UPDATE demo_students SET active=0,credential_version=4');
+ assert.equal((await send(catalog,{action:'catalog-page',cursor:null})).status,401);
+ assert.equal((await send(exam,{action:'list'})).status,401);
+ assert.equal((await send(session,{})).status,401);
  }finally{f.close()}
 });

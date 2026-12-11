@@ -1,8 +1,9 @@
+import {isCanonicalReleaseUiHost} from './releaseUiHost.mjs';
 import {isDirectGoogleAdminEnabled} from './phase8aDirectGoogleAdmin';
 
 // Client compatibility mode, NOT a security boundary. No role is granted here.
 export function isLegacyFirestorePaused(staging:boolean,host:string,flag:unknown):boolean{
-  return isDirectGoogleAdminEnabled(staging,host)&&flag==='true';
+  return (staging&&isCanonicalReleaseUiHost(host))||(isDirectGoogleAdminEnabled(staging,host)&&flag==='true');
 }
 export function isLegacyFirestorePausedNow(staging:boolean):boolean{
   return isLegacyFirestorePaused(staging,typeof window==='undefined'?'':window.location.hostname,

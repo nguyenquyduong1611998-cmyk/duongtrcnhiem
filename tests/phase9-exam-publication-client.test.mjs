@@ -45,7 +45,7 @@ test('PR148 strict bounded publication page and cursor contract',()=>{
  assert.throws(()=>decodePublicationHistoryPage(body,cursor(rows[0])),/BAD_RESPONSE/);
  assert.throws(()=>decodePublicationHistoryPage(body,{publicationId:'bad',publishedAt:1}),/BAD_RESPONSE/);
  const app=readFileSync('src/App.tsx','utf8'),panel=readFileSync('src/components/Phase9ExamPublicationPanel.tsx','utf8');
- assert.match(app,/VITE_PHASE12C_PUBLICATION_HISTORY_UI/);assert.match(panel,/const paged=historyPageEnabled&&!send/);
+ assert.match(app,/VITE_PHASE12C_PUBLICATION_HISTORY_UI/);assert.match(panel,/const paged=historyPageEnabled&&\(!send\|\|\(typeof window!=='undefined'&&isCanonicalReleaseUiHost\(window\.location\.hostname\)\)\)/);
 });
 
 test('PR150 strict student catalog page contract and no Admin metadata',()=>{

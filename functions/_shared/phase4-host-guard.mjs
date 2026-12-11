@@ -25,3 +25,29 @@ export function isApprovedPhase4StagingHost(request,env){
       url.username===''&&url.password==='';
   }catch{return false;}
 }
+
+// Final release candidate: explicit canonical-host opt-in, separate D1.
+// Does not enable any other exam, Owner, or legacy route.
+export function isApprovedPhase4ReleaseHost(request,env){
+  return env?.PHASE4_RELEASE_HOST_OPT_IN==='true' &&
+    env.PHASE4_STAGING_HOSTNAME===PHASE4_PINNED_STAGING_HOST &&
+    env.PHASE4_PREVIEW_HOST_OPT_IN!=='true' &&
+    !!env.AUTH_DB && !env.AUTH_DB_PREVIEW &&
+    isApprovedPhase4StagingHost(request,env);
+}
+
+// Owner release uses the existing locked authority; no legacy or diagnostic-only
+// admission on the canonical host. The independently retained floor is required.
+export function approvedOwnerRuntimeHost(request,env){
+  if(isApprovedPhase4ReleaseHost(request,env)){
+    const checkpoint=env.PHASE8B_OWNER_CUTOVER_CHECKPOINT;
+    return env.PHASE8B_OWNER_AUTHORITY_MODE==='draft-write-pilot' &&
+      env.PHASE8B_OWNER_DRAFT_WRITE_ENABLED==='true' &&
+      env.PHASE8B_OWNER_CUTOVER_LOCK==='locked' &&
+      typeof checkpoint==='string' && checkpoint.length>0 &&
+      env.PHASE12B_OWNER_CHECKPOINT_FLOOR===checkpoint
+      ? PHASE4_PINNED_STAGING_HOST : null;
+  }
+  return env?.PHASE4_STAGING_HOSTNAME===PHASE4_PILOT_PREVIEW_HOST &&
+    isApprovedPhase4StagingHost(request,env) ? PHASE4_PILOT_PREVIEW_HOST : null;
+}

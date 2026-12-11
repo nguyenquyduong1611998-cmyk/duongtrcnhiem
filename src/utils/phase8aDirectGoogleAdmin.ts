@@ -1,8 +1,9 @@
+import {isCanonicalReleaseUiHost} from './releaseUiHost.mjs';
 // Preview-only direct Admin login. UI identity is not server authorization.
 import type {UserAccount} from '../types';
 const HOST='feature-staging-demo-quiz-pi.duongtrcnhiem-test.pages.dev';
 export function isDirectGoogleAdminEnabled(staging:boolean,host:string):boolean{
-  return staging&&host===HOST;
+  return staging&&(host===HOST||isCanonicalReleaseUiHost(host));
 }
 interface GoogleIdentity {
   uid:string;

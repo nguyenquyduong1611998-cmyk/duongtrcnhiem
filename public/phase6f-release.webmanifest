@@ -1,0 +1,21 @@
+{
+  "id": "/phase6f-release",
+  "name": "Tiểu đoàn 3",
+  "short_name": "Tiểu đoàn 3",
+  "description": "Ứng dụng thi nội bộ Tiểu đoàn 3.",
+  "lang": "vi",
+  "dir": "ltr",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f4f6f4",
+  "theme_color": "#1f4d36",
+  "icons": [
+    {
+      "src": "/phase6f-preview-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

@@ -2,13 +2,13 @@
 // All legacy Owner-related handlers are fenced while this mode is selected.
 // Do not activate until operator approves a maintenance window and prerequisites.
 import {PROJECT_ID,ADMIN_UID,decodeSegment,verifiedGoogleIdentity,requireStaging,json,checkRequest,smallJson} from './auth.mjs';
-import {PHASE4_PILOT_PREVIEW_HOST as HOST,isApprovedPhase4StagingHost} from './phase4-host-guard.mjs';
+import {approvedOwnerRuntimeHost} from './phase4-host-guard.mjs';
 import {bindStagingDatabaseForRequest} from './staging-db-binding.mjs';
 import {readRuntimeOwnerAccount} from './phase8b-owner-runtime-account.mjs';
 import {issueRuntimeDiagnosticProof,verifyRuntimeDiagnosticProof} from './phase8b-owner-runtime-proof.mjs';
 import {ownerCutoverConfigured,readCutoverAuthority} from './phase8b-owner-cutover-lock.mjs';
 export function legacyOwnerRoutesAllowed(env){
-  if(ownerCutoverConfigured(env))return false;
+  if(ownerCutoverConfigured(env)||env?.PHASE4_RELEASE_HOST_OPT_IN==='true')return false;
   const mode=env?.PHASE8B_OWNER_AUTHORITY_MODE;
   return mode===undefined||mode==='off';
 }
@@ -22,7 +22,7 @@ function diagnosticEnabled(request,env){
   return ['diagnostic','diagnostic-lookup','diagnostic-proof','draft-write-pilot'].includes(env?.PHASE8B_OWNER_AUTHORITY_MODE)&&
     (env.PHASE8B_OWNER_AUTHORITY_MODE!=='draft-write-pilot'||env.PHASE8B_OWNER_DRAFT_WRITE_ENABLED==='true')&&
     env.PHASE7_PREVIEW_SCHEMA_PREFLIGHT_ENABLED==='true'&&
-    env.PHASE4_STAGING_HOSTNAME===HOST&&isApprovedPhase4StagingHost(request,env);
+    !!approvedOwnerRuntimeHost(request,env);
 }
 async function inspectRuntimeOwner(request,env){
   try{

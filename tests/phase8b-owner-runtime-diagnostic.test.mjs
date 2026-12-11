@@ -1148,3 +1148,30 @@ test('retained cutover lock or checkpoint prevents legacy fallback at all 15 act
    assert.deepEqual(f.snapshot(),before);
   }finally{lookupMock=null;f.sqlite.close();}
  });
+
+test('release Owner runtime requires independent floor, locked mode and canonical-only binding; proof cannot cross hosts',async()=>{
+ const {approvedOwnerRuntimeHost,PHASE4_PINNED_STAGING_HOST:canonical}=await import('../functions/_shared/phase4-host-guard.mjs');
+ const {issueRuntimeDiagnosticProof,verifyRuntimeDiagnosticProof}=await import('../functions/_shared/phase8b-owner-runtime-proof.mjs');
+ const {readCutoverAuthority}=await import('../functions/_shared/phase8b-owner-cutover-lock.mjs');
+ const {createHash}=await import('node:crypto');
+ const changedAt=now-100;
+ const checkpointFor=host=>[1,ADMIN_UID,changedAt,createHash('sha256').update(JSON.stringify(['preview-owner-cutover-checkpoint-v1',PROJECT_ID,host,ADMIN_UID,1,changedAt,[]])).digest('hex')].join(':');
+ const db={prepare(){return {async all(){return {success:true,results:[{singleton_id:1,owner_uid:ADMIN_UID,authority_epoch:1,changed_at:changedAt,operation_id:null,nomination_id:null}]}}}}};
+ const checkpoint=checkpointFor(canonical),previewCheckpoint=checkpointFor(HOST);
+ const env={AUTH_DB:db,PHASE4_STAGING_HOSTNAME:canonical,PHASE4_RELEASE_HOST_OPT_IN:'true',PHASE8B_OWNER_AUTHORITY_MODE:'draft-write-pilot',PHASE8B_OWNER_DRAFT_WRITE_ENABLED:'true',PHASE8B_OWNER_CUTOVER_LOCK:'locked',PHASE8B_OWNER_CUTOVER_CHECKPOINT:checkpoint,PHASE12B_OWNER_CHECKPOINT_FLOOR:checkpoint,PHASE7_PREVIEW_SCHEMA_PREFLIGHT_ENABLED:'true',PHASE8B_OWNER_PROOF_KEY:Buffer.from(Array.from({length:32},(_,i)=>i+1)).toString('base64url')};
+ const releaseReq=new Request('https://'+canonical+'/api/phase7/preflight'),previewReq=new Request('https://'+HOST+'/api/phase7/preflight');
+ const previewEnv={...env,AUTH_DB_PREVIEW:db,PHASE4_STAGING_HOSTNAME:HOST,PHASE4_PREVIEW_HOST_OPT_IN:'true',PHASE4_RELEASE_HOST_OPT_IN:undefined,PHASE8B_OWNER_CUTOVER_CHECKPOINT:previewCheckpoint,PHASE12B_OWNER_CHECKPOINT_FLOOR:previewCheckpoint};
+ assert.equal(approvedOwnerRuntimeHost(releaseReq,env),canonical);
+ assert.equal(approvedOwnerRuntimeHost(previewReq,previewEnv),HOST);
+ for(const patch of [{PHASE12B_OWNER_CHECKPOINT_FLOOR:undefined},{PHASE8B_OWNER_CUTOVER_LOCK:'off'},{AUTH_DB_PREVIEW:db},{PHASE4_RELEASE_HOST_OPT_IN:'false'},{PHASE8B_OWNER_AUTHORITY_MODE:'diagnostic'}])assert.equal(approvedOwnerRuntimeHost(releaseReq,{...env,...patch}),null);
+ assert.equal(legacyOwnerRoutesAllowed({PHASE4_RELEASE_HOST_OPT_IN:'true'}),false);
+ assert.ok(await readCutoverAuthority(releaseReq,env,db));
+ assert.equal(await readCutoverAuthority(releaseReq,{...env,PHASE8B_OWNER_CUTOVER_CHECKPOINT:previewCheckpoint,PHASE12B_OWNER_CHECKPOINT_FLOOR:previewCheckpoint},db),null);
+ assert.equal(await readCutoverAuthority(releaseReq,env,{...db}),null);
+ const t=Math.floor(Date.now()/1000),context={authorityGranted:false,revocationCheck:'verified',uid:ADMIN_UID,authorityEpoch:1,changedAt,authTime:t-10,tokenExp:t+100,verifiedAt:t,startedAt:t,token:root};
+ const proof=await issueRuntimeDiagnosticProof(releaseReq,env,context);
+ assert.ok(proof);assert.ok(await verifyRuntimeDiagnosticProof(releaseReq,env,proof.proof,context));
+ assert.equal(await verifyRuntimeDiagnosticProof(previewReq,previewEnv,proof.proof,context),null);
+ const previewProof=await issueRuntimeDiagnosticProof(previewReq,previewEnv,context);
+ assert.ok(previewProof);assert.equal(await verifyRuntimeDiagnosticProof(releaseReq,env,previewProof.proof,context),null);
+});

@@ -1,6 +1,6 @@
 // Phase 8B: exact Preview, read-only self-session validation.
 import {bindStagingDatabaseForRequest} from '../../../_shared/staging-db-binding.mjs';
-import {checkRequest,smallJson,json,requireStaging,noSecrets,failSafe} from '../../../_shared/auth.mjs';
+import {checkRequest,smallJson,json,requireStaging,noSecrets,failSafe,managedDemoDirectoryMode} from '../../../_shared/auth.mjs';
 import {PHASE4_PILOT_PREVIEW_HOST,isApprovedPhase4StagingHost,isApprovedPhase4ReleaseHost} from '../../../_shared/phase4-host-guard.mjs';
 import {readVerifiedActiveDemoStudent} from '../../../_shared/synthetic-quiz.mjs';
 
@@ -14,6 +14,7 @@ export async function readActivePreviewStudent(db,request,options={}){
 export async function onRequestPost({request,env}){
   const url=new URL(request.url);
   const release=isApprovedPhase4ReleaseHost(request,env);
+  if(release&&(env.PHASE12_MANAGED_DEMO_ENABLED!=='true'||!managedDemoDirectoryMode(env)))return json({error:'NOT_FOUND'},404);
   if(!release&&(url.hostname!==PHASE4_PILOT_PREVIEW_HOST||!isApprovedPhase4StagingHost(request,env)))
     return json({error:'NOT_FOUND'},404);
   const invalid=checkRequest(request);

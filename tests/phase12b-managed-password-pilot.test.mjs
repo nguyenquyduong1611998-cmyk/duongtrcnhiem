@@ -17,7 +17,7 @@ function setup(){
  const sqlite=new DatabaseSync(':memory:');sqlite.exec(readFileSync('serverless/d1-staging-schema.sql','utf8'));
  sqlite.exec('CREATE TABLE phase6_exam_sessions(student_uid TEXT,session_id TEXT,expires_at INTEGER);CREATE TABLE phase6_exam_submissions(student_uid TEXT,session_id TEXT);');
  sqlite.prepare('INSERT INTO demo_students VALUES (?,?,?,?,?,?,?,?)').run(name,uid,marker,marker,310000,1,1700000000,1);
- const db={prepare(sql){return {bind(...args){return {async first(){return sqlite.prepare(sql).get(...args)||null},async run(){const r=sqlite.prepare(sql).run(...args);return {success:true,meta:{changes:Number(r.changes)}}}}}}}};
+ const db={prepare(sql){const bind=(...args)=>({async first(){return sqlite.prepare(sql).get(...args)||null},async all(){return {success:true,results:sqlite.prepare(sql).all(...args)}},async run(){const r=sqlite.prepare(sql).run(...args);return {success:true,meta:{changes:Number(r.changes)}}}});return {...bind(),bind}}};
  const env={AUTH_DB_PREVIEW:db,AUTH_DB:db,STAGING_AUTH_ENABLED:'true',FIREBASE_PROJECT_ID:PROJECT_ID,FIREBASE_SERVICE_ACCOUNT_EMAIL:'fixture@example.invalid',FIREBASE_PRIVATE_KEY:privateKey.export({type:'pkcs8',format:'pem'}),PHASE4_STAGING_HOSTNAME:host,PHASE4_PREVIEW_HOST_OPT_IN:'true',PHASE12_MANAGED_DEMO_ENABLED:'true',PHASE12_MANAGED_DEMO_CONFIG:JSON.stringify({username:name,uid,email,version:1}),PHASE12_MANAGED_DEMO_API_KEY:'fixture_key_not_real_12345'};
  let calls=0,reply=()=>Response.json({localId:uid,email,idToken:token(),refreshToken:'NEVER_RETURN_FIXTURE'});
  const original=globalThis.fetch;
@@ -168,5 +168,32 @@ test('release session scope and current managed credential version are mandatory
  assert.equal(await readVerifiedActiveDemoStudent(f.db,req(valid,host),{keys:[jwk]}),null);
  f.sqlite.exec('UPDATE demo_students SET active=0,credential_version=4');
  assert.equal(await readVerifiedActiveDemoStudent(f.db,req(valid),opts),null);
+ }finally{f.close()}
+});
+
+test('release catalog and session HTTP preserve host, managed token and feature gates',async()=>{
+ const f=setup();try{migrate(f);mapFirst(f);
+ for(const file of ['d1-phase9c-exam-publication.sql','d1-phase10a-exam-sessions.sql','d1-phase10b-exam-results.sql','d1-phase12c-history-page-indexes.sql','d1-phase12c-student-catalog-index.sql'])f.sqlite.exec(readFileSync('serverless/'+file,'utf8'));
+ const {onRequestPost:catalog}=await import('../functions/api/phase9/catalog.js');
+ const {onRequestPost:exam}=await import('../functions/api/phase10/session.js');
+ const {onRequestPost:session}=await import('../functions/api/auth/student/session.js');
+ const claims={demo_credential_version:3,release_scope:'release-v1'};
+ const env={...f.env,...releasePatch,PHASE9_EXAM_PUBLICATION_ENABLED:'true',PHASE9_STUDENT_CATALOG_ENABLED:'true',PHASE10_EXAM_SESSION_ENABLED:'true',PHASE10_EXAM_SUBMISSION_ENABLED:'true',PHASE12C_STUDENT_CATALOG_PAGE_ENABLED:'true',PHASE12C_HISTORY_PAGE_ENABLED:'true'};
+ const send=(handler,body,c=claims,patch={},hostname=releaseHost)=>handler({request:new Request('https://'+hostname+'/api/test',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+token(c,'custom')},body:JSON.stringify(body)}),env:{...env,...patch}});
+ for(const [handler,body] of [[catalog,{action:'catalog-page',cursor:null}],[exam,{action:'list'}],[session,{}]]){
+  const r=await send(handler,body);assert.equal(r.status,200);const result=await r.json();
+  if(handler===catalog)assert.deepEqual(result.publications,[]);
+  if(handler===exam)assert.deepEqual(result.sessions,[]);
+  if(handler===session)assert.equal(result.uid,uid);
+  assert.equal((await send(handler,body,{demo_credential_version:3})).status,401);
+  assert.equal((await send(handler,body,{...claims,demo_credential_version:2})).status,401);
+  for(const patch of [{PHASE4_RELEASE_HOST_OPT_IN:'false'},{AUTH_DB_PREVIEW:f.db},{PHASE12_MANAGED_DEMO_ENABLED:'false'}])assert.equal((await send(handler,body,claims,patch)).status,404);
+  assert.equal((await send(handler,body,claims,{},'other.'+releaseHost)).status,404);
+ }
+ assert.equal((await send(exam,{action:'list'},claims,{PHASE10_EXAM_SESSION_ENABLED:'false'})).status,404);
+ f.sqlite.exec('UPDATE demo_students SET active=0,credential_version=4');
+ assert.equal((await send(catalog,{action:'catalog-page',cursor:null})).status,401);
+ assert.equal((await send(exam,{action:'list'})).status,401);
+ assert.equal((await send(session,{})).status,401);
  }finally{f.close()}
 });

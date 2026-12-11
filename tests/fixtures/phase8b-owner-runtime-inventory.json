@@ -78,7 +78,7 @@
       "principal": "student-token",
       "effect": "read",
       "actions": "active session",
-      "gate": "preserve verified active student and version; draft release opt-in scoped token, managed marker and positive matching version required"
+      "gate": "preserve verified active student and version; draft release opt-in scoped token, managed marker and positive matching version required; release draft only, exact canonical opt-in, managed directory and release-scoped active versioned student; no legacy fallback in new path"
     },
     {
       "path": "functions/api/auth/student/unit-change-password.js",
@@ -128,7 +128,7 @@
       "principal": "student-token",
       "effect": "mixed",
       "actions": "list/start/read/save own DEMO timed session; submit and read immutable own result under independent submission flag; list-page (own metadata only)",
-      "gate": "exact opted-in Preview host, independent default-OFF session flag and publication/catalog prerequisites, isolated D1, signed active DEMO custom token and current credential fence, atomic unique start and revision CAS, D1 deadline, immutable private mapping, public question projection only before expiry; server-only grading through immutable mapping, atomic result insert guarded by revision/deadline and credential, saved-only expiry on access, terminal lock even after flag OFF; immutable publication policy, random subset without replacement and fixed presentation order when disabled, existing mappings preserved; PR142 separately default-OFF PHASE12C_HISTORY_PAGE_ENABLED and submission prerequisites, fixed 50 rows, bound cursor and required history indexes; existing principal checks unchanged; PR154 optional exact PHASE12C_RUNTIME_CONFIG allowlist expands five non-secret Phase12C feature switches only, absent pack retains legacy, malformed/conflicting pack denies; all existing authority and prerequisites unchanged"
+      "gate": "exact opted-in Preview host, independent default-OFF session flag and publication/catalog prerequisites, isolated D1, signed active DEMO custom token and current credential fence, atomic unique start and revision CAS, D1 deadline, immutable private mapping, public question projection only before expiry; server-only grading through immutable mapping, atomic result insert guarded by revision/deadline and credential, saved-only expiry on access, terminal lock even after flag OFF; immutable publication policy, random subset without replacement and fixed presentation order when disabled, existing mappings preserved; PR142 separately default-OFF PHASE12C_HISTORY_PAGE_ENABLED and submission prerequisites, fixed 50 rows, bound cursor and required history indexes; existing principal checks unchanged; PR154 optional exact PHASE12C_RUNTIME_CONFIG allowlist expands five non-secret Phase12C feature switches only, absent pack retains legacy, malformed/conflicting pack denies; all existing authority and prerequisites unchanged; release draft only, exact canonical opt-in, managed directory and release-scoped active versioned student; no legacy fallback in new path"
     },
     {
       "path": "functions/api/phase5/attempts/admin.js",
@@ -239,7 +239,7 @@
       "principal": "student-token",
       "effect": "read",
       "actions": "list published metadata only; catalog-page active metadata, bounded 50 rows",
-      "gate": "exact opted-in Preview host, two default-OFF server flags, isolated D1 binding, signed active DEMO student credential version, explicit metadata projection, no withdrawn rows or question/answer content; PR149 separate default-OFF PHASE12C_STUDENT_CATALOG_PAGE_ENABLED, required active-only partial index, server-derived active/version SQL fence and post-read recheck, strict cursor; PR154 optional exact PHASE12C_RUNTIME_CONFIG allowlist expands five non-secret Phase12C feature switches only, absent pack retains legacy, malformed/conflicting pack denies; all existing authority and prerequisites unchanged"
+      "gate": "exact opted-in Preview host, two default-OFF server flags, isolated D1 binding, signed active DEMO student credential version, explicit metadata projection, no withdrawn rows or question/answer content; PR149 separate default-OFF PHASE12C_STUDENT_CATALOG_PAGE_ENABLED, required active-only partial index, server-derived active/version SQL fence and post-read recheck, strict cursor; PR154 optional exact PHASE12C_RUNTIME_CONFIG allowlist expands five non-secret Phase12C feature switches only, absent pack retains legacy, malformed/conflicting pack denies; all existing authority and prerequisites unchanged; release draft only, exact canonical opt-in, managed directory and release-scoped active versioned student; no legacy fallback in new path"
     }
   ],
   "blobs": {
@@ -302,13 +302,13 @@
     "functions/api/auth/admin/unit-accounts.js": "037124caf2a7f0239b4a5dd0bdd8ea666dee3de3",
     "functions/api/auth/status.js": "0b72761e44e60ee51c3da04ec0b39fe857b1f25b",
     "functions/api/auth/student/login.js": "a9a2ba321f2aa9a85d90bfbdfee8fa3e9c9c7393",
-    "functions/api/auth/student/session.js": "431e5f7abb3e7d19f24dd426726e72216adcd7cc",
+    "functions/api/auth/student/session.js": "3f184f8fd368fe0a2d6214e5681a3332412d9553",
     "functions/api/auth/student/unit-change-password.js": "306764707c427cc2ed61ff3a4497b1ca7be87897",
     "functions/api/auth/student/unit-verify.js": "80dd0f8db7e9d0a1a2dcf683b4f5d8022a3d7350",
     "functions/api/demo-quiz/admin.js": "c51e5533185440d6eca137afa3af279e77c3e1a7",
     "functions/api/demo-quiz/preflight.js": "b01e516a54ff640d9d5665739b822e5099bb842f",
     "functions/api/demo-quiz/student.js": "261615ce9e1517ab5c97c520e4416c2e600bf502",
-    "functions/api/phase10/session.js": "7e98d3f7d7dfddc2f8fe15641945724dd765f42c",
+    "functions/api/phase10/session.js": "d97ed84fc17e40b66a94dff9013064b37e50f3b3",
     "functions/api/phase5/attempts/admin.js": "50cd0b3b059e9c8d1b80fc83c32ffa8e3028735a",
     "functions/api/phase5/attempts/student.js": "a290139d125e759df35b22079d96d842bb1a8c75",
     "functions/api/phase5/topics.js": "5cff28e47cbccb6d5c02f9aa5442cce15ddf59c4",
@@ -321,7 +321,7 @@
     "functions/api/phase7/preflight.js": "3685f6779390c4772d2a6c1b230490cfcba76b07",
     "functions/api/phase9/admin/exam-drafts.js": "3e8cc8a9c3cef5f8a685c08ba9ff68c37a5bcfbf",
     "functions/api/phase9/admin/question-bank.js": "55fc9b52f451f37acf3b60082a6a6284c9827beb",
-    "functions/api/phase9/catalog.js": "1cecf6c51fdaedd6ea7e005e8b3232eedda67b6c",
+    "functions/api/phase9/catalog.js": "ee5855d392c90b133256a2adba08f705eb886e5e",
     "index.html": "699d4f4355f9daf66be5ebb7ce1171384c21abc8",
     "metadata.json": "c0d4fbbcae1285f87d46341cf44713ec8b698a15",
     "package.json": "008774024cd712d0d1d7e302279e83c5c8da8d61",

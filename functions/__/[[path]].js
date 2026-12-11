@@ -5,6 +5,12 @@ const UPSTREAM='https://duongtrcnhiem-staging.firebaseapp.com';
 const PATHS=new Set(['/__/auth/handler','/__/auth/handler.js','/__/auth/iframe','/__/auth/iframe.js','/__/auth/experiments.js','/__/auth/links','/__/auth/links.js','/__/firebase/init.json']);
 const noStore={'cache-control':'no-store, max-age=0','x-content-type-options':'nosniff'};
 const deny=(status=404)=>new Response(null,{status,headers:noStore});
+// Fixed diagnostic categories only: never expose URL, query, credentials,
+// upstream body or raw exception messages. No new logging or configuration.
+const proxyError=(category,status)=>new Response('Firebase authentication helper unavailable.',{
+ status:502,headers:{...noStore,'content-type':'text/plain; charset=utf-8',
+ 'x-pwa-auth-proxy-error':category,...(status===undefined?{}:{'x-pwa-auth-upstream-status':String(status)})}
+});
 export async function onRequest({request,env}){
  const url=new URL(request.url);
  if(env?.PHASE4_STAGING_HOSTNAME!==PHASE4_PILOT_PREVIEW_HOST||!isApprovedPhase4StagingHost(request,env))return deny();
@@ -28,11 +34,21 @@ export async function onRequest({request,env}){
  try{
   // Do not forward browser cookies, authorization, Access headers or referrers.
   const target=new URL(url.pathname+url.search,UPSTREAM);
-  const upstream=await fetch(target.toString(),{method,headers,body,redirect:'manual',cache:'no-store',cf:{cacheEverything:false,cacheTtl:0}});
-  if(!upstream.ok||upstream.redirected||(upstream.url&&upstream.url!==target.toString()))return deny(502);
+  // Use only the documented no-store cache mode, not a second cf cache override.
+  let upstream;
+  try{upstream=await fetch(target.toString(),{method,headers,...(method==='POST'?{body}:{}),redirect:'manual',cache:'no-store'});}
+  catch{return proxyError('transport');}
+  if(upstream.redirected||(upstream.status>=300&&upstream.status<400))return proxyError('upstream-redirect',upstream.status);
+  if(!upstream.ok)return proxyError('upstream-status',upstream.status);
+  if(upstream.url&&upstream.url!==target.toString())return proxyError('upstream-url');
+  if(!upstream.body)return proxyError('empty-body');
+  const type=(upstream.headers.get('content-type')||'').split(';')[0].trim().toLowerCase();
+  const expected=url.pathname.endsWith('.js')?['application/javascript','text/javascript','application/x-javascript']:url.pathname.endsWith('.json')?['application/json']:['text/html'];
+  if(!expected.includes(type))return proxyError('upstream-content-type');
+
   const out=new Headers(upstream.headers);
   for(const key of ['set-cookie','set-cookie2','location','content-length','content-encoding','etag','last-modified','expires','surrogate-control','cdn-cache-control','cloudflare-cdn-cache-control'])out.delete(key);
   for(const [key,value] of Object.entries(noStore))out.set(key,value);
   return new Response(upstream.body,{status:upstream.status,headers:out});
- }catch{return deny(502);}
+ }catch{return proxyError('response');}
 }

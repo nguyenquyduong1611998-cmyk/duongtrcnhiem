@@ -17,7 +17,7 @@
       "principal": "fixed-owner-or-candidate",
       "effect": "mixed",
       "actions": "create/status/cancel/approve/accept",
-      "gate": "fence owner mutations; candidate acceptance bound to tenure; observer grants atomic",
+      "gate": "fence owner mutations; candidate acceptance bound to tenure; observer grants atomic; canonical release draft locked Owner scope and isolated binding; Preview path unchanged",
       "diagnosticMode": "Owner tenure invitation pilot, independently gated candidate consent and atomic Observer approval; recheck current account/email and epoch/deadline; no activation until rollback and discovery policy reviewed Original UID remains ineligible for Observer consent; PR132 exception applies only to Owner nomination. PR136 default-OFF isolated Owner role management UI, fresh locked proof for Owner actions, explicit locked-only candidate consent routes (no Owner proof), separate signed Observer approval, current-tenure management. No transfer UI or activation. PR138 optional retained independent checkpoint floor denies legacy fallback and mismatched locked checkpoint. Offline operator journal does not authorize requests."
     },
     {
@@ -26,7 +26,7 @@
       "principal": "fixed-owner-helper",
       "effect": "mixed",
       "actions": "list/revoke",
-      "gate": "fence revocation; determine observer tenure policy",
+      "gate": "fence revocation; determine observer tenure policy; canonical release draft locked Owner scope and isolated binding; Preview path unchanged",
       "diagnosticMode": "independent Owner observer-management pilot: grantor-scoped list and conditional revocation only PR136 default-OFF isolated Owner role management UI, fresh locked proof for Owner actions, explicit locked-only candidate consent routes (no Owner proof), separate signed Observer approval, current-tenure management. No transfer UI or activation. PR138 optional retained independent checkpoint floor denies legacy fallback and mismatched locked checkpoint. Offline operator journal does not authorize requests."
     },
     {
@@ -44,7 +44,7 @@
       "principal": "fixed-owner-or-observer",
       "effect": "read",
       "actions": "role discovery",
-      "gate": "replace fixed owner; define observer policy; never infer write permission",
+      "gate": "replace fixed owner; define observer policy; never infer write permission; canonical release draft locked Owner scope and isolated binding; Preview path unchanged",
       "diagnosticMode": "Independent read-only role diagnostic, fresh identity and current tenure grant provenance; legacy OFF excludes retained PR82 nonce provenance; no authorization PR133 adds inspect-locked-role requiring actual cutover validation and returns cutoverLocked:true; no grant. PR138 optional retained independent checkpoint floor denies legacy fallback and mismatched locked checkpoint. Offline operator journal does not authorize requests."
     },
     {
@@ -281,7 +281,7 @@
     "functions/_shared/phase8b-owner-authority-shadow.mjs": "46115900f2865df954df93d0dc2daf590fa35391",
     "functions/_shared/phase8b-owner-cutover-lock.mjs": "cf7e681728a230178c0fa142b72a6282b5d80f87",
     "functions/_shared/phase8b-owner-directory-results-read.mjs": "544093ff8a9b88f8e5f0dbeaee4ea2396e3f7518",
-    "functions/_shared/phase8b-owner-invite-tenure.mjs": "94bfdab71bcb5856ec175343d9f97eb535503503",
+    "functions/_shared/phase8b-owner-invite-tenure.mjs": "78db9f9ec24c6a1bdf3d8f9866fefc82f9262015",
     "functions/_shared/phase8b-owner-nomination-tenure.mjs": "5b948c1b31325f193b48380672d142ab3830b852",
     "functions/_shared/phase8b-owner-nominations.mjs": "2cb977e9c919e1ff93ae17c77a4fa7b35ad50c35",
     "functions/_shared/phase8b-owner-observer-management.mjs": "584547d02286726143a899def1b7677af217b2ef",
@@ -295,10 +295,10 @@
     "functions/_shared/staging-db-binding.mjs": "2fe938628f44d3cb556126d84d701def59e30193",
     "functions/_shared/synthetic-quiz.mjs": "2bfc8bd5e9dfff86cc179cde55ba4b1591a7e217",
     "functions/api/auth/admin/demo.js": "2bce94cf2a2b57d6bd4779ebba1ebeb19815d88c",
-    "functions/api/auth/admin/preview-invite.js": "ac3f104a269471b7883084e26a394965e7d4fb45",
-    "functions/api/auth/admin/preview-observers.js": "06a59b2b4a53f8e7051f06b02e763b4e978d2fd3",
+    "functions/api/auth/admin/preview-invite.js": "5d099bfa90d074267faabd903b57a90d091123ad",
+    "functions/api/auth/admin/preview-observers.js": "f3f2691fe872f6ebe43872f67b2fb5a5c9e2ccf8",
     "functions/api/auth/admin/preview-owner-nomination.js": "0d05e0bbd98a8f97f604ec15c3cbd5e7ec316e22",
-    "functions/api/auth/admin/preview-role.js": "be67773d834fe1aabd9c216cc751d4a4124a5f33",
+    "functions/api/auth/admin/preview-role.js": "6e3aa9eb971770a5437b5b1b12d06bcbeba3c04b",
     "functions/api/auth/admin/unit-accounts.js": "037124caf2a7f0239b4a5dd0bdd8ea666dee3de3",
     "functions/api/auth/status.js": "0b72761e44e60ee51c3da04ec0b39fe857b1f25b",
     "functions/api/auth/student/login.js": "a9a2ba321f2aa9a85d90bfbdfee8fa3e9c9c7393",

@@ -98,8 +98,8 @@ export function Phase12bOwnerAdminPanel({disabled}:{disabled:boolean}){
  };
  if(!enabled()||needsPreviewSafariNow(IS_FIREBASE_STAGING))return null;
  return <section className="mt-4 border-t pt-3 space-y-2">
-  <button type="button" disabled={disabled||busy} onClick={()=>void start()} className="w-full rounded-lg border px-3 py-2 text-sm font-semibold disabled:opacity-50">Mở quản trị Owner (Preview)</button>
-  <p className="text-xs">Phiên quản trị độc lập, tối đa 4 phút từ xác thực Google. Chỉ Preview. Chuyển giao yêu cầu reservation độc lập; không tự kích hoạt.</p>
+  <button type="button" disabled={disabled||busy} onClick={()=>void start()} className="w-full rounded-lg border px-3 py-2 text-sm font-semibold disabled:opacity-50">{releaseReadsEnabled()?'Đăng nhập bằng Google':'Mở quản trị Owner (Preview)'}</button>
+  <p className="text-xs">{releaseReadsEnabled()?'Chỉ dành cho Owner. Phiên quản trị tối đa 4 phút từ xác thực Google.':'Phiên quản trị độc lập, tối đa 4 phút từ xác thực Google. Chỉ Preview. Chuyển giao yêu cầu reservation độc lập; không tự kích hoạt.'}</p>
   <dialog ref={dialog} aria-label="Quản trị Owner tập trung" className="m-auto max-h-[90dvh] w-[calc(100%_-_1rem)] max-w-6xl overflow-y-auto rounded-xl border bg-white p-4 text-left text-[#152019] shadow-xl backdrop:bg-black/55"
    onCancel={e=>{e.preventDefault();close();}} onClose={()=>{const r=resources.current;if(r)closeResources(r);setSession(null);}}>
    <div className="flex flex-wrap items-center justify-between gap-2">

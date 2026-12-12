@@ -1,4 +1,5 @@
 import {useEffect,useRef,useState} from 'react';
+import {isCanonicalReleaseUiHost} from '../utils/releaseUiHost.mjs';
 import {initializeApp,deleteApp} from 'firebase/app';
 import {initializeAuth,inMemoryPersistence,browserPopupRedirectResolver,GoogleAuthProvider,signInWithPopup,signOut} from 'firebase/auth';
 import stagingConfigBase from '../../firebase-staging-config.json';
@@ -51,9 +52,10 @@ export function Phase12bOwnerWorkspace({disabled}:{disabled:boolean}){
  };
  if(!isOwnerWorkspaceEnabled())return null;
  if(needsPreviewSafariNow(IS_FIREBASE_STAGING))return <Phase8bSafariGoogleHelp purpose="owner-workspace"/>;
- return <section className="mt-5 rounded-lg border border-[#DDE3DC] p-4 space-y-3 text-left" aria-label="Xác minh Owner Preview">
+ const release=isCanonicalReleaseUiHost(config().host);
+ const verification=<>
   <h2 className="font-semibold">Xác minh Owner / Observer</h2>
-  <p className="text-xs">Preview · Chỉ đọc trạng thái. Không cấp quyền quản trị hoặc chuyển giao. Học viên đăng nhập như cũ.</p>
+  <p className="text-xs">{release?'Chỉ đọc trạng thái. Không cấp quyền quản trị hoặc chuyển giao.':'Preview · Chỉ đọc trạng thái. Không cấp quyền quản trị hoặc chuyển giao. Học viên đăng nhập như cũ.'}</p>
   <label className="block text-xs">ID đề cử (không bắt buộc)
    <input className="w-full rounded border px-2 py-2 text-sm" value={id} disabled={busy||disabled} autoComplete="off"
      onChange={e=>{setId(e.target.value.trim());setResult(null);setNotice('');}}/>
@@ -71,7 +73,19 @@ export function Phase12bOwnerWorkspace({disabled}:{disabled:boolean}){
    <button type="button" className="text-xs underline" onClick={()=>{setResult(null);setNotice('');setId('');}}>Xóa kết quả</button>
   </div>}
   {notice&&<p role="status" className="text-xs">{notice}</p>}
-  <Phase12bOwnerAdminPanel disabled={disabled||busy}/>
-  <Phase12bCandidateConsentPanel disabled={disabled||busy}/>
+ </>;
+ return <section className="mt-5 rounded-lg border border-[#DDE3DC] p-4 space-y-3 text-left" aria-label={release?"Khu vực quản trị":"Xác minh Owner Preview"}>
+  {release?<>
+   <Phase12bOwnerAdminPanel disabled={disabled||busy}/>
+   <details className="space-y-3 rounded border p-3">
+    <summary className="cursor-pointer text-sm font-semibold">Xác minh vai trò / lời mời</summary>
+    {verification}
+    <Phase12bCandidateConsentPanel disabled={disabled||busy}/>
+   </details>
+  </>:<>
+   {verification}
+   <Phase12bOwnerAdminPanel disabled={disabled||busy}/>
+   <Phase12bCandidateConsentPanel disabled={disabled||busy}/>
+  </>}
  </section>;
 }

@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { Eye, EyeOff, Lock, User, AlertCircle, Shield } from 'lucide-react';
 import {Phase8bSafariGoogleHelp} from './Phase8bSafariGoogleHelp';
 import {needsPreviewSafariNow} from '../utils/phase8bIosGoogleAuth';
+import {isCanonicalReleaseUiHost} from '../utils/releaseUiHost.mjs';
 import {Phase8bCandidateNominationDialog} from './Phase8bOwnerNominationPanel';
 import {Phase12bOwnerWorkspace,isOwnerWorkspaceEnabled} from './Phase12bOwnerWorkspace';
 import {Phase8bCandidateInviteDialog} from './Phase8bGoogleInvitePanel';
@@ -23,6 +24,9 @@ const EASE_SMOOTH = [0.16, 1, 0.3, 1] as const;
 
 export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onChangeSyntheticPassword, onGoogleAdminLogin, strictPreviewLogin, observerInviteEnabled, ownerNominationEnabled, sessionCheckMessage, onRetrySessionCheck }) => {
   const ownerWorkspace=!!strictPreviewLogin&&isOwnerWorkspaceEnabled();
+  const releaseManagement=ownerWorkspace&&typeof window!=='undefined'&&isCanonicalReleaseUiHost(window.location.hostname);
+  const [managementOpen,setManagementOpen]=useState(false);
+  const managementView=releaseManagement&&managementOpen;
   const useSafariForGoogle=!!strictPreviewLogin&&needsPreviewSafariNow(true);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -163,7 +167,8 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onChangeSynth
           transition={{ duration: 0.35, delay: 0.06, ease: EASE_SMOOTH }}
           className="w-full max-w-md bg-white text-[#152019] border border-white/20 rounded-xl shadow-xl p-6 sm:p-8"
         >
-          {strictPreviewLogin && (
+          {!managementView&&<>
+          {strictPreviewLogin && !releaseManagement && (
             <p className="mb-4 rounded-lg border border-[#DDE3DC] bg-[#F3F8F4] p-3 text-xs text-[#526357]">
               Preview chỉ hỗ trợ học viên DEMO và Google Admin. Đăng nhập cũ đã tắt.
               Admin cần xác minh Google lại khi tải lại trang.
@@ -298,7 +303,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onChangeSynth
               disabled={submitting}
               className="w-full py-2.5 px-4 bg-[#1F4D36] hover:bg-[#173B29] active:bg-[#122E20] text-white font-semibold text-sm rounded-lg shadow-sm hover:shadow transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1F4D36] focus-visible:ring-offset-2 cursor-pointer"
             >
-              {resetRequired ? 'Đổi mật khẩu thử nghiệm' : 'Đăng nhập'}
+              {resetRequired ? 'Đổi mật khẩu thử nghiệm' : releaseManagement ? 'Đăng nhập học viên' : 'Đăng nhập'}
             </motion.button>
           </form>
           {!ownerWorkspace&&<>
@@ -321,7 +326,14 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onChangeSynth
           {observerInviteEnabled && <Phase8bCandidateInviteDialog disabled={submitting}/>}
           {ownerNominationEnabled && <Phase8bCandidateNominationDialog disabled={submitting}/>}
           </>}
-          {ownerWorkspace&&<Phase12bOwnerWorkspace disabled={submitting}/>}
+          {releaseManagement&&<button type="button" disabled={submitting} onClick={()=>{setPassword('');setNewPassword('');setConfirmPassword('');setShowPassword(false);setResetRequired(false);setError(null);setSuccessMessage('');setManagementOpen(true);}} className="mt-4 w-full rounded-lg border border-[#1F4D36] px-4 py-2.5 text-sm font-semibold text-[#1F4D36] disabled:opacity-50">Đăng nhập quản trị viên</button>}
+          </>}
+          {managementView&&<div className="space-y-3">
+            <button type="button" onClick={()=>setManagementOpen(false)} className="text-sm font-semibold text-[#1F4D36] underline">← Quay lại đăng nhập học viên</button>
+            <h2 className="text-lg font-bold">Quản trị</h2>
+            <p className="text-xs text-[#526357]">Xác minh Google để sử dụng chức năng quản trị hoặc xử lý lời mời, đề cử.</p>
+          </div>}
+          {(!releaseManagement||managementView)&&ownerWorkspace&&<Phase12bOwnerWorkspace disabled={submitting}/>}
         </motion.div>
       </main>
 

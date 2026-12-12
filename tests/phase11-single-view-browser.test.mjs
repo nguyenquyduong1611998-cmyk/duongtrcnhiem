@@ -302,3 +302,51 @@ test('PR153 actual Admin bounded lookup: default OFF, exact missing versus OFF, 
   const calls=await page.evaluate(()=>globalThis.calls);assert.ok(calls.every(c=>c.body.action!=='publication-list'));assert.equal(calls.filter(c=>c.body.action==='publish').length,1);assert.equal(calls.filter(c=>c.body.action==='withdraw').length,1);assert.deepEqual(errors,[]);
  }finally{await browser.close();}
 });
+
+
+test('Production login separates student form from management entry; Preview unchanged (Chromium)',async()=>{
+ const stub={name:'login-ui-stubs',setup(b){
+  b.onResolve({filter:/^\.\/(Phase12bOwnerWorkspace|Phase8bSafariGoogleHelp|Phase8bOwnerNominationPanel|Phase8bGoogleInvitePanel)$/},args=>({path:args.path,namespace:'login-stub'}));
+  b.onResolve({filter:/^\.\.\/utils\/(phase8bIosGoogleAuth|serverlessAuth)$/},args=>({path:args.path,namespace:'login-stub'}));
+  b.onLoad({filter:/.*/,namespace:'login-stub'},args=>{
+   const scripts={
+    './Phase12bOwnerWorkspace':'export const isOwnerWorkspaceEnabled=()=>true; export function Phase12bOwnerWorkspace(){return <div><button>Đăng nhập bằng Google</button><div>Xác minh Owner / Observer</div></div>}',
+    './Phase8bSafariGoogleHelp':'export const Phase8bSafariGoogleHelp=()=>null;',
+    './Phase8bOwnerNominationPanel':'export const Phase8bCandidateNominationDialog=()=>null;',
+    './Phase8bGoogleInvitePanel':'export const Phase8bCandidateInviteDialog=()=>null;',
+    '../utils/phase8bIosGoogleAuth':'export const needsPreviewSafariNow=()=>false;',
+    '../utils/serverlessAuth':'export const SYNTHETIC_RESET_REQUIRED="RESET";'
+   };return {loader:'jsx',resolveDir:process.cwd(),contents:scripts[args.path]};
+  });
+ }};
+ const {outputFiles}=await build({stdin:{contents:`
+ import React from 'react';
+ import {createRoot} from 'react-dom/client';
+ import {LoginScreen} from './src/components/LoginScreen';
+ globalThis.logins=[];
+ createRoot(document.getElementById('root')).render(<LoginScreen strictPreviewLogin onLogin={(u,p)=>{globalThis.logins.push([u,p]);return null;}}/>);
+ `,resolveDir:process.cwd(),loader:'tsx'},plugins:[stub],bundle:true,write:false,format:'iife',platform:'browser',jsx:'automatic',define:{'process.env.NODE_ENV':'"production"','import.meta.env.VITE_RELEASE_HOST_OPT_IN':'"true"'}});
+ const browser=await chromium.launch({headless:true});
+ try{
+  for(const [host,release] of [['duongtrcnhiem-test.pages.dev',true],['feature-staging-demo-quiz-pi.duongtrcnhiem-test.pages.dev',false]]){
+   const page=await browser.newPage({viewport:{width:390,height:844}}),errors=[];page.on('pageerror',e=>errors.push(e.message));
+   await page.route('**/*',route=>route.request().url()==='https://'+host+'/'?route.fulfill({contentType:'text/html',body:'<div id="root"></div>'}):route.abort());
+   await page.goto('https://'+host+'/');await page.addScriptTag({content:outputFiles[0].text});
+   const student=page.getByLabel('Tên đăng nhập',{exact:true}),password=page.locator('#login-password'),manage=page.getByRole('button',{name:'Đăng nhập quản trị viên',exact:true}),google=page.getByRole('button',{name:'Đăng nhập bằng Google',exact:true});
+   await student.waitFor();
+   if(release){
+    assert.equal(await google.count(),0);assert.equal(await page.getByText('Xác minh Owner / Observer',{exact:true}).count(),0);
+    await student.fill('synthetic');await password.fill('fake-password');await manage.click();
+    await google.waitFor();assert.equal(await student.count(),0);assert.deepEqual(await page.evaluate(()=>globalThis.logins),[]);
+    await page.getByRole('button',{name:'← Quay lại đăng nhập học viên',exact:true}).click();await student.waitFor();
+    assert.equal(await password.inputValue(),'');assert.equal(await google.count(),0);
+    await password.fill('synthetic-password');await page.getByRole('button',{name:'Đăng nhập học viên',exact:true}).click();
+    assert.deepEqual(await page.evaluate(()=>globalThis.logins),[['synthetic','synthetic-password']]);
+   }else{
+    assert.equal(await manage.count(),0);assert.equal(await google.count(),1);assert.equal(await student.count(),1);
+    assert.equal(await page.getByRole('button',{name:'Đăng nhập',exact:true}).count(),1);
+   }
+   assert.deepEqual(errors,[]);await page.close();
+  }
+ }finally{await browser.close();}
+});

@@ -55,7 +55,7 @@ globalThis.fetch=async (input,init)=>{
 function mockAccount(uid,overrides={}){
  lookupCalls=[];
  lookupMock=async(url,init)=>{
-   assert.equal(init.method,'POST');assert.equal(init.redirect,'error');assert.equal(init.cache,'no-store');
+   assert.equal(init.method,'POST');assert.equal(init.redirect,'manual');assert.equal(init.cache,'no-store');
    if(url===tokenUrl){
      const params=new URLSearchParams(init.body);
      assert.equal(params.get('grant_type'),'urn:ietf:params:oauth:grant-type:jwt-bearer');

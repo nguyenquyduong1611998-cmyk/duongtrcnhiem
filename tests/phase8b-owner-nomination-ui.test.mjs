@@ -55,7 +55,10 @@ test('iOS standalone uses existing fixed-URL Safari help; no popup or input cred
  assert.match(candidate,/if\(needsPreviewSafariNow\(IS_FIREBASE_STAGING\)\)return <Phase8bSafariGoogleHelp purpose="nomination"\/>/);
  const help=read('src/components/Phase8bSafariGoogleHelp.tsx');
  assert.match(help,/purpose==='nomination'\?'chọn Bạn có đề cử tiếp nhận Owner\?/);
- assert.match(help,/const safariUrl=safariHandoffUrl\(/);
+ assert.match(help,/const baseUrl=safariHandoffUrl\(/);
+ assert.match(help,/const safariUrl=candidate\?baseUrl\+'\?candidate=1':baseUrl;/);
+ assert.match(help,/baseUrl!==PREVIEW_SAFARI_URL/);
+ assert.doesNotMatch(help,/window\.location\.href|window\.location\.hash|location\.search\s*\+/);
  assert.match(help,/navigator.clipboard.writeText\(safariUrl\)/);
  assert.match(help,/readOnly value=\{safariUrl\}/);
  assert.doesNotMatch(help,/getIdToken|signInWithCustomToken|localStorage|sessionStorage|window\.open|location\.assign|postMessage|fetch\(/);

@@ -353,7 +353,8 @@ test('Production real login and Owner panels show verification only after verifi
     assert.equal(await page.evaluate(()=>globalThis.roleRequests),0);
     await google.click();await page.getByText('Mã bước: ROLE.',{exact:false}).waitFor();assert.equal(await verification.count(),0);
     await page.getByRole('button',{name:'Đóng phiên',exact:true}).click();
-    await page.evaluate(()=>globalThis.allowOwner=true);await google.click();await verification.waitFor();
+    await page.evaluate(()=>globalThis.allowOwner=true);await google.click();await page.getByRole('region',{name:'Không gian quản trị'}).waitFor();
+    await page.getByText('Quản lý Owner và Observer',{exact:true}).click();await verification.waitFor();
     assert.ok(await page.getByRole('dialog',{name:'Quản trị Owner tập trung'}).getByText('Xác minh Owner / Observer',{exact:true}).isVisible());
     assert.ok(await page.getByText('Quản lý Observer và đề cử Owner',{exact:true}).isVisible());
     assert.equal(await page.evaluate(()=>globalThis.roleRequests),2);

@@ -38,7 +38,7 @@ export function Phase12bOwnerAccountsPanel({user}:{user:User}){
     setNotice('Máy chủ đã xác nhận thao tác. Tải lại danh sách trước khi thực hiện thao tác khác.'+(credential&&document.visibilityState!=='visible'?' Mật khẩu không được hiển thị vì trang đang ẩn.':''));
    }
   }catch(e){
-   if(current()&&lock.current===ac)setNotice(e instanceof Error&&e.message==='ACCOUNT_CONFLICT'?'Tài khoản hoặc quyền đã thay đổi, hoặc thao tác bị bảo vệ. Tải lại danh sách.':'Chưa xác nhận được kết quả. Không tự gửi lại; xác minh và tải danh sách D1 trước khi quyết định thao tác tiếp.');
+   if(current()&&lock.current===ac)setNotice(e instanceof Error&&/^OWNER_LIST_RETRY_(PROOF|DIRECTORY)$/.test(e.message)?'Chưa tải được danh sách. Quyền Owner vẫn được xác minh; hãy tải lại. Mã kiểm tra: '+e.message+'.':e instanceof Error&&e.message==='ACCOUNT_CONFLICT'?'Tài khoản hoặc quyền đã thay đổi, hoặc thao tác bị bảo vệ. Tải lại danh sách.':'Chưa xác nhận được kết quả. Không tự gửi lại; xác minh và tải danh sách D1 trước khi quyết định thao tác tiếp.');
   }finally{window.clearTimeout(timer);if(lock.current===ac){lock.current=null;if(current())setBusy(false);}}
  };
  const mutate=(a:AccountRow,action:'lock'|'unlock'|'reset-password'|'delete')=>{

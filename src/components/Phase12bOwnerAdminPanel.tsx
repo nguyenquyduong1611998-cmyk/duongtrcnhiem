@@ -42,9 +42,9 @@ export function Phase12bOwnerAdminPanel({disabled,ownerPresentation}:{disabled:b
   const a=r.secondary,app=r.app;
   void (async()=>{if(a)await signOut(a).catch(()=>undefined);if(app)await deleteApp(app).catch(()=>undefined);})();
  };
- const invalidate=(r:Resources)=>{
+ const invalidate=(r:Resources,reason?:string)=>{
   if(resources.current!==r)return;
-  closeResources(r);if(mounted.current){setSession(null);setNotice(lost);}
+  closeResources(r);if(mounted.current){setSession(null);setNotice(lost+(reason?' Mã kiểm tra: '+reason+'.':''));}
  };
  useEffect(()=>{
   mounted.current=true;
@@ -77,7 +77,7 @@ export function Phase12bOwnerAdminPanel({disabled,ownerPresentation}:{disabled:b
    if(!current()||token.signInProvider!=='google.com'||!Number.isFinite(authAt)||authAt>now||now-authAt>=240000)throw Error('SESSION_CHANGED');
    // Bound UI lifetime to fresh Google authentication; server independently rechecks each operation.
    expires=authAt+240000;
-   r.timer=window.setTimeout(()=>invalidate(r),Math.min(240000,expires-now));
+   r.timer=window.setTimeout(()=>invalidate(r,'SESSION_EXPIRED'),Math.min(240000,expires-now));
    const proofTimeout=window.setTimeout(()=>r.abort.abort(),30000);
    let result:Awaited<ReturnType<typeof readOwnerWorkspace>>;
    stage='ROLE';
@@ -87,7 +87,7 @@ export function Phase12bOwnerAdminPanel({disabled,ownerPresentation}:{disabled:b
    stage='SESSION_BIND';
    r.unsubscribe=onAuthStateChanged(primaryAuth,u=>{if(u!==original)invalidate(r);});
    r.unsubscribeSecondary=onAuthStateChanged(r.secondary,u=>{if(u!==user)invalidate(r);});
-   const send=createOwnerAdminTransport({enabled,accountsEnabled,rolesEnabled,transferEnabled,releaseReadsEnabled,onTransferOutcome:outcome=>{if(mounted.current)setNotice((outcome.status==='recorded'?'Máy chủ đã trả biên nhận ghi chuyển giao. Chưa cấp quyền Owner mới; cần đối chiếu lịch sử và cập nhật checkpoint độc lập.':'Kết quả chuyển giao chưa xác định. Không gửi lại; đối chiếu biên nhận và checkpoint độc lập.')+' Mã thao tác: '+outcome.operationId);},isCurrent:current,getToken:()=>user.getIdToken(),epoch:result.epoch,sessionSignal:r.abort.signal,onInvalidate:()=>invalidate(r)});
+   const send=createOwnerAdminTransport({enabled,accountsEnabled,rolesEnabled,transferEnabled,releaseReadsEnabled,onTransferOutcome:outcome=>{if(mounted.current)setNotice((outcome.status==='recorded'?'Máy chủ đã trả biên nhận ghi chuyển giao. Chưa cấp quyền Owner mới; cần đối chiếu lịch sử và cập nhật checkpoint độc lập.':'Kết quả chuyển giao chưa xác định. Không gửi lại; đối chiếu biên nhận và checkpoint độc lập.')+' Mã thao tác: '+outcome.operationId);},isCurrent:current,getToken:()=>user.getIdToken(),epoch:result.epoch,sessionSignal:r.abort.signal,onInvalidate:reason=>invalidate(r,reason)});
    if(!current())throw Error('SESSION_CHANGED');
    setSession({user,epoch:result.epoch,context:{auth:r.secondary,send,isCurrent:current}});
    setNotice('Đã xác minh Owner. Mỗi thao tác D1 sẽ được xác minh lại.');

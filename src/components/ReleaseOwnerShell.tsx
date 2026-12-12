@@ -77,10 +77,10 @@ export function ReleaseOwnerShell({user,children,onLogout,theme,onToggleTheme,no
   {theme&&onToggleTheme&&<Phase11ThemeToggle theme={theme} onToggle={onToggleTheme}/>}
   <main className="td3-main flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 py-8">
    <p role="status" className="mb-3 text-sm">{notice}</p>
-   {tab==='topics'&&<OwnerTopics user={user}/>}
-   {tab==='history'&&<section aria-label="Hồ Sơ & Lịch Sử"><h2 className="text-2xl font-bold">Hồ Sơ & Lịch Sử</h2><Phase10AdminResultsPanel polished user={user} historyPageEnabled={import.meta.env.VITE_PHASE12C_ADMIN_HISTORY_UI==='true'} rangeReportEnabled={import.meta.env.VITE_PHASE12C_ADMIN_RANGE_UI==='true'}/></section>}
-   {tab==='honor'&&<OwnerHonor user={user} account={account}/>}
-   {/* Keep the one admin child tree mounted during tab changes: don't lose drafts. */}
+   {/* One mounted tree per view; navigating never aborts a fenced request or discards a draft. */}
+   <div hidden={tab!=='topics'} style={tab!=='topics'?{display:'none'}:undefined}><OwnerTopics user={user}/></div>
+   <div hidden={tab!=='history'} style={tab!=='history'?{display:'none'}:undefined}><section aria-label="Hồ Sơ & Lịch Sử"><h2 className="text-2xl font-bold">Hồ Sơ & Lịch Sử</h2><Phase10AdminResultsPanel polished user={user} historyPageEnabled={import.meta.env.VITE_PHASE12C_ADMIN_HISTORY_UI==='true'} rangeReportEnabled={import.meta.env.VITE_PHASE12C_ADMIN_RANGE_UI==='true'}/></section></div>
+   <div hidden={tab!=='honor'} style={tab!=='honor'?{display:'none'}:undefined}><OwnerHonor user={user} account={account}/></div>
    <div hidden={tab!=='admin'} style={tab!=='admin'?{display:'none'}:undefined}>{children}</div>
   </main>
   <footer className="border-t border-[#DDE3DC] bg-white py-4 px-4"><div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[#64756A]"><span>Tin Học Số Lữ Đoàn Tên Lửa 490 · Tiểu Đoàn 3</span><span>Tích cực, chủ động, tiến bộ toàn diện</span></div></footer>

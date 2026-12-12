@@ -374,3 +374,32 @@ test('release existing Owner report reads require explicit release admission and
  assert.match(panel,/const releaseReadsEnabled=\(\)=>isCanonicalReleaseUiHost\(config\(\).host\)/);
  for(const flag of ['VITE_PHASE12C_ADMIN_HISTORY_UI','VITE_PHASE12C_ADMIN_RANGE_UI','VITE_PHASE12C_PUBLICATION_HISTORY_UI','VITE_PHASE12C_PUBLICATION_LOOKUP_UI'])assert.ok(panel.includes('releaseReadsEnabled()&&ui(import.meta.env.'+flag+')'));
 });
+
+
+test('PR163 tolerates bounded slow client clock without accepting expired or implausibly future proof',async()=>{
+ for(const expiresAt of [1121,1125,1130]){
+  const proof={...proof133,expiresAt};
+  const f=mock133([role133(),proof,empty133,role133()]);
+  assert.equal((await f.run()).role,'owner');assert.equal(f.calls.length,4);
+  const a=mock134([role133(),proof,{accounts:[]},role133()].map(x=>response134(x)));
+  assert.deepEqual(await (await a.send(bank134,init134({action:'load'}))).json(),{accounts:[]});
+  assert.equal(a.calls.length,4);assert.equal(a.invalidations(),0);
+ }
+ for(const expiresAt of [999,1000,1131,1300]){
+  const f=mock133([role133(),{...proof133,expiresAt}]);
+  await assert.rejects(f.run);assert.equal(f.calls.length,2);
+  const a=mock134([response134(role133()),response134({...proof133,expiresAt})]);
+  await assert.rejects(()=>a.send(bank134,init134({action:'save'})));
+  assert.equal(a.calls.length,2);assert.equal(a.invalidations(),1);
+ }
+});
+test('PR163 slow response crossing local proof expiry still blocks dispatch or delivery',async()=>{
+ let t=1000;
+ const f=mock134([response134(role133()),response134({...proof133,expiresAt:1005}),()=>{t=1006;return response134({version:1});},response134(role133())],{clock:()=>t});
+ await assert.rejects(()=>f.send(bank134,init134({action:'save'})));
+ assert.equal(f.calls.filter(x=>x.body.action==='save').length,1);assert.equal(f.invalidations(),1);
+ await assert.rejects(()=>f.send(bank134,init134({action:'save'})));
+ assert.equal(f.calls.filter(x=>x.body.action==='save').length,1);
+ assert.match(read('src/components/Phase12bOwnerAdminPanel.tsx'),/proofTimeout=window\.setTimeout\(\(\)=>r\.abort\.abort\(\),30000\)/);
+ assert.match(read('src/components/Phase12bOwnerAdminPanel.tsx'),/expires=authAt\+240000/);
+});

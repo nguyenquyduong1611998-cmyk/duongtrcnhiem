@@ -40,7 +40,7 @@ globalThis.fetch=async (url,init)=>{
 function mockAccount(uid,overrides={}){
  lookupCalls=[];
  lookupMock=async(url,init)=>{
-   assert.equal(init.method,'POST');assert.equal(init.redirect,'error');assert.equal(init.cache,'no-store');
+   assert.equal(init.method,'POST');assert.equal(init.redirect,'manual');assert.equal(init.cache,'no-store');
    if(url===tokenUrl){
      const params=new URLSearchParams(init.body);
      assert.equal(params.get('grant_type'),'urn:ietf:params:oauth:grant-type:jwt-bearer');
@@ -1411,6 +1411,22 @@ test('canonical Owner denial diagnostics are static server-only stages and prese
   response=await f.call(roleRoute,root,body,{...config,PHASE8B_OWNER_LOOKUP_PRIVATE_KEY:''},canonical);
   assert.equal(response.status,403);assert.deepEqual(await response.json(),{error:'ADMIN_AUTH_REQUIRED'});
   assert.deepEqual(warnings.splice(0),[['OWNER_READER_DENIED','reader-input'],['OWNER_ROLE_DENIED','firebase-reader']]);
+  // A runtime that does not implement redirect:error must never need that mode.
+  for(const status of [301,302,303,307,308]){
+   f.account(ADMIN_UID);
+   lookupMock=async(url,init)=>{assert.equal(url,tokenUrl);assert.equal(init.redirect,'manual');return new Response(null,{status,headers:{location:'https://example.invalid/'}});};
+   response=await f.call(roleRoute,root,body,config,canonical);
+   assert.equal(response.status,403);assert.deepEqual(await response.json(),{error:'ADMIN_AUTH_REQUIRED'});
+   assert.equal(lookupCalls.length,1);
+   assert.deepEqual(warnings.splice(0),[['OWNER_READER_DENIED','reader-oauth'],['OWNER_ROLE_DENIED','firebase-reader']]);
+  }
+  f.account(ADMIN_UID);
+  const normalLookup=lookupMock;
+  lookupMock=async(url,init)=>url===lookupUrl?new Response(null,{status:307,headers:{location:'https://example.invalid/'}}):normalLookup(url,init);
+  response=await f.call(roleRoute,root,body,config,canonical);
+  assert.equal(response.status,403);assert.deepEqual(await response.json(),{error:'ADMIN_AUTH_REQUIRED'});
+  assert.equal(lookupCalls.length,2);
+  assert.deepEqual(warnings.splice(0),[['OWNER_READER_DENIED','reader-lookup'],['OWNER_ROLE_DENIED','firebase-reader']]);
   f.account(ADMIN_UID);
   response=await f.call(roleRoute,root,body,config,canonical);
   assert.equal(response.status,200);assert.equal((await response.json()).role,'owner');assert.deepEqual(warnings,[]);

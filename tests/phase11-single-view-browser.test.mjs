@@ -389,7 +389,7 @@ test('Production actual Preview Navbar, four Owner tabs, D1 data and verificatio
     await nav.getByRole('button',{name:'Bảng Tuyên Dương',exact:true}).click();
     const honor=shell.getByRole('region',{name:'Bảng Tuyên Dương',exact:true});
     await honor.getByRole('button',{name:'Tải thành tích từ D1'}).click();
-    await honor.getByText('test_hv_0123456789ab',{exact:true}).first().waitFor();
+    await honor.getByText('test_hv_0123456789ab',{exact:true}).filter({visible:true}).first().waitFor();
     assert.deepEqual(await page.evaluate(()=>globalThis.business),['publication-page','results-list','results-list']);
     await nav.getByRole('button',{name:'Quản Trị',exact:true}).click();
     await shell.getByRole('region',{name:'Không gian quản trị'}).waitFor();

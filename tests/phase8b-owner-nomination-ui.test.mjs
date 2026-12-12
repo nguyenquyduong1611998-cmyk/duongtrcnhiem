@@ -444,3 +444,24 @@ test('Production management renders verification only within active Owner sessio
  assert.match(admin,/\?candidate=1/);
  assert.match(admin,/<Phase11AdminWorkspace enabled=\{releaseReadsEnabled\(\)\} official=\{releaseReadsEnabled\(\)\}>/);
 });
+
+
+test('canonical directory read failure never reveals unverified data, but retains shell after new matching role',async()=>{
+ const flags={accountsEnabled:()=>true,releaseReadsEnabled:()=>true};
+ const init=init134({action:'list'});
+ for(const failure of [response134({error:'D1_DIRECTORY_FAILED'},503),response134({error:'ADMIN_AUTH_REQUIRED'},403),()=>{throw Error('network');}]){
+  const f=mock134([response134(role133()),response134(proof133),failure,response134(role133()),response134(role133()),response134(proof133),response134({mode:'synthetic-only',accounts:[],truncated:false}),response134(role133())],flags);
+  await assert.rejects(()=>f.send(demo135,init),/OWNER_LIST_RETRY_DIRECTORY/);assert.equal(f.invalidations(),0);assert.equal(f.calls.filter(x=>x.body.action==='list').length,1);
+  assert.deepEqual(await (await f.send(demo135,init)).json(),{mode:'synthetic-only',accounts:[],truncated:false});assert.equal(f.calls.filter(x=>x.body.action==='list').length,2);
+ }
+ const proofFail=mock134([response134(role133()),response134({error:'ADMIN_AUTH_REQUIRED'},403),response134(role133())],flags);
+ await assert.rejects(()=>proofFail.send(demo135,init),/OWNER_LIST_RETRY_PROOF/);assert.equal(proofFail.invalidations(),0);assert.equal(proofFail.calls.filter(x=>x.body.action==='list').length,0);
+ for(const role of [role133('observer'),role133('owner',3)]){
+  const revoked=mock134([response134(role133()),response134(proof133),response134({error:'ADMIN_AUTH_REQUIRED'},403),response134(role)],flags);
+  await assert.rejects(()=>revoked.send(demo135,init));assert.equal(revoked.invalidations(),1);await assert.rejects(()=>revoked.send(demo135,init));assert.equal(revoked.calls.length,4);
+ }
+ const write=mock134([response134(role133()),response134(proof133),response134({error:'D1_DIRECTORY_FAILED'},503)],flags);
+ await assert.rejects(()=>write.send(demo135,init134({action:'lock',username:dn135,expectedVersion:2})));assert.equal(write.invalidations(),1);assert.equal(write.calls.length,3);
+ const preview=mock134([response134(role133()),response134(proof133),response134({error:'D1_DIRECTORY_FAILED'},503)],{accountsEnabled:()=>true});
+ await assert.rejects(()=>preview.send(demo135,init));assert.equal(preview.invalidations(),1);assert.equal(preview.calls.length,3);
+});

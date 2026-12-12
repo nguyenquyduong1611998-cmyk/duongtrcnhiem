@@ -27,6 +27,26 @@ export async function issueLockedOwnerProof(call,expectedEpoch,clock){
     !/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(p.proof)||p.proof.length>2048||!pos(p.expiresAt)||p.expiresAt<=t||p.expiresAt>t+120+10)throw Error('BAD_RESPONSE');
  return p;
 }
+// Admin entry needs only the server-verified locked role. No bank data or proof
+// is fetched until a protected operation is explicitly requested. The diagnostic
+// workspace below remains unchanged, and every operation still obtains its own proof.
+export async function readOwnerAdminEntry({host,staging,paused,flag,getToken,isCurrent,signal,send=globalThis.fetch}){
+ const check=()=>{if(!ownerWorkspaceEnabled(host,staging,paused,flag)||!isCurrent()||signal?.aborted)throw Error('SESSION_CHANGED');};
+ check();
+ const token=await getToken();check();
+ if(typeof token!=='string'||!token||token.length>8192)throw Error('SESSION_CHANGED');
+ const role=await readLockedRole(async(path,body)=>{
+  check();
+  const r=await send(path,{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+token},body:JSON.stringify(body),cache:'no-store',credentials:'same-origin',redirect:'error',signal});
+  check();
+  if(!r.ok)throw Error(r.status===403?'DENIED':'UNAVAILABLE');
+  if(r.redirected||!(r.headers.get('content-type')||'').toLowerCase().startsWith('application/json'))throw Error('BAD_RESPONSE');
+  const raw=await r.text();check();if(raw.length>4096)throw Error('BAD_RESPONSE');
+  return JSON.parse(raw);
+ });
+ check();if(role.role!=='owner')throw Error('DENIED');
+ return {role:role.role,epoch:role.authorityEpoch};
+}
 export async function readOwnerWorkspace({host,staging,paused,flag,getToken,isCurrent,nominationId='',signal,send=globalThis.fetch,clock=()=>Math.floor(Date.now()/1000)}){
  const check=()=>{
   if(!ownerWorkspaceEnabled(host,staging,paused,flag)||!isCurrent()||signal?.aborted)throw Error('SESSION_CHANGED');

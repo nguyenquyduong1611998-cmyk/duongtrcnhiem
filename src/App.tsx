@@ -1310,6 +1310,7 @@ const handleCompleteAttempt = (newAttempt: QuizAttempt) => {
   const phase11Ui=isPhase11ShellUiEnabled(typeof window!=='undefined'?window.location.hostname:'',import.meta.env.VITE_PHASE11_SHELL_UI,IS_FIREBASE_STAGING);
   const phase11AdminUi=isPhase11AdminUiEnabled(typeof window!=='undefined'?window.location.hostname:'',import.meta.env.VITE_PHASE11_SHELL_UI,import.meta.env.VITE_PHASE11_ADMIN_UI,IS_FIREBASE_STAGING)&&activeTab==='admin'&&currentUser?.role==='admin'&&adminAccessAllowed&&legacyFirestorePaused;
   const releaseStudentShell=releaseUi&&currentUser?.role==='student'&&legacyFirestorePaused;
+  useEffect(()=>{if(releaseStudentShell&&(activeTab==='honor'||activeTab==='admin'))setActiveTab('topics');},[releaseStudentShell,activeTab]);
   const phase11StudentUi=isPhase11StudentUiEnabled(typeof window!=='undefined'?window.location.hostname:'',import.meta.env.VITE_PHASE11_SHELL_UI,import.meta.env.VITE_PHASE11_STUDENT_UI,IS_FIREBASE_STAGING)&&(activeTab==='topics'||releaseStudentShell)&&currentUser?.role==='student'&&legacyFirestorePaused;
   const themeEnabled=isPhase11DarkModeEnabled(typeof window!=='undefined'?window.location.hostname:'',import.meta.env.VITE_PHASE11_SHELL_UI,import.meta.env.VITE_PHASE11_DARK_MODE_UI,IS_FIREBASE_STAGING);
   const {theme,toggleTheme}=usePhase11Theme(themeEnabled);
@@ -1370,7 +1371,9 @@ const handleCompleteAttempt = (newAttempt: QuizAttempt) => {
               cloudConnected={cloudState.connected}
               legacyFirestorePaused={legacyFirestorePaused}
               adminAccessAllowed={adminAccessAllowed}
+              honorAdminOnly={releaseUi}
               onSelectTab={(tab) => {
+                if(releaseStudentShell&&tab==='honor')return;
                 if (tab === 'admin' && !adminAccessAllowed) {
                   setShowCloudModal(true);
                   return;
@@ -1421,7 +1424,6 @@ const handleCompleteAttempt = (newAttempt: QuizAttempt) => {
             <main className={`flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 py-8${phase11Ui?' td3-main':''}`}>
               {legacyFirestorePaused && <p role="status" className="mb-4 rounded-lg border border-[#BFD8C7] bg-white p-3 text-sm text-[#1F4D36]">{LEGACY_FIRESTORE_PAUSED_MESSAGE} Các bộ đề, lịch sử và bảng tuyên dương cũ tạm ẩn; không xóa dữ liệu. Mở chức năng D1 để kiểm tra dữ liệu máy chủ.</p>}
               {releaseStudentShell&&<div hidden={activeTab!=='topics'&&activeTab!=='history'} style={activeTab!=='topics'&&activeTab!=='history'?{display:'none'}:undefined}>{studentLayout}</div>}
-              {releaseStudentShell&&activeTab==='honor'&&<section className="space-y-3"><h2 className="text-2xl font-bold">Bảng Tuyên Dương</h2><p>Chưa có bảng tuyên dương D1 dành cho học viên. Kết quả cá nhân được lưu tại Hồ Sơ &amp; Lịch Sử; dữ liệu học viên khác không được hiển thị từ tài khoản này.</p></section>}
               <Phase11SingleView polished={phase11Ui} viewKey={viewKey}>
                   {activeQuizTopic && !legacyFirestorePaused ? (
                     <QuizFlow

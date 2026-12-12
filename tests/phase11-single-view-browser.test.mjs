@@ -352,8 +352,13 @@ test('Production real login and Owner panels show verification only after verifi
     assert.equal(await page.locator('details').count(),0);
     assert.equal(await page.evaluate(()=>globalThis.roleRequests),0);
     await google.click();await page.getByText('Mã bước: ROLE.',{exact:false}).waitFor();assert.equal(await verification.count(),0);
+    // Wait for native dialog close event, not just the click, before the next login.
+    await page.evaluate(()=>{globalThis.ownerDialogClosed=false;document.querySelector('dialog').addEventListener('close',()=>{globalThis.ownerDialogClosed=true},{once:true});});
     await page.getByRole('button',{name:'Đóng phiên',exact:true}).click();
-    await page.evaluate(()=>globalThis.allowOwner=true);await google.click();await page.getByRole('region',{name:'Không gian quản trị'}).waitFor();
+    await page.waitForFunction(()=>globalThis.ownerDialogClosed===true);
+    await page.evaluate(()=>globalThis.allowOwner=true);await google.click();
+    try{await page.getByRole('region',{name:'Không gian quản trị'}).waitFor({timeout:8000});}
+    catch(error){throw Error('Owner fixture failed: '+JSON.stringify(await page.evaluate(()=>({status:document.querySelector('dialog [role=status]')?.textContent,requests:globalThis.roleRequests,dialogOpen:document.querySelector('dialog')?.open})))+'; pageErrors='+JSON.stringify(errors),{cause:error});}
     await page.getByText('Quản lý Owner và Observer',{exact:true}).click();await verification.waitFor();
     assert.ok(await page.getByRole('dialog',{name:'Quản trị Owner tập trung'}).getByText('Xác minh Owner / Observer',{exact:true}).isVisible());
     assert.ok(await page.getByText('Quản lý Observer và đề cử Owner',{exact:true}).isVisible());

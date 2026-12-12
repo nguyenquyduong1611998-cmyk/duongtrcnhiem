@@ -9,7 +9,10 @@ import {Phase12bOwnerWorkspace,isOwnerWorkspaceEnabled} from './Phase12bOwnerWor
 import {Phase8bCandidateInviteDialog} from './Phase8bGoogleInvitePanel';
 import { SYNTHETIC_RESET_REQUIRED } from '../utils/serverlessAuth';
 
+import type {ReleaseOwnerPresentation} from './ReleaseOwnerShell';
+
 interface LoginScreenProps {
+  ownerPresentation?: ReleaseOwnerPresentation;
   onLogin: (username: string, password: string) => Promise<string | null> | string | null;
   onGoogleAdminLogin?: () => Promise<string | null>;
   strictPreviewLogin?: boolean;
@@ -22,7 +25,7 @@ interface LoginScreenProps {
 
 const EASE_SMOOTH = [0.16, 1, 0.3, 1] as const;
 
-export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onChangeSyntheticPassword, onGoogleAdminLogin, strictPreviewLogin, observerInviteEnabled, ownerNominationEnabled, sessionCheckMessage, onRetrySessionCheck }) => {
+export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onChangeSyntheticPassword, onGoogleAdminLogin, strictPreviewLogin, observerInviteEnabled, ownerNominationEnabled, sessionCheckMessage, onRetrySessionCheck, ownerPresentation }) => {
   const ownerWorkspace=!!strictPreviewLogin&&isOwnerWorkspaceEnabled();
   const releaseManagement=ownerWorkspace&&typeof window!=='undefined'&&isCanonicalReleaseUiHost(window.location.hostname);
   const [candidateOnly,setCandidateOnly]=useState(()=>releaseManagement&&new URLSearchParams(window.location.search).get('candidate')==='1');
@@ -333,7 +336,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onChangeSynth
             <button type="button" onClick={()=>{setCandidateOnly(false);setManagementOpen(false);if(candidateOnly){const url=new URL(window.location.href);url.searchParams.delete('candidate');window.history.replaceState(null,'',url);}}} className="text-sm font-semibold text-[#1F4D36] underline">← Quay lại đăng nhập học viên</button>
             <h2 className="text-lg font-bold">{candidateOnly?'Nhận lời mời / đề cử':'Quản trị'}</h2>
           </div>}
-          {(!releaseManagement||managementView)&&ownerWorkspace&&<Phase12bOwnerWorkspace disabled={submitting} candidateOnly={candidateOnly}/>}
+          {(!releaseManagement||managementView)&&ownerWorkspace&&<Phase12bOwnerWorkspace disabled={submitting} candidateOnly={candidateOnly} ownerPresentation={ownerPresentation}/>}
         </motion.div>
       </main>
 

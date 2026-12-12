@@ -1,7 +1,7 @@
 // PR72: server-only account status lookup, exact Preview diagnostic mode only.
 // Uses separate reader credentials; never reuse the token-minting identity.
 import {PROJECT_ID,signJwt} from './auth.mjs';
-import {approvedOwnerRuntimeHost} from './phase4-host-guard.mjs';
+import {approvedOwnerRuntimeHost,PHASE4_PINNED_STAGING_HOST} from './phase4-host-guard.mjs';
 const TOKEN_URL='https://oauth2.googleapis.com/token';
 const LOOKUP_URL='https://identitytoolkit.googleapis.com/v1/projects/'+PROJECT_ID+'/accounts:lookup';
 const SCOPE='https://www.googleapis.com/auth/identitytoolkit';
@@ -35,17 +35,20 @@ async function readJSON(response){
   if(!record(result)||own(result,'error'))throw Error('LOOKUP_DENIED');
   return result;
 }
-async function lookup(uid,config,{transport,clock,includeEmail=false}){
+async function lookup(uid,config,{transport,clock,includeEmail=false,report=()=>{}}){
+ let stage='reader-input';
+ const deny=()=>{report(stage);return null;};
   if(!uidOK(uid)||config?.projectId!==PROJECT_ID||
     typeof config.serviceAccountEmail!=='string'||
     !/^[a-z][a-z0-9-]{2,62}@duongtrcnhiem-staging\.iam\.gserviceaccount\.com$/.test(config.serviceAccountEmail)||
     typeof config.privateKey!=='string'||!config.privateKey||
-    typeof transport!=='function'||typeof clock!=='function')return null;
+    typeof transport!=='function'||typeof clock!=='function')return deny();
   const controller=new AbortController();
   let timer;
   try{
+    stage='reader-clock';
     const start=clock();
-    if(!positive(start)||!positive(start+300))return null;
+    if(!positive(start)||!positive(start+300))return deny();
     const send=async(url,headers,body)=>{
       if(controller.signal.aborted)throw Error('LOOKUP_DENIED');
       const r=await transport(url,{method:'POST',headers,body,redirect:'error',cache:'no-store',signal:controller.signal});
@@ -53,36 +56,43 @@ async function lookup(uid,config,{transport,clock,includeEmail=false}){
       return readJSON(r);
     };
     const work=async()=>{
+      stage='reader-key-signing';
       const assertion=await signJwt({FIREBASE_PRIVATE_KEY:config.privateKey},{
         iss:config.serviceAccountEmail,scope:SCOPE,aud:TOKEN_URL,iat:start,exp:start+300
       });
+      stage='reader-oauth';
       const token=await send(TOKEN_URL,{'content-type':'application/x-www-form-urlencoded'},
         new URLSearchParams({grant_type:'urn:ietf:params:oauth:grant-type:jwt-bearer',assertion}).toString());
       if(!bearerOK(token.access_token)||typeof token.token_type!=='string'||token.token_type.toLowerCase()!=='bearer'||
-        !positive(token.expires_in))return null;
+        !positive(token.expires_in))return deny();
+      stage='reader-oauth-freshness';
       const beforeLookup=clock();
-      if(!positive(beforeLookup)||beforeLookup<start||beforeLookup-start>=token.expires_in||beforeLookup-start>MAX_AGE)return null;
+      if(!positive(beforeLookup)||beforeLookup<start||beforeLookup-start>=token.expires_in||beforeLookup-start>MAX_AGE)return deny();
+      stage='reader-lookup';
       const data=await send(LOOKUP_URL,{'content-type':'application/json',authorization:'Bearer '+token.access_token},JSON.stringify({localId:[uid]}));
       const end=clock();
       if(!positive(end)||end<beforeLookup||end-start>MAX_AGE||end-start>=token.expires_in||
-        !Array.isArray(data.users)||data.users.length!==1)return null;
+        !Array.isArray(data.users)||data.users.length!==1)return deny();
+      stage='reader-account-shape';
       const u=data.users[0];
       if(!record(u)||u.localId!==uid||own(u,'tenantId')||
         (own(u,'disabled')&&typeof u.disabled!=='boolean')||
-        typeof u.validSince!=='string'||! /^[1-9][0-9]{0,15}$/.test(u.validSince))return null;
+        typeof u.validSince!=='string'||! /^[1-9][0-9]{0,15}$/.test(u.validSince))return deny();
       const cutoff=Number(u.validSince);
-      if(!positive(cutoff)||cutoff>end)return null;
+      if(!positive(cutoff)||cutoff>end)return deny();
       // Firebase Admin SDK treats absent disabled as false; missing validSince
       // deliberately denies. checkedAt is the start of the account lookup.
-      if(includeEmail&&(typeof u.email!=='string'||u.email.length>254||u.emailVerified!==true))return null;
+      stage='reader-email';
+      if(includeEmail&&(typeof u.email!=='string'||u.email.length>254||u.emailVerified!==true))return deny();
       return Object.freeze({projectId:PROJECT_ID,uid,disabled:u.disabled===true,validSince:cutoff,checkedAt:beforeLookup,...(includeEmail?{email:u.email,emailVerified:true}:{})});
     };
-    const timeout=new Promise(resolve=>{timer=setTimeout(()=>{controller.abort();resolve(null);},DEADLINE_MS);});
+    const timeout=new Promise(resolve=>{timer=setTimeout(()=>{controller.abort();report('reader-timeout');resolve(null);},DEADLINE_MS);});
     return await Promise.race([work(),timeout]);
-  }catch{return null;}finally{clearTimeout(timer);controller.abort();}
+  }catch{return deny();}finally{clearTimeout(timer);controller.abort();}
 }
 
 export async function readRuntimeOwnerAccount(request,env,uid,includeEmail=false){
+  const report=stage=>{try{if(env?.PHASE4_RELEASE_HOST_OPT_IN==='true'&&new URL(request.url).hostname===PHASE4_PINNED_STAGING_HOST)console.warn('OWNER_READER_DENIED',stage);}catch{}};
   try{
     if(!['diagnostic-lookup','diagnostic-proof','draft-write-pilot'].includes(env?.PHASE8B_OWNER_AUTHORITY_MODE)||
       (env.PHASE8B_OWNER_AUTHORITY_MODE==='draft-write-pilot'&&env.PHASE8B_OWNER_DRAFT_WRITE_ENABLED!=='true')||
@@ -92,10 +102,10 @@ export async function readRuntimeOwnerAccount(request,env,uid,includeEmail=false
       env.PHASE8B_OWNER_LOOKUP_PROJECT_ID!==PROJECT_ID||
       !env.FIREBASE_SERVICE_ACCOUNT_EMAIL||!env.FIREBASE_PRIVATE_KEY||
       env.PHASE8B_OWNER_LOOKUP_SERVICE_ACCOUNT_EMAIL===env.FIREBASE_SERVICE_ACCOUNT_EMAIL||
-      env.PHASE8B_OWNER_LOOKUP_PRIVATE_KEY===env.FIREBASE_PRIVATE_KEY)return null;
+      env.PHASE8B_OWNER_LOOKUP_PRIVATE_KEY===env.FIREBASE_PRIVATE_KEY){report('reader-runtime-config');return null;}
     return await lookup(uid,{projectId:env.PHASE8B_OWNER_LOOKUP_PROJECT_ID,
       serviceAccountEmail:env.PHASE8B_OWNER_LOOKUP_SERVICE_ACCOUNT_EMAIL,
       privateKey:env.PHASE8B_OWNER_LOOKUP_PRIVATE_KEY},
-      {transport:(url,init)=>fetch(url,init),clock:()=>Math.floor(Date.now()/1000),includeEmail:includeEmail===true});
+      {transport:(url,init)=>fetch(url,init),clock:()=>Math.floor(Date.now()/1000),includeEmail:includeEmail===true,report});
   }catch{return null;}
 }

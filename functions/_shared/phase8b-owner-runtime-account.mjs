@@ -51,7 +51,9 @@ async function lookup(uid,config,{transport,clock,includeEmail=false,report=()=>
     if(!positive(start)||!positive(start+300))return deny();
     const send=async(url,headers,body)=>{
       if(controller.signal.aborted)throw Error('LOOKUP_DENIED');
-      const r=await transport(url,{method:'POST',headers,body,redirect:'error',cache:'no-store',signal:controller.signal});
+      // Older Pages runtimes do not support redirect:'error'. Manual never follows;
+      // readJSON still rejects every non-200 response and any redirected response.
+      const r=await transport(url,{method:'POST',headers,body,redirect:'manual',cache:'no-store',signal:controller.signal});
       if(controller.signal.aborted||(r.url&&r.url!==url))throw Error('LOOKUP_DENIED');
       return readJSON(r);
     };

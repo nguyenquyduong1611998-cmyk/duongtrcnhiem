@@ -11,6 +11,9 @@ test('original navigation, authentication handlers and existing privileged guard
  const nav=readFileSync('src/components/Navbar.tsx','utf8'),app=readFileSync('src/App.tsx','utf8');
  for(const [id,label] of [['topics','Mục Chuyên Đề'],['history','Hồ Sơ & Lịch Sử'],['honor','Bảng Tuyên Dương']])assert.ok(nav.includes("id: '"+id+"', label: '"+label+"'"));
  assert.equal((nav.match(/currentUser\.role === 'admin' && adminAccessAllowed/g)||[]).length,2);
+ assert.match(nav,/item\.id!=='honor'\|\|!honorAdminOnly\|\|\(currentUser\.role==='admin'&&adminAccessAllowed\)/);
+ assert.match(app,/honorAdminOnly=\{releaseUi\}/);
+ assert.match(app,/if\(releaseStudentShell&&tab==='honor'\)return;/);
  assert.equal((nav.match(/onClick=\{\(\) => onSelectTab\(item\.id\)\}/g)||[]).length,2);
  assert.equal((nav.match(/onClick=\{\(\) => onSelectTab\('admin'\)\}/g)||[]).length,2);
  assert.match(nav,/onClick=\{onOpenCloudStorage\}/);assert.match(nav,/onClick=\{onLogout\}/);

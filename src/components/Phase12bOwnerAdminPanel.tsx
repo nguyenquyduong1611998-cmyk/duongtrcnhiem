@@ -1,5 +1,7 @@
 import {isCanonicalReleaseUiHost} from '../utils/releaseUiHost.mjs';
-import {useEffect,useRef,useState} from 'react';
+import {useEffect,useLayoutEffect,useRef,useState} from 'react';
+import {createPortal} from 'react-dom';
+import {ReleaseOwnerShell,type ReleaseOwnerPresentation} from './ReleaseOwnerShell';
 import {initializeApp,deleteApp,type FirebaseApp} from 'firebase/app';
 import {initializeAuth,inMemoryPersistence,browserPopupRedirectResolver,GoogleAuthProvider,signInWithPopup,signOut,onAuthStateChanged,type Auth,type User} from 'firebase/auth';
 import stagingConfigBase from '../../firebase-staging-config.json';
@@ -29,7 +31,7 @@ type Resources={app:FirebaseApp|null;secondary:Auth|null;abort:AbortController;l
 type Session={user:User;epoch:number;context:OwnerPanelContextValue};
 const lost='Phiên Owner đã đóng. Nếu vừa gửi thao tác ghi, kết quả có thể chưa xác định. Xác minh lại rồi đọc trạng thái D1 trước khi thao tác tiếp.';
 
-export function Phase12bOwnerAdminPanel({disabled}:{disabled:boolean}){
+export function Phase12bOwnerAdminPanel({disabled,ownerPresentation}:{disabled:boolean;ownerPresentation?:ReleaseOwnerPresentation}){
  const dialog=useRef<HTMLDialogElement>(null),resources=useRef<Resources|null>(null),mounted=useRef(false),pending=useRef(false);
  const [session,setSession]=useState<Session|null>(null),[busy,setBusy]=useState(false),[notice,setNotice]=useState('');
  const closeResources=(r:Resources)=>{
@@ -51,14 +53,17 @@ export function Phase12bOwnerAdminPanel({disabled}:{disabled:boolean}){
   return()=>{mounted.current=false;const r=resources.current;if(r)closeResources(r);
    window.removeEventListener('offline',stop);window.removeEventListener('pagehide',stop);};
  },[]);
+ const release=releaseReadsEnabled();
+ const onOpenChange=ownerPresentation?.onOpenChange;
+ useLayoutEffect(()=>{onOpenChange?.(release&&!!session&&session.context.isCurrent());return()=>onOpenChange?.(false);},[release,session,onOpenChange]);
  const start=async()=>{
-  if(disabled||pending.current||resources.current||!enabled()||needsPreviewSafariNow(IS_FIREBASE_STAGING)||navigator.onLine===false||!dialog.current)return;
+  if(disabled||pending.current||resources.current||!enabled()||needsPreviewSafariNow(IS_FIREBASE_STAGING)||navigator.onLine===false||(!release&&!dialog.current))return;
   pending.current=true;setBusy(true);setSession(null);setNotice('');
   const r:Resources={app:null,secondary:null,abort:new AbortController(),live:true};resources.current=r;
   const original=primaryAuth.currentUser;
   let stage='GOOGLE';
   try{
-   dialog.current.showModal();
+   if(!release)dialog.current!.showModal();
    r.app=initializeApp(stagingConfig,'preview-owner-admin-'+crypto.randomUUID());
    r.secondary=initializeAuth(r.app,{persistence:inMemoryPersistence,popupRedirectResolver:browserPopupRedirectResolver});
    const provider=new GoogleAuthProvider();provider.setCustomParameters({prompt:'select_account'});
@@ -98,17 +103,7 @@ export function Phase12bOwnerAdminPanel({disabled}:{disabled:boolean}){
   setSession(null);setNotice('');dialog.current?.close();
  };
  if(!enabled()||needsPreviewSafariNow(IS_FIREBASE_STAGING))return null;
- return <section className="mt-4 border-t pt-3 space-y-2">
-  <button type="button" disabled={disabled||busy} onClick={()=>void start()} className="w-full rounded-lg border px-3 py-2 text-sm font-semibold disabled:opacity-50">{releaseReadsEnabled()?'Đăng nhập bằng Google':'Mở quản trị Owner (Preview)'}</button>
-  {!releaseReadsEnabled()&&<p className="text-xs">Phiên quản trị độc lập, tối đa 4 phút từ xác thực Google. Chỉ Preview. Chuyển giao yêu cầu reservation độc lập; không tự kích hoạt.</p>}
-  <dialog ref={dialog} aria-label="Quản trị Owner tập trung" className={releaseReadsEnabled()&&session?"m-auto h-[100dvh] max-h-[100dvh] w-full max-w-none overflow-y-auto border-0 bg-[#F4F6F4] p-4 text-left text-[#152019] backdrop:bg-black/55 sm:p-6":"m-auto max-h-[90dvh] w-[calc(100%_-_1rem)] max-w-6xl overflow-y-auto rounded-xl border bg-white p-4 text-left text-[#152019] shadow-xl backdrop:bg-black/55"}
-   onCancel={e=>{e.preventDefault();close();}} onClose={()=>{const r=resources.current;if(r)closeResources(r);setSession(null);}}>
-   <div className="flex flex-wrap items-center justify-between gap-2">
-    <h2 className="text-lg font-semibold">Quản trị Owner tập trung</h2>
-    <button type="button" disabled={busy} onClick={close} className="rounded border px-3 py-2 text-sm disabled:opacity-50">Đóng phiên</button>
-   </div>
-   <p role="status" className="my-3 text-sm">{busy?'Đang xác minh Google và checkpoint…':notice}</p>
-   {session&&session.context.isCurrent()&&<OwnerPanelContext.Provider value={session.context}>
+ const adminContent=session&&session.context.isCurrent()&&<>
     <p className="text-xs">Nhiệm kỳ {session.epoch} · Không lưu phiên hoặc proof. Mỗi thao tác xin proof mới. Nếu hết phiên, xác minh lại và đọc dữ liệu trước khi ghi.</p>
     <Phase11AdminWorkspace enabled={releaseReadsEnabled()} official={releaseReadsEnabled()}>
     {ui(import.meta.env.VITE_PHASE9_QUESTION_BANK_IMPORT_UI)&&ui(import.meta.env.VITE_PHASE9_QUESTION_BANK_DRAFT_UI)&&
@@ -131,7 +126,28 @@ export function Phase12bOwnerAdminPanel({disabled}:{disabled:boolean}){
     {accountsEnabled()&&<Phase11AdminGroup enabled={releaseReadsEnabled()} kind="system" title="Quản lý tài khoản học viên" description="Danh sách, khóa và mở khóa tài khoản"><Phase12bOwnerAccountsPanel user={session.user}/></Phase11AdminGroup>}
     {ui(import.meta.env.VITE_PHASE10_ADMIN_RESULTS_UI)&&<Phase11AdminGroup enabled={releaseReadsEnabled()} kind="results" title="Kết quả thi" description="Lịch sử, thống kê và xuất CSV"><Phase10AdminResultsPanel polished={releaseReadsEnabled()} user={session.user} historyPageEnabled={releaseReadsEnabled()&&ui(import.meta.env.VITE_PHASE12C_ADMIN_HISTORY_UI)} rangeReportEnabled={releaseReadsEnabled()&&ui(import.meta.env.VITE_PHASE12C_ADMIN_RANGE_UI)}/></Phase11AdminGroup>}
     </Phase11AdminWorkspace>
-   </OwnerPanelContext.Provider>}
+ </>;
+ if(release){
+  if(session&&session.context.isCurrent())return createPortal(
+   <OwnerPanelContext.Provider value={session.context}>
+    <ReleaseOwnerShell user={session.user} onLogout={close} theme={ownerPresentation?.theme} onToggleTheme={ownerPresentation?.onToggleTheme} notice={notice}>{adminContent}</ReleaseOwnerShell>
+   </OwnerPanelContext.Provider>,document.body);
+  return <section className="mt-4 space-y-2">
+   <button type="button" disabled={disabled||busy} onClick={()=>void start()} className="w-full rounded-lg border px-3 py-2 text-sm font-semibold disabled:opacity-50">Đăng nhập bằng Google</button>
+   <p role="status" className="text-sm">{busy?'Đang xác minh Google…':notice}</p>
+  </section>;
+ }
+ return <section className="mt-4 border-t pt-3 space-y-2">
+  <button type="button" disabled={disabled||busy} onClick={()=>void start()} className="w-full rounded-lg border px-3 py-2 text-sm font-semibold disabled:opacity-50">Mở quản trị Owner (Preview)</button>
+  <p className="text-xs">Phiên quản trị độc lập, tối đa 4 phút từ xác thực Google. Chỉ Preview. Chuyển giao yêu cầu reservation độc lập; không tự kích hoạt.</p>
+  <dialog ref={dialog} aria-label="Quản trị Owner tập trung" className="m-auto max-h-[90dvh] w-[calc(100%_-_1rem)] max-w-6xl overflow-y-auto rounded-xl border bg-white p-4 text-left text-[#152019] shadow-xl backdrop:bg-black/55"
+   onCancel={e=>{e.preventDefault();close();}} onClose={()=>{const r=resources.current;if(r)closeResources(r);setSession(null);}}>
+   <div className="flex flex-wrap items-center justify-between gap-2">
+    <h2 className="text-lg font-semibold">Quản trị Owner tập trung</h2>
+    <button type="button" disabled={busy} onClick={close} className="rounded border px-3 py-2 text-sm disabled:opacity-50">Đóng phiên</button>
+   </div>
+   <p role="status" className="my-3 text-sm">{busy?'Đang xác minh Google và checkpoint…':notice}</p>
+   {session&&session.context.isCurrent()&&<OwnerPanelContext.Provider value={session.context}>{adminContent}</OwnerPanelContext.Provider>}
   </dialog>
  </section>;
 }

@@ -1309,9 +1309,25 @@ const handleCompleteAttempt = (newAttempt: QuizAttempt) => {
 
   const phase11Ui=isPhase11ShellUiEnabled(typeof window!=='undefined'?window.location.hostname:'',import.meta.env.VITE_PHASE11_SHELL_UI,IS_FIREBASE_STAGING);
   const phase11AdminUi=isPhase11AdminUiEnabled(typeof window!=='undefined'?window.location.hostname:'',import.meta.env.VITE_PHASE11_SHELL_UI,import.meta.env.VITE_PHASE11_ADMIN_UI,IS_FIREBASE_STAGING)&&activeTab==='admin'&&currentUser?.role==='admin'&&adminAccessAllowed&&legacyFirestorePaused;
-  const phase11StudentUi=isPhase11StudentUiEnabled(typeof window!=='undefined'?window.location.hostname:'',import.meta.env.VITE_PHASE11_SHELL_UI,import.meta.env.VITE_PHASE11_STUDENT_UI,IS_FIREBASE_STAGING)&&activeTab==='topics'&&currentUser?.role==='student'&&legacyFirestorePaused;
+  const releaseStudentShell=releaseUi&&currentUser?.role==='student'&&legacyFirestorePaused;
+  useEffect(()=>{if(releaseStudentShell&&(activeTab==='honor'||activeTab==='admin'))setActiveTab('topics');},[releaseStudentShell,activeTab]);
+  const phase11StudentUi=isPhase11StudentUiEnabled(typeof window!=='undefined'?window.location.hostname:'',import.meta.env.VITE_PHASE11_SHELL_UI,import.meta.env.VITE_PHASE11_STUDENT_UI,IS_FIREBASE_STAGING)&&(activeTab==='topics'||releaseStudentShell)&&currentUser?.role==='student'&&legacyFirestorePaused;
   const themeEnabled=isPhase11DarkModeEnabled(typeof window!=='undefined'?window.location.hostname:'',import.meta.env.VITE_PHASE11_SHELL_UI,import.meta.env.VITE_PHASE11_DARK_MODE_UI,IS_FIREBASE_STAGING);
   const {theme,toggleTheme}=usePhase11Theme(themeEnabled);
+  const [releaseOwnerOpen,setReleaseOwnerOpen]=useState(false);
+  const studentLayout=currentUser&&(
+                      <Phase11StudentLayout polished={phase11StudentUi}
+                        legacy={activeTab === 'topics' && currentUser.role === 'student' &&
+                         firebaseUser && currentUser.id === firebaseUser.uid &&
+                         isPhase6StudentExamUiEnabled(
+                           typeof window !== 'undefined' ? window.location.hostname : '',
+                           import.meta.env.VITE_PHASE6_STUDENT_TIMED_UI,
+                         ) && (
+                           <Phase6StudentExamPanel key={firebaseUser.uid} user={firebaseUser}/>
+                         )}
+                        modern={(activeTab === 'topics'||releaseStudentShell) && currentUser.role === 'student' && legacyFirestorePaused && firebaseUser && currentUser.id===firebaseUser.uid && isPhase9PublicationUiEnabled(window.location.hostname,import.meta.env.VITE_PHASE9_STUDENT_CATALOG_UI,IS_FIREBASE_STAGING) && (isPhase10SessionUiEnabled(window.location.hostname,import.meta.env.VITE_PHASE10_EXAM_SESSION_UI,IS_FIREBASE_STAGING)?<Phase10StudentSessionPanel viewTab={releaseStudentShell?(activeTab==='history'?'history':'topics'):undefined} key={firebaseUser.uid} user={firebaseUser} polished={phase11StudentUi} catalogPageEnabled={isPhase9PublicationUiEnabled(window.location.hostname,import.meta.env.VITE_PHASE12C_STUDENT_CATALOG_UI,IS_FIREBASE_STAGING)} historyPageEnabled={isPhase10SessionUiEnabled(window.location.hostname,import.meta.env.VITE_PHASE12C_STUDENT_HISTORY_UI,IS_FIREBASE_STAGING)} submissionEnabled={isPhase10SessionUiEnabled(window.location.hostname,import.meta.env.VITE_PHASE10_EXAM_SUBMISSION_UI,IS_FIREBASE_STAGING)}/>:<Phase9StudentCatalogPanel key={firebaseUser.uid} user={firebaseUser} polished={phase11StudentUi} catalogPageEnabled={isPhase9PublicationUiEnabled(window.location.hostname,import.meta.env.VITE_PHASE12C_STUDENT_CATALOG_UI,IS_FIREBASE_STAGING)}/> )}
+                      />
+  );
   const viewKey = activeQuizTopic ? `quiz-${activeQuizTopic.id}` : `tab-${activeTab}`;
 
   return (
@@ -1320,6 +1336,7 @@ const handleCompleteAttempt = (newAttempt: QuizAttempt) => {
         {!currentUser ? (
           <motion.div
             key="login-screen"
+            style={releaseUi&&releaseOwnerOpen?{display:'none'}:undefined}
             className={phase11Ui?'td3-phase11 td3-login':undefined}
             data-td3-theme={themeEnabled?theme:undefined}
             initial={{ opacity: 0 }}
@@ -1328,7 +1345,7 @@ const handleCompleteAttempt = (newAttempt: QuizAttempt) => {
             transition={{ duration: 0.22, ease: EASE_SMOOTH }}
           >
             {themeEnabled&&<Phase11ThemeToggle theme={theme} onToggle={toggleTheme}/>}
-            <LoginScreen onLogin={handleLogin}
+            <LoginScreen onLogin={handleLogin} ownerPresentation={releaseUi?{theme:themeEnabled?theme:undefined,onToggleTheme:themeEnabled?toggleTheme:undefined,onOpenChange:setReleaseOwnerOpen}:undefined}
               onGoogleAdminLogin={directGoogleAdminEnabled&&!releaseUi ? handleDirectGoogleAdmin : undefined}
               strictPreviewLogin={directGoogleAdminEnabled}
               observerInviteEnabled={directGoogleAdminEnabled&&!releaseUi&&isGoogleInviteUiEnabled()}
@@ -1354,7 +1371,9 @@ const handleCompleteAttempt = (newAttempt: QuizAttempt) => {
               cloudConnected={cloudState.connected}
               legacyFirestorePaused={legacyFirestorePaused}
               adminAccessAllowed={adminAccessAllowed}
+              honorAdminOnly={releaseUi}
               onSelectTab={(tab) => {
+                if(releaseStudentShell&&tab==='honor')return;
                 if (tab === 'admin' && !adminAccessAllowed) {
                   setShowCloudModal(true);
                   return;
@@ -1404,6 +1423,7 @@ const handleCompleteAttempt = (newAttempt: QuizAttempt) => {
 
             <main className={`flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 py-8${phase11Ui?' td3-main':''}`}>
               {legacyFirestorePaused && <p role="status" className="mb-4 rounded-lg border border-[#BFD8C7] bg-white p-3 text-sm text-[#1F4D36]">{LEGACY_FIRESTORE_PAUSED_MESSAGE} Các bộ đề, lịch sử và bảng tuyên dương cũ tạm ẩn; không xóa dữ liệu. Mở chức năng D1 để kiểm tra dữ liệu máy chủ.</p>}
+              {releaseStudentShell&&<div hidden={activeTab!=='topics'&&activeTab!=='history'} style={activeTab!=='topics'&&activeTab!=='history'?{display:'none'}:undefined}>{studentLayout}</div>}
               <Phase11SingleView polished={phase11Ui} viewKey={viewKey}>
                   {activeQuizTopic && !legacyFirestorePaused ? (
                     <QuizFlow
@@ -1445,17 +1465,7 @@ const handleCompleteAttempt = (newAttempt: QuizAttempt) => {
                              <p className="text-xs text-[#475569]">Khung này không gọi API, không tạo phiên thi và không ghi dữ liệu.</p>
                            </section>
                          )}
-                      <Phase11StudentLayout polished={phase11StudentUi}
-                        legacy={activeTab === 'topics' && currentUser.role === 'student' &&
-                         firebaseUser && currentUser.id === firebaseUser.uid &&
-                         isPhase6StudentExamUiEnabled(
-                           typeof window !== 'undefined' ? window.location.hostname : '',
-                           import.meta.env.VITE_PHASE6_STUDENT_TIMED_UI,
-                         ) && (
-                           <Phase6StudentExamPanel key={firebaseUser.uid} user={firebaseUser}/>
-                         )}
-                        modern={activeTab === 'topics' && currentUser.role === 'student' && legacyFirestorePaused && firebaseUser && currentUser.id===firebaseUser.uid && isPhase9PublicationUiEnabled(window.location.hostname,import.meta.env.VITE_PHASE9_STUDENT_CATALOG_UI,IS_FIREBASE_STAGING) && (isPhase10SessionUiEnabled(window.location.hostname,import.meta.env.VITE_PHASE10_EXAM_SESSION_UI,IS_FIREBASE_STAGING)?<Phase10StudentSessionPanel key={firebaseUser.uid} user={firebaseUser} polished={phase11StudentUi} catalogPageEnabled={isPhase9PublicationUiEnabled(window.location.hostname,import.meta.env.VITE_PHASE12C_STUDENT_CATALOG_UI,IS_FIREBASE_STAGING)} historyPageEnabled={isPhase10SessionUiEnabled(window.location.hostname,import.meta.env.VITE_PHASE12C_STUDENT_HISTORY_UI,IS_FIREBASE_STAGING)} submissionEnabled={isPhase10SessionUiEnabled(window.location.hostname,import.meta.env.VITE_PHASE10_EXAM_SUBMISSION_UI,IS_FIREBASE_STAGING)}/>:<Phase9StudentCatalogPanel key={firebaseUser.uid} user={firebaseUser} polished={phase11StudentUi} catalogPageEnabled={isPhase9PublicationUiEnabled(window.location.hostname,import.meta.env.VITE_PHASE12C_STUDENT_CATALOG_UI,IS_FIREBASE_STAGING)}/> )}
-                      />
+                      {!releaseStudentShell&&studentLayout}
                       {!legacyFirestorePaused && activeTab === 'history' && (
                         <HistoryView
                           currentUser={currentUser}

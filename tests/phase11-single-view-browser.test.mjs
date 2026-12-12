@@ -229,7 +229,7 @@ test('PR150 actual student catalog in both panels: 51 entries, dirty exam preser
   }else throw Error('unexpected request');
   return new Response(JSON.stringify(data),{headers:{'content-type':'application/json'}});
  };
- function Harness(){const [user,setUser]=useState(users[0]),[enabled,setEnabled]=useState(false),[only,setOnly]=useState(false);return <><button onClick={()=>setEnabled(x=>!x)}>Toggle catalog</button><button onClick={()=>setOnly(x=>!x)}>Catalog only</button><button onClick={()=>{auth.currentUser=users[1];setUser(users[1]);}}>Switch account</button>{only?<Phase9StudentCatalogPanel user={user} catalogPageEnabled={enabled} polished/>:<Phase10StudentSessionPanel user={user} submissionEnabled historyPageEnabled catalogPageEnabled={enabled} polished/>}</>}
+ function Harness(){const [user,setUser]=useState(users[0]),[enabled,setEnabled]=useState(false),[only,setOnly]=useState(false),[history,setHistory]=useState(false);return <><button onClick={()=>setEnabled(x=>!x)}>Toggle catalog</button><button onClick={()=>setOnly(x=>!x)}>Catalog only</button><button onClick={()=>setHistory(x=>!x)}>Change history tab</button><button onClick={()=>{auth.currentUser=users[1];setUser(users[1]);}}>Switch account</button>{only?<Phase9StudentCatalogPanel user={user} catalogPageEnabled={enabled} polished/>:<Phase10StudentSessionPanel user={user} submissionEnabled historyPageEnabled catalogPageEnabled={enabled} polished viewTab={history?'history':'topics'}/>}</>}
  createRoot(document.getElementById('root')).render(<Harness/>);
  `,resolveDir:process.cwd(),loader:'tsx'},plugins:[fakeAuth],bundle:true,write:false,format:'iife',platform:'browser',jsx:'automatic',define:{'process.env.NODE_ENV':'"production"'}});
  const browser=await chromium.launch({headless:true});
@@ -241,6 +241,8 @@ test('PR150 actual student catalog in both panels: 51 entries, dirty exam preser
   await page.getByRole('button',{name:'Toggle catalog'}).click();assert.equal(await start.count(),0);
   await load.click();await page.getByText('Trang đề 1 · 50 đề trên trang',{exact:true}).waitFor();assert.equal(await start.count(),50);
   await start.first().click();const radio=page.getByRole('radio').first();await radio.check();assert.equal(await save.isEnabled(),true);
+  await page.getByRole('button',{name:'Change history tab'}).click();await page.getByRole('heading',{name:'Hồ Sơ & Lịch Sử'}).waitFor();assert.equal(await load.count(),0);assert.equal(await radio.isChecked(),true);assert.equal(await save.isEnabled(),true);
+  await page.getByRole('button',{name:'Change history tab'}).click();await load.waitFor();assert.equal(await radio.isChecked(),true);
   await next.click();await page.getByText('Trang đề 2 · 1 đề trên trang',{exact:true}).waitFor();assert.equal(await next.isDisabled(),true);assert.equal(await radio.isChecked(),true);assert.equal(await save.isEnabled(),true);
   await first.click();await page.getByText('Trang đề 1 · 50 đề trên trang',{exact:true}).waitFor();
   await page.evaluate(()=>globalThis.fail=true);await next.click();await page.getByText('Không tải được trang đề.',{exact:false}).waitFor();assert.equal(await start.count(),0);assert.equal(await radio.isChecked(),true);assert.equal(await save.isEnabled(),true);

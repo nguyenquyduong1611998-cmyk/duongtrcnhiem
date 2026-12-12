@@ -1433,3 +1433,25 @@ test('canonical Owner denial diagnostics are static server-only stages and prese
   assert.deepEqual(f.snapshot(),before);
  }finally{console.warn=oldWarn;lookupMock=null;f.sqlite.close();}
 });
+
+
+test('PR163 bounded Reader latency accepts 3.2s but aborts hung OAuth; no grant or D1 change',async()=>{
+ const f=fixture();try{
+  mockAccount(ADMIN_UID);const original=lookupMock,before=f.snapshot();
+  lookupMock=async(url,init)=>{
+   if(url===tokenUrl)await new Promise(resolve=>setTimeout(resolve,3200));
+   return original(url,init);
+  };
+  const response=await f.run(root,lookupEnv);
+  assert.equal(response.status,200);
+  assert.deepEqual(await response.json(),{...expected(1),revocationCheck:'verified'});
+  assert.deepEqual(lookupCalls.map(x=>x.url),[tokenUrl,lookupUrl]);
+  mockAccount(ADMIN_UID);
+  lookupMock=async()=>new Promise(()=>{});
+  const denied=await f.run(root,lookupEnv);
+  assert.equal(denied.status,403);
+  assert.deepEqual(await denied.json(),{error:'ADMIN_AUTH_REQUIRED'});
+  assert.equal(lookupCalls.length,1);assert.equal(lookupCalls[0].init.signal.aborted,true);
+  assert.deepEqual(f.snapshot(),before);assert.equal(f.counts().wrong,0);
+ }finally{lookupMock=null;f.sqlite.close();}
+});

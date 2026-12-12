@@ -5,7 +5,8 @@ import {approvedOwnerRuntimeHost,PHASE4_PINNED_STAGING_HOST} from './phase4-host
 const TOKEN_URL='https://oauth2.googleapis.com/token';
 const LOOKUP_URL='https://identitytoolkit.googleapis.com/v1/projects/'+PROJECT_ID+'/accounts:lookup';
 const SCOPE='https://www.googleapis.com/auth/identitytoolkit';
-const MAX_BYTES=65536, DEADLINE_MS=3000, MAX_AGE=15;
+// Leave room for transient Firebase latency; caller's five-second authority fence remains unchanged.
+const MAX_BYTES=65536, DEADLINE_MS=4000, MAX_AGE=15;
 const positive=n=>Number.isSafeInteger(n)&&n>0;
 const record=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 const own=(x,k)=>Object.hasOwn(x,k);

@@ -16,13 +16,15 @@ export async function readLockedRole(call){
     !epoch(d.authorityEpoch)||!['owner','observer'].includes(d.role))throw Error('BAD_RESPONSE');
  return d;
 }
+// Allow up to 10 seconds of slow client clock only on the upper sanity bound.
+// Expired proofs still fail locally; every business route independently verifies expiry and signature.
 export async function issueLockedOwnerProof(call,expectedEpoch,clock){
  const p=await call(proofPath,{action:'issue-locked-owner-proof'});
  const t=clock();
  if(!exact(p,['mode','matches','authorityEpoch','authorityGranted','revocationCheck','proof','expiresAt','cutoverLocked'])||
     p.mode!=='owner-authority-diagnostic'||p.matches!==true||p.authorityGranted!==false||p.revocationCheck!=='verified'||
     p.cutoverLocked!==true||p.authorityEpoch!==expectedEpoch||typeof p.proof!=='string'||
-    !/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(p.proof)||p.proof.length>2048||!pos(p.expiresAt)||p.expiresAt<=t||p.expiresAt>t+120)throw Error('BAD_RESPONSE');
+    !/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(p.proof)||p.proof.length>2048||!pos(p.expiresAt)||p.expiresAt<=t||p.expiresAt>t+120+10)throw Error('BAD_RESPONSE');
  return p;
 }
 export async function readOwnerWorkspace({host,staging,paused,flag,getToken,isCurrent,nominationId='',signal,send=globalThis.fetch,clock=()=>Math.floor(Date.now()/1000)}){

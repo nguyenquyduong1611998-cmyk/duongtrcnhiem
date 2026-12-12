@@ -25,7 +25,8 @@ const EASE_SMOOTH = [0.16, 1, 0.3, 1] as const;
 export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onChangeSyntheticPassword, onGoogleAdminLogin, strictPreviewLogin, observerInviteEnabled, ownerNominationEnabled, sessionCheckMessage, onRetrySessionCheck }) => {
   const ownerWorkspace=!!strictPreviewLogin&&isOwnerWorkspaceEnabled();
   const releaseManagement=ownerWorkspace&&typeof window!=='undefined'&&isCanonicalReleaseUiHost(window.location.hostname);
-  const [managementOpen,setManagementOpen]=useState(false);
+  const [candidateOnly,setCandidateOnly]=useState(()=>releaseManagement&&new URLSearchParams(window.location.search).get('candidate')==='1');
+  const [managementOpen,setManagementOpen]=useState(candidateOnly);
   const managementView=releaseManagement&&managementOpen;
   const useSafariForGoogle=!!strictPreviewLogin&&needsPreviewSafariNow(true);
   const [username, setUsername] = useState('');
@@ -329,11 +330,10 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onChangeSynth
           {releaseManagement&&<button type="button" disabled={submitting} onClick={()=>{setPassword('');setNewPassword('');setConfirmPassword('');setShowPassword(false);setResetRequired(false);setError(null);setSuccessMessage('');setManagementOpen(true);}} className="mt-4 w-full rounded-lg border border-[#1F4D36] px-4 py-2.5 text-sm font-semibold text-[#1F4D36] disabled:opacity-50">Đăng nhập quản trị viên</button>}
           </>}
           {managementView&&<div className="space-y-3">
-            <button type="button" onClick={()=>setManagementOpen(false)} className="text-sm font-semibold text-[#1F4D36] underline">← Quay lại đăng nhập học viên</button>
-            <h2 className="text-lg font-bold">Quản trị</h2>
-            <p className="text-xs text-[#526357]">Xác minh Google để sử dụng chức năng quản trị hoặc xử lý lời mời, đề cử.</p>
+            <button type="button" onClick={()=>{setCandidateOnly(false);setManagementOpen(false);if(candidateOnly){const url=new URL(window.location.href);url.searchParams.delete('candidate');window.history.replaceState(null,'',url);}}} className="text-sm font-semibold text-[#1F4D36] underline">← Quay lại đăng nhập học viên</button>
+            <h2 className="text-lg font-bold">{candidateOnly?'Nhận lời mời / đề cử':'Quản trị'}</h2>
           </div>}
-          {(!releaseManagement||managementView)&&ownerWorkspace&&<Phase12bOwnerWorkspace disabled={submitting}/>}
+          {(!releaseManagement||managementView)&&ownerWorkspace&&<Phase12bOwnerWorkspace disabled={submitting} candidateOnly={candidateOnly}/>}
         </motion.div>
       </main>
 

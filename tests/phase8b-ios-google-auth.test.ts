@@ -43,7 +43,10 @@ test('Google popup bypassed on iOS PWA, Safari flow and learner login retained',
 test('Safari handoff only copies fixed public URL and explains separate sessions',()=>{
   const help=readFileSync('src/components/Phase8bSafariGoogleHelp.tsx','utf8');
   expect(help).toContain('navigator.clipboard.writeText(safariUrl)');
-  expect(help).toContain('const safariUrl=safariHandoffUrl(');
+  expect(help).toContain('const baseUrl=safariHandoffUrl(');
+  expect(help).toContain("const candidate=baseUrl!==PREVIEW_SAFARI_URL&&typeof window!=='undefined'&&new URLSearchParams(window.location.search).get('candidate')==='1';");
+  expect(help).toContain("const safariUrl=candidate?baseUrl+'?candidate=1':baseUrl;");
+  expect(help).not.toMatch(/window\.location\.href|window\.location\.hash|location\.search\s*\+/);
   expect(help).toContain('readOnly value={safariUrl}');
   expect(help).toContain('Phiên Google không tự chuyển về PWA');
   expect(help).not.toMatch(/getIdToken|signInWithCustomToken|localStorage|sessionStorage|window\.open|location\.assign|postMessage|fetch\(/);

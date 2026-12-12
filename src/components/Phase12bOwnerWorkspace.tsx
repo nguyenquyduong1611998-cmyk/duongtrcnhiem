@@ -17,7 +17,7 @@ const config=()=>({host:typeof window==='undefined'?'':window.location.hostname,
 export const isOwnerWorkspaceEnabled=()=>{const c=config();return ownerWorkspaceEnabled(c.host,c.staging,c.paused,c.flag);};
 type Snapshot={role:'owner'|'observer';epoch:number;questionCount?:number;version?:number;nomination?:{state:string;expired:boolean;expiresAt:number}|null};
 
-export function Phase12bOwnerWorkspace({disabled}:{disabled:boolean}){
+export function Phase12bOwnerWorkspace({disabled,candidateOnly=false}:{disabled:boolean;candidateOnly?:boolean}){
  const [busy,setBusy]=useState(false),[id,setId]=useState(''),[result,setResult]=useState<Snapshot|null>(null),[notice,setNotice]=useState('');
  const alive=useRef(false),pending=useRef(false),controller=useRef<AbortController|null>(null);
  useEffect(()=>{alive.current=true;const clear=()=>{setResult(null);controller.current?.abort();};
@@ -53,9 +53,10 @@ export function Phase12bOwnerWorkspace({disabled}:{disabled:boolean}){
  if(!isOwnerWorkspaceEnabled())return null;
  if(needsPreviewSafariNow(IS_FIREBASE_STAGING))return <Phase8bSafariGoogleHelp purpose="owner-workspace"/>;
  const release=isCanonicalReleaseUiHost(config().host);
+ if(release)return candidateOnly?<Phase12bCandidateConsentPanel disabled={disabled}/>:<Phase12bOwnerAdminPanel disabled={disabled}/>;
  const verification=<>
   <h2 className="font-semibold">Xác minh Owner / Observer</h2>
-  <p className="text-xs">{release?'Chỉ đọc trạng thái. Không cấp quyền quản trị hoặc chuyển giao.':'Preview · Chỉ đọc trạng thái. Không cấp quyền quản trị hoặc chuyển giao. Học viên đăng nhập như cũ.'}</p>
+  <p className="text-xs">Preview · Chỉ đọc trạng thái. Không cấp quyền quản trị hoặc chuyển giao. Học viên đăng nhập như cũ.</p>
   <label className="block text-xs">ID đề cử (không bắt buộc)
    <input className="w-full rounded border px-2 py-2 text-sm" value={id} disabled={busy||disabled} autoComplete="off"
      onChange={e=>{setId(e.target.value.trim());setResult(null);setNotice('');}}/>
@@ -74,18 +75,9 @@ export function Phase12bOwnerWorkspace({disabled}:{disabled:boolean}){
   </div>}
   {notice&&<p role="status" className="text-xs">{notice}</p>}
  </>;
- return <section className="mt-5 rounded-lg border border-[#DDE3DC] p-4 space-y-3 text-left" aria-label={release?"Khu vực quản trị":"Xác minh Owner Preview"}>
-  {release?<>
-   <Phase12bOwnerAdminPanel disabled={disabled||busy}/>
-   <details className="space-y-3 rounded border p-3">
-    <summary className="cursor-pointer text-sm font-semibold">Xác minh vai trò / lời mời</summary>
-    {verification}
-    <Phase12bCandidateConsentPanel disabled={disabled||busy}/>
-   </details>
-  </>:<>
-   {verification}
-   <Phase12bOwnerAdminPanel disabled={disabled||busy}/>
-   <Phase12bCandidateConsentPanel disabled={disabled||busy}/>
-  </>}
+ return <section className="mt-5 rounded-lg border border-[#DDE3DC] p-4 space-y-3 text-left" aria-label="Xác minh Owner Preview">
+  {verification}
+  <Phase12bOwnerAdminPanel disabled={disabled||busy}/>
+  <Phase12bCandidateConsentPanel disabled={disabled||busy}/>
  </section>;
 }

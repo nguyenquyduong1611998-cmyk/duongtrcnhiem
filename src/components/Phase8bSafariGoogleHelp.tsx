@@ -3,7 +3,9 @@ import {PREVIEW_SAFARI_URL,IOS_GOOGLE_AUTH_MESSAGE,safariHandoffUrl} from '../ut
 
 // Explicit manual Safari handoff: no token, invitation code, UID or session transfer.
 export function Phase8bSafariGoogleHelp({purpose}:{purpose:'admin'|'observer'|'nomination'|'owner-workspace'}){
-  const safariUrl=safariHandoffUrl(typeof window==='undefined'?'':window.location.hostname);
+  const baseUrl=safariHandoffUrl(typeof window==='undefined'?'':window.location.hostname);
+  const candidate=baseUrl!==PREVIEW_SAFARI_URL&&typeof window!=='undefined'&&new URLSearchParams(window.location.search).get('candidate')==='1';
+  const safariUrl=candidate?baseUrl+'?candidate=1':baseUrl;
   const field=useRef<HTMLInputElement>(null);
   const [notice,setNotice]=useState('');
   const copy=async()=>{
@@ -21,7 +23,7 @@ export function Phase8bSafariGoogleHelp({purpose}:{purpose:'admin'|'observer'|'n
     <input ref={field} aria-label={safariUrl===PREVIEW_SAFARI_URL?"Địa chỉ Preview để mở Safari":"Địa chỉ website để mở Safari"} readOnly value={safariUrl}
       className="w-full rounded border bg-white px-2 py-2 text-xs" onFocus={e=>e.currentTarget.select()}/>
     <button type="button" onClick={()=>void copy()} className="rounded border border-[#1F4D36] px-3 py-2 text-xs font-semibold">Sao chép địa chỉ Safari</button>
-    <p className="text-xs">Mở ứng dụng Safari từ màn hình chính (không dùng tab riêng tư), dán địa chỉ trên và {purpose==='owner-workspace'?'chọn Xác minh vai trò Owner/Observer.':purpose==='admin'?'chọn Đăng nhập Google Admin.':purpose==='nomination'?'chọn Bạn có đề cử tiếp nhận Owner? để xác minh Google và đồng ý tiếp nhận.':'chọn Bạn có lời mời quản trị? để nhận lời mời hoặc kiểm tra vai trò.'}</p>
+    <p className="text-xs">Mở ứng dụng Safari từ màn hình chính (không dùng tab riêng tư), dán địa chỉ trên và {purpose==='owner-workspace'?(baseUrl===PREVIEW_SAFARI_URL?'chọn Xác minh vai trò Owner/Observer.':candidate?'chọn Nhận lời mời / đề cử nhiệm kỳ mới.':'chọn Đăng nhập quản trị viên, sau đó Đăng nhập bằng Google.'):purpose==='admin'?'chọn Đăng nhập Google Admin.':purpose==='nomination'?'chọn Bạn có đề cử tiếp nhận Owner? để xác minh Google và đồng ý tiếp nhận.':'chọn Bạn có lời mời quản trị? để nhận lời mời hoặc kiểm tra vai trò.'}</p>
     <p className="text-xs">Kết quả được máy chủ xác minh trong Safari. Phiên Google không tự chuyển về PWA. Đăng nhập học viên bằng tài khoản và mật khẩu vẫn như cũ.</p>
     {notice&&<p role="status" className="text-xs">{notice}</p>}
   </section>;

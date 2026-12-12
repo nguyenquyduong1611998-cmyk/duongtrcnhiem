@@ -1,7 +1,7 @@
 {
   "baseline": "e71041e759e571c2678d2a848d839d536711f1d5",
   "branch": "feature/staging-demo-quiz-pilot",
-  "sourceInventoryBlob": "395a00096496c503aa2ab6cd8959d27373139936",
+  "sourceInventoryBlob": "336eca68f8220fa5534e24d2f8d1af53c5935590",
   "scopeCounts": {
     "root": 17,
     "functions": 69,

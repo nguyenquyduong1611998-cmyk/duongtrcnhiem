@@ -304,47 +304,74 @@ test('PR153 actual Admin bounded lookup: default OFF, exact missing versus OFF, 
 });
 
 
-test('Production login separates student form from management entry; Preview unchanged (Chromium)',async()=>{
+test('Production real login and Owner panels show verification only after verified Google; Preview unchanged (Chromium)',async()=>{
  const stub={name:'login-ui-stubs',setup(b){
-  b.onResolve({filter:/^\.\/(Phase12bOwnerWorkspace|Phase8bSafariGoogleHelp|Phase8bOwnerNominationPanel|Phase8bGoogleInvitePanel)$/},args=>({path:args.path,namespace:'login-stub'}));
-  b.onResolve({filter:/^\.\.\/utils\/(phase8bIosGoogleAuth|serverlessAuth)$/},args=>({path:args.path,namespace:'login-stub'}));
-  b.onLoad({filter:/.*/,namespace:'login-stub'},args=>{
-   const scripts={
-    './Phase12bOwnerWorkspace':'export const isOwnerWorkspaceEnabled=()=>true; export function Phase12bOwnerWorkspace(){return <div><button>Đăng nhập bằng Google</button><div>Xác minh Owner / Observer</div></div>}',
-    './Phase8bSafariGoogleHelp':'export const Phase8bSafariGoogleHelp=()=>null;',
-    './Phase8bOwnerNominationPanel':'export const Phase8bCandidateNominationDialog=()=>null;',
-    './Phase8bGoogleInvitePanel':'export const Phase8bCandidateInviteDialog=()=>null;',
-    '../utils/phase8bIosGoogleAuth':'export const needsPreviewSafariNow=()=>false;',
-    '../utils/serverlessAuth':'export const SYNTHETIC_RESET_REQUIRED="RESET";'
-   };return {loader:'jsx',resolveDir:process.cwd(),contents:scripts[args.path]};
-  });
+  const scripts={
+   'firebase/app':'export const initializeApp=()=>({}); export const deleteApp=async()=>{};',
+   'firebase/auth':'export const inMemoryPersistence={},browserPopupRedirectResolver={}; export const initializeAuth=()=>({currentUser:null}); export class GoogleAuthProvider{setCustomParameters(){}} export async function signInWithPopup(a){const user={uid:"fixture-owner",getIdToken:async()=>"fixture-token",getIdTokenResult:async()=>({authTime:new Date().toISOString(),signInProvider:"google.com"})};a.currentUser=user;return {user}} export async function signOut(a){a.currentUser=null} export function onAuthStateChanged(a,cb){cb(a.currentUser);return ()=>{}}',
+   '../firebase':'export const auth={currentUser:null},IS_FIREBASE_STAGING=true;',
+   '../utils/phase8bLegacyFirestorePause':'export const isLegacyFirestorePausedNow=()=>true;',
+   '../utils/phase8bIosGoogleAuth':'export const needsPreviewSafariNow=()=>false; export const sameOriginPwaConfig=x=>x;',
+   '../utils/serverlessAuth':'export const SYNTHETIC_RESET_REQUIRED="RESET";',
+   './Phase8bSafariGoogleHelp':'export const Phase8bSafariGoogleHelp=()=>null;',
+   './Phase8bOwnerNominationPanel':'export const Phase8bCandidateNominationDialog=()=>null;',
+   './Phase8bGoogleInvitePanel':'export const Phase8bCandidateInviteDialog=()=>null;',
+   './Phase12bCandidateConsentPanel':'export function Phase12bCandidateConsentPanel(){return <button>Nhận lời mời / đề cử nhiệm kỳ mới</button>}',
+   './Phase9QuestionBankImportPanel':'export const Phase9QuestionBankImportPanel=()=>null;',
+   './Phase12bOwnerAccountsPanel':'export const Phase12bOwnerAccountsPanel=()=>null;',
+   './Phase12bOwnerRolesPanel':'export function Phase12bOwnerRolesPanel(){return <p>Quản lý Observer và đề cử Owner</p>}',
+   './Phase12bOwnerTransferPanel':'export const Phase12bOwnerTransferPanel=()=>null;',
+   './Phase10AdminResultsPanel':'export const Phase10AdminResultsPanel=()=>null;'
+  };
+  b.onResolve({filter:/.*/},args=>Object.hasOwn(scripts,args.path)?{path:args.path,namespace:'login-stub'}:undefined);
+  b.onLoad({filter:/.*/,namespace:'login-stub'},args=>({loader:'jsx',resolveDir:process.cwd(),contents:scripts[args.path]}));
  }};
  const {outputFiles}=await build({stdin:{contents:`
  import React from 'react';
  import {createRoot} from 'react-dom/client';
  import {LoginScreen} from './src/components/LoginScreen';
- globalThis.logins=[];
+ globalThis.logins=[];globalThis.allowOwner=false;globalThis.roleRequests=0;
+ globalThis.fetch=async(path,init)=>{if(path!=='/api/auth/admin/preview-role')throw Error('unexpected request');globalThis.roleRequests++;return new Response(JSON.stringify(globalThis.allowOwner?{mode:'preview-owner-role-diagnostic',role:'owner',authorityEpoch:1,authorityGranted:false,cutoverLocked:true}:{error:'ADMIN_AUTH_REQUIRED'}),{status:globalThis.allowOwner?200:403,headers:{'content-type':'application/json'}})};
  createRoot(document.getElementById('root')).render(<LoginScreen strictPreviewLogin onLogin={(u,p)=>{globalThis.logins.push([u,p]);return null;}}/>);
- `,resolveDir:process.cwd(),loader:'tsx'},plugins:[stub],bundle:true,write:false,format:'iife',platform:'browser',jsx:'automatic',define:{'process.env.NODE_ENV':'"production"','import.meta.env.VITE_RELEASE_HOST_OPT_IN':'"true"'}});
+ `,resolveDir:process.cwd(),loader:'tsx'},plugins:[stub],bundle:true,write:false,format:'iife',platform:'browser',jsx:'automatic',define:{'process.env.NODE_ENV':'"production"','import.meta.env.VITE_RELEASE_HOST_OPT_IN':'"true"','import.meta.env.VITE_PHASE12B_OWNER_WORKSPACE_UI':'"true"','import.meta.env.VITE_PHASE12B_OWNER_ADMIN_UI':'"true"','import.meta.env.VITE_PHASE12B_OWNER_ROLES_UI':'"true"','import.meta.env':JSON.stringify({"VITE_PHASE10_ADMIN_RESULTS_UI":"true","VITE_PHASE10_EXAM_POLICY_UI":"true","VITE_PHASE12B_OWNER_ACCOUNTS_UI":"true","VITE_PHASE12B_OWNER_ADMIN_UI":"true","VITE_PHASE12B_OWNER_ROLES_UI":"true","VITE_PHASE12B_OWNER_TRANSFER_UI":"true","VITE_PHASE12B_OWNER_WORKSPACE_UI":"true","VITE_PHASE12C_ADMIN_HISTORY_UI":"true","VITE_PHASE12C_ADMIN_RANGE_UI":"true","VITE_PHASE12C_PUBLICATION_HISTORY_UI":"true","VITE_PHASE12C_PUBLICATION_LOOKUP_UI":"true","VITE_PHASE9_EXAM_DRAFT_UI":"true","VITE_PHASE9_EXAM_MANAGE_UI":"true","VITE_PHASE9_EXAM_PREVIEW_UI":"true","VITE_PHASE9_EXAM_PUBLICATION_UI":"true","VITE_PHASE9_QUESTION_BANK_DRAFT_UI":"true","VITE_PHASE9_QUESTION_BANK_IMPORT_UI":"true","VITE_RELEASE_HOST_OPT_IN":"true"})}});
  const browser=await chromium.launch({headless:true});
  try{
-  for(const [host,release] of [['duongtrcnhiem-test.pages.dev',true],['feature-staging-demo-quiz-pi.duongtrcnhiem-test.pages.dev',false]]){
+  for(const [host,release,candidate] of [['duongtrcnhiem-test.pages.dev',true,false],['duongtrcnhiem-test.pages.dev',true,true],['feature-staging-demo-quiz-pi.duongtrcnhiem-test.pages.dev',false,false]]){
+   const url='https://'+host+'/'+(candidate?'?candidate=1':'');
    const page=await browser.newPage({viewport:{width:390,height:844}}),errors=[];page.on('pageerror',e=>errors.push(e.message));
-   await page.route('**/*',route=>route.request().url()==='https://'+host+'/'?route.fulfill({contentType:'text/html',body:'<div id="root"></div>'}):route.abort());
-   await page.goto('https://'+host+'/');await page.addScriptTag({content:outputFiles[0].text});
-   const student=page.getByLabel('Tên đăng nhập',{exact:true}),password=page.locator('#login-password'),manage=page.getByRole('button',{name:'Đăng nhập quản trị viên',exact:true}),google=page.getByRole('button',{name:'Đăng nhập bằng Google',exact:true});
-   await student.waitFor();
-   if(release){
-    assert.equal(await google.count(),0);assert.equal(await page.getByText('Xác minh Owner / Observer',{exact:true}).count(),0);
+   await page.route('**/*',route=>route.request().url()===url?route.fulfill({contentType:'text/html',body:'<div id="root"></div>'}):route.abort());
+   await page.goto(url);await page.addScriptTag({content:outputFiles[0].text});
+   const student=page.getByLabel('Tên đăng nhập',{exact:true}),password=page.locator('#login-password'),manage=page.getByRole('button',{name:'Đăng nhập quản trị viên',exact:true}),google=page.getByRole('button',{name:'Đăng nhập bằng Google',exact:true}),verification=page.getByText('Xác minh Owner / Observer',{exact:true}),invitation=page.getByRole('button',{name:'Nhận lời mời / đề cử nhiệm kỳ mới',exact:true}),back=page.getByRole('button',{name:'← Quay lại đăng nhập học viên',exact:true});
+   if(candidate){
+    await invitation.waitFor();assert.equal(await google.count(),0);assert.equal(await verification.count(),0);assert.equal(await student.count(),0);
+    await back.click();await student.waitFor();assert.equal(await invitation.count(),0);
+   }else if(release){
+    await student.waitFor();assert.equal(await google.count(),0);assert.equal(await verification.count(),0);
     await student.fill('synthetic');await password.fill('fake-password');await manage.click();
-    await google.waitFor();assert.equal(await student.count(),0);assert.deepEqual(await page.evaluate(()=>globalThis.logins),[]);
-    await page.getByRole('button',{name:'← Quay lại đăng nhập học viên',exact:true}).click();await student.waitFor();
-    assert.equal(await password.inputValue(),'');assert.equal(await google.count(),0);
+    await google.waitFor();assert.equal(await student.count(),0);assert.equal(await verification.count(),0);assert.equal(await invitation.count(),0);
+    assert.equal(await page.locator('details').count(),0);
+    assert.equal(await page.evaluate(()=>globalThis.roleRequests),0);
+    await google.click();await page.getByText('Mã bước: ROLE.',{exact:false}).waitFor();assert.equal(await verification.count(),0);
+    // Wait for native dialog close event, not just the click, before the next login.
+    await page.evaluate(()=>{globalThis.ownerDialogClosed=false;document.querySelector('dialog').addEventListener('close',()=>{globalThis.ownerDialogClosed=true},{once:true});});
+    await page.getByRole('button',{name:'Đóng phiên',exact:true}).click();
+    await page.waitForFunction(()=>globalThis.ownerDialogClosed===true);
+    await page.evaluate(()=>globalThis.allowOwner=true);await google.click();
+    try{await page.getByRole('region',{name:'Không gian quản trị'}).waitFor({timeout:8000});}
+    catch(error){throw Error('Owner fixture failed: '+JSON.stringify(await page.evaluate(()=>({status:document.querySelector('dialog [role=status]')?.textContent,requests:globalThis.roleRequests,dialogOpen:document.querySelector('dialog')?.open})))+'; pageErrors='+JSON.stringify(errors),{cause:error});}
+    for(const name of ['Ngân hàng câu hỏi và đề thi','Kết quả thi','Quản lý tài khoản học viên','Chuyển giao quyền Owner'])assert.ok(await page.getByText(name,{exact:true}).isVisible(),name);
+    await page.getByText('Quản lý Owner và Observer',{exact:true}).click();await verification.waitFor();
+    assert.ok(await page.getByRole('dialog',{name:'Quản trị Owner tập trung'}).getByText('Xác minh Owner / Observer',{exact:true}).isVisible());
+    assert.ok(await page.getByText('Quản lý Observer và đề cử Owner',{exact:true}).isVisible());
+    assert.equal(await page.evaluate(()=>globalThis.roleRequests),2);
+    page.once('dialog',d=>d.accept());await page.getByRole('button',{name:'Đóng phiên',exact:true}).click();assert.equal(await verification.count(),0);
+    await back.click();await student.waitFor();assert.equal(await password.inputValue(),'');assert.equal(await google.count(),0);
     await password.fill('synthetic-password');await page.getByRole('button',{name:'Đăng nhập học viên',exact:true}).click();
     assert.deepEqual(await page.evaluate(()=>globalThis.logins),[['synthetic','synthetic-password']]);
    }else{
-    assert.equal(await manage.count(),0);assert.equal(await google.count(),1);assert.equal(await student.count(),1);
-    assert.equal(await page.getByRole('button',{name:'Đăng nhập',exact:true}).count(),1);
+    await student.waitFor();assert.equal(await manage.count(),0);assert.equal(await google.count(),0);
+    assert.equal(await page.getByRole('button',{name:'Mở quản trị Owner (Preview)',exact:true}).count(),1);
+    assert.equal(await verification.count(),1);assert.equal(await invitation.count(),1);
    }
    assert.deepEqual(errors,[]);await page.close();
   }

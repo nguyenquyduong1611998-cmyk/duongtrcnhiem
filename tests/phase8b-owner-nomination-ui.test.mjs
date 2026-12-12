@@ -55,7 +55,10 @@ test('iOS standalone uses existing fixed-URL Safari help; no popup or input cred
  assert.match(candidate,/if\(needsPreviewSafariNow\(IS_FIREBASE_STAGING\)\)return <Phase8bSafariGoogleHelp purpose="nomination"\/>/);
  const help=read('src/components/Phase8bSafariGoogleHelp.tsx');
  assert.match(help,/purpose==='nomination'\?'chọn Bạn có đề cử tiếp nhận Owner\?/);
- assert.match(help,/const safariUrl=safariHandoffUrl\(/);
+ assert.match(help,/const baseUrl=safariHandoffUrl\(/);
+ assert.match(help,/const safariUrl=candidate\?baseUrl\+'\?candidate=1':baseUrl;/);
+ assert.match(help,/baseUrl!==PREVIEW_SAFARI_URL/);
+ assert.doesNotMatch(help,/window\.location\.href|window\.location\.hash|location\.search\s*\+/);
  assert.match(help,/navigator.clipboard.writeText\(safariUrl\)/);
  assert.match(help,/readOnly value=\{safariUrl\}/);
  assert.doesNotMatch(help,/getIdToken|signInWithCustomToken|localStorage|sessionStorage|window\.open|location\.assign|postMessage|fetch\(/);
@@ -134,8 +137,8 @@ test('PR134 explicit second UI flag and exact Preview, real isolated Auth, four 
  assert.match(panel,/inMemoryPersistence,popupRedirectResolver:browserPopupRedirectResolver/);
  assert.match(panel,/primaryAuth.currentUser===original&&r.secondary\?\.currentUser===user/);
  assert.match(panel,/OwnerPanelContext.Provider value=\{session.context\}/);
- assert.match(panel,/Phase9QuestionBankImportPanel draftUser=\{session.user\}/);
- assert.match(panel,/Phase10AdminResultsPanel user=\{session.user\}/);
+ assert.match(panel,/Phase9QuestionBankImportPanel polished=\{releaseReadsEnabled\(\)\} draftUser=\{session.user\}/);
+ assert.match(panel,/Phase10AdminResultsPanel polished=\{releaseReadsEnabled\(\)\} user=\{session.user\}/);
  assert.match(panel,/r.abort.abort\(\)/);
  assert.doesNotMatch(panel,/localStorage|sessionStorage|BOOTSTRAPPED_ADMIN_UID|action:'transfer'/);
  for(const file of ['Phase9QuestionBankImportPanel','Phase9ExamDraftPanel','Phase9ExamPublicationPanel','Phase10AdminResultsPanel'])assert.match(read('src/components/'+file+'.tsx'),/useOwnerPanelContext/);
@@ -193,7 +196,7 @@ test('PR135 account UI requires third explicit flag and isolated Owner context; 
  assert.equal(ownerAccountsEnabled(host133,true,true,'true','true','true'),true);
  for(const a of [[host133,true,true,'true','true',undefined],[host133,true,true,'true',undefined,'true'],[host133,true,false,'true','true','true'],[host133+'.evil',true,true,'true','true','true']])assert.equal(ownerAccountsEnabled(...a),false);
  const panel=read('src/components/Phase12bOwnerAccountsPanel.tsx'),owner=read('src/components/Phase12bOwnerAdminPanel.tsx');
- assert.match(owner,/accountsEnabled\(\)&&<Phase12bOwnerAccountsPanel user=\{session.user\}/);
+ assert.match(owner,/accountsEnabled\(\)&&<Phase11AdminGroup[^>]+><Phase12bOwnerAccountsPanel user=\{session.user\}/);
  assert.match(panel,/useContext\(OwnerPanelContext\)/);assert.match(panel,/send:context.send/);
  assert.match(panel,/expectedVersion:a.version/);assert.match(panel,/a.managed/);assert.match(panel,/a.hasExamData/);
  assert.match(panel,/setTimeout\(clearReceipt,30000\)/);assert.match(panel,/visibilitychange/);
@@ -316,7 +319,7 @@ test('PR137 explicit transfer gate, isolated Owner panel and no browser checkpoi
  assert.equal(ownerTransferEnabled(host133,true,true,'true','true','true','true'),true);
  for(const a of [[host133,true,true,'true','true','true',undefined],[host133,true,true,'true','true',undefined,'true'],[host133,true,false,'true','true','true','true'],[host133+'.evil',true,true,'true','true','true','true']])assert.equal(ownerTransferEnabled(...a),false);
  const panel=read('src/components/Phase12bOwnerTransferPanel.tsx'),parent=read('src/components/Phase12bOwnerAdminPanel.tsx');
- assert.match(parent,/transferEnabled\(\)&&<Phase12bOwnerTransferPanel/);
+ assert.match(parent,/transferEnabled\(\)&&<Phase11AdminGroup[^>]+><Phase12bOwnerTransferPanel/);
  assert.match(panel,/sent.current=true;await dispatchPreparedTransfer/);assert.match(panel,/window.confirm/);
  assert.doesNotMatch(panel,/localStorage|sessionStorage|console\.log|PHASE8B_OWNER_CUTOVER_CHECKPOINT|PHASE8B_OWNER_TRANSFER_RESERVATION/);
 });
@@ -425,14 +428,17 @@ test('PR164 Admin entry refuses Observer, unlocked, stale, non-JSON or denied re
  await assert.rejects(()=>readOwnerAdminEntry({...opts,flag:'false',send:async()=>{assert.fail('disabled entry must not dispatch');}}));
 });
 
-test('Production management prioritizes Google Owner login and retains optional verification and candidate consent',()=>{
+test('Production management renders verification only within active Owner session; separate candidate link',()=>{
  const login=read('src/components/LoginScreen.tsx'),workspace=read('src/components/Phase12bOwnerWorkspace.tsx'),admin=read('src/components/Phase12bOwnerAdminPanel.tsx');
  assert.match(login,/releaseManagement=ownerWorkspace&&typeof window!==/);
  assert.match(login,/\(!releaseManagement\|\|managementView\)&&ownerWorkspace&&<Phase12bOwnerWorkspace/);
- assert.match(workspace,/\{release\?<\s*>\s*<Phase12bOwnerAdminPanel[^>]+\/>\s*<details/);
- assert.match(workspace,/<summary[^>]*>Xác minh vai trò \/ lời mời<\/summary>/);
- assert.match(workspace,/<Phase12bCandidateConsentPanel disabled=\{disabled\|\|busy\}\/>/);
+ assert.match(workspace,/if\(release\)return candidateOnly\?<Phase12bCandidateConsentPanel disabled=\{disabled\}\/>:<Phase12bOwnerAdminPanel disabled=\{disabled\}\/>;/);
+ assert.doesNotMatch(workspace,/<details/);
+ assert.match(admin,/\{session&&session.context.isCurrent\(\)&&<OwnerPanelContext.Provider/);
+ assert.ok(admin.indexOf('aria-label="Xác minh Owner / Observer"')>admin.indexOf('<OwnerPanelContext.Provider'));
  assert.match(admin,/releaseReadsEnabled\(\)\?'Đăng nhập bằng Google'/);
  assert.match(admin,/signInWithPopup\(r.secondary,provider\)/);
  assert.match(admin,/createOwnerAdminTransport\(/);
+ assert.match(admin,/\?candidate=1/);
+ assert.match(admin,/<Phase11AdminWorkspace enabled=\{releaseReadsEnabled\(\)\} official=\{releaseReadsEnabled\(\)\}>/);
 });

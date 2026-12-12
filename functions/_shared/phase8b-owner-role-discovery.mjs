@@ -9,41 +9,48 @@ const address=x=>typeof x==='string'&&x.length<=254&&/^[^\s@]+@[^\s@]+\.[^\s@]+$
 const now=()=>Math.floor(Date.now()/1000);
 const hash=async(id,t,value)=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(['preview-owner-invite-tenure-v1',PROJECT_ID,'email',id,t.uid,t.epoch,t.changedAt,value])))),x=>x.toString(16).padStart(2,'0')).join('');
 import {ownerCutoverConfigured,readCutoverAuthority} from './phase8b-owner-cutover-lock.mjs';
+import {PHASE4_PINNED_STAGING_HOST} from './phase4-host-guard.mjs';
 export const ownerRoleDiscoveryPilot=env=>ownerInviteTenurePilot(env)&&env.PHASE8B_OWNER_ROLE_DISCOVERY_PILOT_ENABLED==='true';
 export async function discoverOwnerRole(request,env,db,data){
- if(!ownerRoleDiscoveryPilot(env)||!db?.prepare)return ownerReadDenied();
+ // Fixed operator-only log labels; never log identity, tokens, keys or checkpoint values.
+ const deny=stage=>{
+  try{if(new URL(request.url).hostname===PHASE4_PINNED_STAGING_HOST&&env?.PHASE4_RELEASE_HOST_OPT_IN==='true')console.warn('RELEASE_OWNER_ROLE_DENIED',stage);}catch{}
+  return ownerReadDenied();
+ };
+ if(!ownerRoleDiscoveryPilot(env)||!db?.prepare)return deny('PILOT_OR_DB');
  if(!data||typeof data!=='object'||Array.isArray(data)||Object.keys(data).length!==1||!['inspect-role','inspect-locked-role'].includes(data.action))return json({error:'INVALID_REQUEST'},400);
  const locked=data.action==='inspect-locked-role';
- if(locked&&(env.PHASE8B_OWNER_CUTOVER_LOCK!=='locked'||typeof env.PHASE8B_OWNER_CUTOVER_CHECKPOINT!=='string'||!env.PHASE8B_OWNER_CUTOVER_CHECKPOINT))return ownerReadDenied();
+ if(locked&&(env.PHASE8B_OWNER_CUTOVER_LOCK!=='locked'||typeof env.PHASE8B_OWNER_CUTOVER_CHECKPOINT!=='string'||!env.PHASE8B_OWNER_CUTOVER_CHECKPOINT))return deny('LOCK_CONFIG');
  try{
   const authorization=request.headers.get('authorization')||'';
   const m=/^Bearer ([A-Za-z0-9_.-]+)$/.exec(authorization);
-  if(!m||m[1].length>8192||m[1].split('.').length!==3)return ownerReadDenied();
+  if(!m||m[1].length>8192||m[1].split('.').length!==3)return deny('BEARER');
   const snapshot=new Request(request.url,{headers:{authorization}});
   const identity=await verifiedGoogleIdentity(snapshot);
-  if(!identity||!uidOK(identity.uid)||identity.emailVerified!==true||!address(identity.email))return ownerReadDenied();
+  if(!identity||!uidOK(identity.uid)||identity.emailVerified!==true||!address(identity.email))return deny('GOOGLE_IDENTITY');
   const c=decodeSegment(m[1].split('.')[1]),start=now();
   const fresh=t=>[t,c.auth_time,c.iat,c.exp].every(positive)&&c.auth_time<=c.iat&&c.iat<=t&&t<c.exp&&t-c.auth_time<300&&(c.nbf===undefined||(positive(c.nbf)&&c.nbf<=t));
-  if(c.sub!==identity.uid||!c.firebase||Object.hasOwn(c.firebase,'tenant')||!fresh(start))return ownerReadDenied();
+  if(c.sub!==identity.uid||!c.firebase||Object.hasOwn(c.firebase,'tenant')||!fresh(start))return deny('FRESH_AUTH');
   const read=ownerCutoverConfigured(env)?await readCutoverAuthority(request,env,db):await db.prepare('SELECT singleton_id,owner_uid,authority_epoch,changed_at FROM preview_owner_authority LIMIT 2').all();
-  if(read?.success!==true||!Array.isArray(read.results)||read.results.length!==1)return ownerReadDenied();
+  if(read?.success!==true||!Array.isArray(read.results)||read.results.length!==1)return deny('CHECKPOINT_READ');
   const r=read.results[0];
-  if(!r||r.singleton_id!==1||!uidOK(r.owner_uid)||!positive(r.authority_epoch)||!positive(r.changed_at)||r.changed_at>=c.auth_time||(r.authority_epoch===1&&r.owner_uid!==ADMIN_UID))return ownerReadDenied();
+  if(!r||r.singleton_id!==1||!uidOK(r.owner_uid)||!positive(r.authority_epoch)||!positive(r.changed_at)||r.changed_at>=c.auth_time||(r.authority_epoch===1&&r.owner_uid!==ADMIN_UID))return deny('AUTHORITY_OR_AUTH_TIME');
   const afterRead=now();
-  if(afterRead<start||afterRead-start>5||!fresh(afterRead))return ownerReadDenied();
+  if(afterRead<start||afterRead-start>5||!fresh(afterRead))return deny('CHECKPOINT_TIMING');
   const account=await readRuntimeOwnerAccount(snapshot,env,identity.uid,true),finished=now();
-  if(!account||account.projectId!==PROJECT_ID||account.uid!==identity.uid||account.disabled!==false||account.emailVerified!==true||address(account.email)!==address(identity.email)||
-    !positive(account.validSince)||c.auth_time<=account.validSince||!positive(account.checkedAt)||account.checkedAt<afterRead||account.checkedAt>finished||finished<afterRead||finished-start>5||!fresh(finished))return ownerReadDenied();
+  if(!account)return deny('ACCOUNT_LOOKUP');
+  if(account.projectId!==PROJECT_ID||account.uid!==identity.uid||account.disabled!==false||account.emailVerified!==true||address(account.email)!==address(identity.email)||
+    !positive(account.validSince)||c.auth_time<=account.validSince||!positive(account.checkedAt)||account.checkedAt<afterRead||account.checkedAt>finished||finished<afterRead||finished-start>5||!fresh(finished))return deny('ACCOUNT_VALIDITY_OR_TIMING');
   if(ownerCutoverConfigured(env)){
    const recheck=await readCutoverAuthority(request,env,db),row=recheck?.results?.[0];
-   if(!row||row.owner_uid!==r.owner_uid||row.authority_epoch!==r.authority_epoch||row.changed_at!==r.changed_at)return ownerReadDenied();
+   if(!row||row.owner_uid!==r.owner_uid||row.authority_epoch!==r.authority_epoch||row.changed_at!==r.changed_at)return deny('CHECKPOINT_RECHECK');
   }
   const fence={uid:r.owner_uid,epoch:r.authority_epoch,changedAt:r.changed_at,notBefore:finished,deadline:Math.min(start+5,c.exp-1,c.auth_time+299)};
-  if(fence.deadline<finished)return ownerReadDenied();
+  if(fence.deadline<finished)return deny('FENCE_DEADLINE');
   const ok=role=>json({mode:'preview-owner-role-diagnostic',role,authorityEpoch:fence.epoch,authorityGranted:false,...(locked?{cutoverLocked:true}:{})});
   if(identity.uid===fence.uid){
    const rows=await readOwnerDirectoryRows(db,'SELECT 1 AS matched',[],'',fence);
-   return rows?.length===1&&rows[0].matched===1?ok('owner'):ownerReadDenied();
+   return rows?.length===1&&rows[0].matched===1?ok('owner'):deny('OWNER_SQL_FENCE');
   }
   if(identity.uid===ADMIN_UID)return ownerReadDenied();
   // Only a single PR82 grant with exact provenance can be discovered. Old
@@ -60,5 +67,5 @@ export async function discoverOwnerRole(request,env,db,data){
   if(!/^[a-f0-9]{32}$/.test(x.invite_id)||!/^t82_[a-f0-9]{32}$/.test(x.approval_nonce)||!positive(x.granted_at)||x.granted_at<=fence.changedAt||
     await hash(x.invite_id,fence,address(identity.email))!==x.email_hash||now()>fence.deadline||now()<fence.notBefore)return ownerReadDenied();
   return ok('observer');
- }catch{return ownerReadDenied();}
+ }catch{return deny('EXCEPTION');}
 }

@@ -168,7 +168,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onChangeSynth
           className="w-full max-w-md bg-white text-[#152019] border border-white/20 rounded-xl shadow-xl p-6 sm:p-8"
         >
           {!managementView&&<>
-          {strictPreviewLogin && (
+          {strictPreviewLogin && !releaseManagement && (
             <p className="mb-4 rounded-lg border border-[#DDE3DC] bg-[#F3F8F4] p-3 text-xs text-[#526357]">
               Preview chỉ hỗ trợ học viên DEMO và Google Admin. Đăng nhập cũ đã tắt.
               Admin cần xác minh Google lại khi tải lại trang.
@@ -303,7 +303,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onChangeSynth
               disabled={submitting}
               className="w-full py-2.5 px-4 bg-[#1F4D36] hover:bg-[#173B29] active:bg-[#122E20] text-white font-semibold text-sm rounded-lg shadow-sm hover:shadow transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1F4D36] focus-visible:ring-offset-2 cursor-pointer"
             >
-              {resetRequired ? 'Đổi mật khẩu thử nghiệm' : 'Đăng nhập'}
+              {resetRequired ? 'Đổi mật khẩu thử nghiệm' : releaseManagement ? 'Đăng nhập học viên' : 'Đăng nhập'}
             </motion.button>
           </form>
           {!ownerWorkspace&&<>
@@ -326,7 +326,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onChangeSynth
           {observerInviteEnabled && <Phase8bCandidateInviteDialog disabled={submitting}/>}
           {ownerNominationEnabled && <Phase8bCandidateNominationDialog disabled={submitting}/>}
           </>}
-          {releaseManagement&&<button type="button" disabled={submitting} onClick={()=>{setPassword('');setNewPassword('');setConfirmPassword('');setShowPassword(false);setResetRequired(false);setError(null);setSuccessMessage('');setManagementOpen(true);}} className="mt-4 w-full rounded-lg border border-[#1F4D36] px-4 py-2.5 text-sm font-semibold text-[#1F4D36] disabled:opacity-50">Quản trị</button>}
+          {releaseManagement&&<button type="button" disabled={submitting} onClick={()=>{setPassword('');setNewPassword('');setConfirmPassword('');setShowPassword(false);setResetRequired(false);setError(null);setSuccessMessage('');setManagementOpen(true);}} className="mt-4 w-full rounded-lg border border-[#1F4D36] px-4 py-2.5 text-sm font-semibold text-[#1F4D36] disabled:opacity-50">Đăng nhập quản trị viên</button>}
           </>}
           {managementView&&<div className="space-y-3">
             <button type="button" onClick={()=>setManagementOpen(false)} className="text-sm font-semibold text-[#1F4D36] underline">← Quay lại đăng nhập học viên</button>

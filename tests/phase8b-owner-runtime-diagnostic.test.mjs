@@ -1392,3 +1392,28 @@ test('release existing Phase12C Owner report and publication reads retain proof 
   assert.deepEqual(f.snapshot(),before);assert.equal(f.counts().wrong,0);
  }finally{lookupMock=null;f.sqlite.close();}
 });
+
+test('canonical Owner denial diagnostics are static server-only stages and preserve denial response',async()=>{
+ const f=await lockedFixture(),warnings=[],oldWarn=console.warn;
+ try{
+  const {PHASE4_PINNED_STAGING_HOST:canonical}=await import('../functions/_shared/phase4-host-guard.mjs');
+  const {createHash}=await import('node:crypto');
+  const changed=now-100,checkpoint=[1,ADMIN_UID,changed,createHash('sha256').update(JSON.stringify(['preview-owner-cutover-checkpoint-v1',PROJECT_ID,canonical,ADMIN_UID,1,changed,[]])).digest('hex')].join(':');
+  const config={AUTH_DB:f.env.AUTH_DB_PREVIEW,AUTH_DB_PREVIEW:undefined,PHASE4_STAGING_HOSTNAME:canonical,PHASE4_PREVIEW_HOST_OPT_IN:undefined,PHASE4_RELEASE_HOST_OPT_IN:'true',PHASE8B_OWNER_CUTOVER_CHECKPOINT:checkpoint,PHASE12B_OWNER_CHECKPOINT_FLOOR:checkpoint};
+  console.warn=(...args)=>warnings.push(args);
+  const body={action:'inspect-locked-role'},before=f.snapshot();
+  let response=await f.call(roleRoute,null,body,config,canonical);
+  assert.equal(response.status,403);assert.deepEqual(await response.json(),{error:'ADMIN_AUTH_REQUIRED'});
+  assert.deepEqual(warnings.splice(0),[['OWNER_ROLE_DENIED','bearer']]);
+  response=await f.call(roleRoute,null,body);
+  assert.equal(response.status,403);assert.deepEqual(warnings,[]);
+  f.account(ADMIN_UID);
+  response=await f.call(roleRoute,root,body,{...config,PHASE8B_OWNER_LOOKUP_PRIVATE_KEY:''},canonical);
+  assert.equal(response.status,403);assert.deepEqual(await response.json(),{error:'ADMIN_AUTH_REQUIRED'});
+  assert.deepEqual(warnings.splice(0),[['OWNER_READER_DENIED','reader-input'],['OWNER_ROLE_DENIED','firebase-reader']]);
+  f.account(ADMIN_UID);
+  response=await f.call(roleRoute,root,body,config,canonical);
+  assert.equal(response.status,200);assert.equal((await response.json()).role,'owner');assert.deepEqual(warnings,[]);
+  assert.deepEqual(f.snapshot(),before);
+ }finally{console.warn=oldWarn;lookupMock=null;f.sqlite.close();}
+});

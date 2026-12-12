@@ -316,7 +316,7 @@ test('Production login separates student form from management entry; Preview unc
     './Phase8bGoogleInvitePanel':'export const Phase8bCandidateInviteDialog=()=>null;',
     '../utils/phase8bIosGoogleAuth':'export const needsPreviewSafariNow=()=>false;',
     '../utils/serverlessAuth':'export const SYNTHETIC_RESET_REQUIRED="RESET";'
-   };return {loader:'jsx',contents:scripts[args.path]};
+   };return {loader:'jsx',resolveDir:process.cwd(),contents:scripts[args.path]};
   });
  }};
  const {outputFiles}=await build({stdin:{contents:`

@@ -424,3 +424,15 @@ test('PR164 Admin entry refuses Observer, unlocked, stale, non-JSON or denied re
  let current=true;await assert.rejects(()=>readOwnerAdminEntry({...opts,isCurrent:()=>current,send:async()=>{current=false;return response134(role133());}}));
  await assert.rejects(()=>readOwnerAdminEntry({...opts,flag:'false',send:async()=>{assert.fail('disabled entry must not dispatch');}}));
 });
+
+test('Production management prioritizes Google Owner login and retains optional verification and candidate consent',()=>{
+ const login=read('src/components/LoginScreen.tsx'),workspace=read('src/components/Phase12bOwnerWorkspace.tsx'),admin=read('src/components/Phase12bOwnerAdminPanel.tsx');
+ assert.match(login,/releaseManagement=ownerWorkspace&&typeof window!==/);
+ assert.match(login,/\(!releaseManagement\|\|managementView\)&&ownerWorkspace&&<Phase12bOwnerWorkspace/);
+ assert.match(workspace,/\{release\?<\s*>\s*<Phase12bOwnerAdminPanel[^>]+\/>\s*<details/);
+ assert.match(workspace,/<summary[^>]*>Xác minh vai trò \/ lời mời<\/summary>/);
+ assert.match(workspace,/<Phase12bCandidateConsentPanel disabled=\{disabled\|\|busy\}\/>/);
+ assert.match(admin,/releaseReadsEnabled\(\)\?'Đăng nhập bằng Google'/);
+ assert.match(admin,/signInWithPopup\(r.secondary,provider\)/);
+ assert.match(admin,/createOwnerAdminTransport\(/);
+});

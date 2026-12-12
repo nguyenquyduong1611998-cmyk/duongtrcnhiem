@@ -5,6 +5,7 @@ import { MainTab, UserAccount } from '../types';
 
 interface NavbarProps {
   polished?: boolean;
+  honorAdminOnly?: boolean;
   currentUser: UserAccount;
   activeTab: MainTab;
   cloudConnected: boolean;
@@ -19,6 +20,7 @@ const EASE_SMOOTH = [0.16, 1, 0.3, 1] as const;
 
 export const Navbar: React.FC<NavbarProps> = ({
   polished=false,
+  honorAdminOnly=false,
   currentUser,
   activeTab,
   cloudConnected,
@@ -28,11 +30,12 @@ export const Navbar: React.FC<NavbarProps> = ({
   onOpenCloudStorage,
   onLogout,
 }) => {
-  const navItems: { id: MainTab; label: string }[] = [
+  const allNavItems: { id: MainTab; label: string }[] = [
     { id: 'topics', label: 'Mục Chuyên Đề' },
     { id: 'history', label: 'Hồ Sơ & Lịch Sử' },
     { id: 'honor', label: 'Bảng Tuyên Dương' },
   ];
+  const navItems=allNavItems.filter(item=>item.id!=='honor'||!honorAdminOnly||(currentUser.role==='admin'&&adminAccessAllowed));
 
   return (
     <header className={`sticky top-0 z-30 bg-white/95 backdrop-blur-sm border-b border-[#DDE3DC]${polished?' td3-nav':''}`}>

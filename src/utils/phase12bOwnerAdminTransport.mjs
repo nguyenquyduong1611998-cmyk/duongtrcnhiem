@@ -14,12 +14,12 @@ export const ownerAccountsEnabled=(host,staging,paused,flag,adminFlag,accountsFl
 export const ownerRolesEnabled=(host,staging,paused,flag,adminFlag,rolesFlag)=>ownerAdminEnabled(host,staging,paused,flag,adminFlag)&&rolesFlag==='true';
 export const ownerTransferEnabled=(host,staging,paused,flag,adminFlag,rolesFlag,transferFlag)=>ownerRolesEnabled(host,staging,paused,flag,adminFlag,rolesFlag)&&transferFlag==='true';
 /**
- * @param {{enabled:()=>boolean,accountsEnabled?:()=>boolean,rolesEnabled?:()=>boolean,transferEnabled?:()=>boolean,releaseReadsEnabled?:()=>boolean,onTransferOutcome?:(outcome:{status:'recorded'|'unconfirmed',operationId:string,nominationId:string,authorityEpoch?:number})=>void,isCurrent:()=>boolean,getToken:()=>Promise<string>,epoch:number,sessionSignal:AbortSignal,onInvalidate:()=>void,send?:typeof fetch,clock?:()=>number}} options
+ * @param {{enabled:()=>boolean,accountsEnabled?:()=>boolean,rolesEnabled?:()=>boolean,transferEnabled?:()=>boolean,releaseReadsEnabled?:()=>boolean,onTransferOutcome?:(outcome:{status:'recorded'|'unconfirmed',operationId:string,nominationId:string,authorityEpoch?:number})=>void,isCurrent:()=>boolean,getToken:()=>Promise<string>,epoch:number,sessionSignal:AbortSignal,onInvalidate:(reason?:string)=>void,send?:typeof fetch,clock?:()=>number}} options
  * @returns {typeof fetch}
  */
 export function createOwnerAdminTransport({enabled,accountsEnabled=()=>false,rolesEnabled=()=>false,transferEnabled=()=>false,releaseReadsEnabled=()=>false,onTransferOutcome=()=>{},isCurrent,getToken,epoch,sessionSignal,onInvalidate,send=globalThis.fetch,clock=()=>Math.floor(Date.now()/1000)}){
  let busy=false,closed=false;
- const invalidate=()=>{if(!closed){closed=true;onInvalidate();}};
+ const invalidate=(reason)=>{if(!closed){closed=true;onInvalidate(reason);}};
  return async (input,init)=>{
   if(closed||!enabled()||!isCurrent()||sessionSignal.aborted||!Number.isSafeInteger(epoch)||epoch<1||epoch>100)throw Error('SESSION_CHANGED');
   const account=typeof input==='string'&&accountRoutes.has(input);
@@ -58,7 +58,12 @@ export function createOwnerAdminTransport({enabled,accountsEnabled=()=>false,rol
   const ac=new AbortController(),abort=()=>ac.abort();
   sessionSignal.addEventListener('abort',abort,{once:true});init.signal?.addEventListener('abort',abort,{once:true});
   const check=()=>{if(closed||!enabled()||account&&!accountsEnabled()||roles&&!rolesEnabled()||transfer&&!transferEnabled()||releaseRead&&!releaseReadsEnabled()||!isCurrent()||sessionSignal.aborted||init.signal?.aborted||ac.signal.aborted)throw Error('SESSION_CHANGED');};
-  let dispatched=false;
+  let dispatched=false,stage='TOKEN';
+  const recoverList=releaseReadsEnabled()&&input===demo&&body.action==='list';
+  // The canonical directory read may fail transiently. Never return its data
+  // after a failed verification. Retain the shell only after a NEW verified role
+  // confirms the same epoch; a subsequent click must obtain a fresh proof.
+  let recheckRole;
   const isCommit=transfer&&body.action==='transfer';
   try{
    check();const token=await getToken();check();
@@ -76,12 +81,13 @@ export function createOwnerAdminTransport({enabled,accountsEnabled=()=>false,rol
    const role=async()=>{
     const r=await readLockedRole(call);if(r.role!=='owner'||r.authorityEpoch!==epoch)throw Error('SESSION_CHANGED');
    };
-   await role();
-   const proof=await issueLockedOwnerProof(call,epoch,clock);
+   recheckRole=role;
+   stage='ROLE';await role();
+   stage='PROOF';const proof=await issueLockedOwnerProof(call,epoch,clock);
    check();if(clock()>=proof.expiresAt)throw Error('SESSION_CHANGED');
    // Exactly one business dispatch. Do not retry even if the response is lost.
    if(isCommit)dispatched=true;
-   let response=await post(input,{...body,proof:proof.proof});
+   stage='DIRECTORY';let response=await post(input,{...body,proof:proof.proof});
    if(isCommit){
     // Success necessarily invalidates the old checkpoint; no final old-role
     // probe, no retry, no grant, no automatic checkpoint update.
@@ -102,10 +108,18 @@ export function createOwnerAdminTransport({enabled,accountsEnabled=()=>false,rol
     if(new TextEncoder().encode(raw).length>65536)throw Error('BAD_RESPONSE');
     response=new Response(raw,{status:response.status,headers:{'content-type':'application/json'}});
    }
-   await role();check();
+   stage='FINAL_ROLE';await role();check();
    if(clock()>=proof.expiresAt)throw Error('SESSION_CHANGED');
    return response;
-  }catch(error){invalidate();if(dispatched)onTransferOutcome({status:'unconfirmed',operationId:body.operationId,nominationId:body.nominationId});throw error;}
+  }catch(error){
+   if(recoverList&&recheckRole&&['PROOF','DIRECTORY'].includes(stage)){
+    let confirmed=false;
+    try{check();await recheckRole();check();confirmed=true;}catch{/* Fail closed when role cannot be confirmed. */}
+    if(confirmed)throw Error('OWNER_LIST_RETRY_'+stage);
+   }
+   invalidate(recoverList?'OWNER_LIST_'+stage:undefined);
+   if(dispatched)onTransferOutcome({status:'unconfirmed',operationId:body.operationId,nominationId:body.nominationId});throw error;
+  }
   finally{busy=false;sessionSignal.removeEventListener('abort',abort);init.signal?.removeEventListener('abort',abort);}
  };
 }

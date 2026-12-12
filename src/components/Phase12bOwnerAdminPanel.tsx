@@ -6,7 +6,7 @@ import stagingConfigBase from '../../firebase-staging-config.json';
 import {auth as primaryAuth,IS_FIREBASE_STAGING} from '../firebase';
 import {isLegacyFirestorePausedNow} from '../utils/phase8bLegacyFirestorePause';
 import {needsPreviewSafariNow,sameOriginPwaConfig} from '../utils/phase8bIosGoogleAuth';
-import {readOwnerWorkspace} from '../utils/phase12bOwnerWorkspace.mjs';
+import {readOwnerWorkspace,readOwnerAdminEntry} from '../utils/phase12bOwnerWorkspace.mjs';
 import {ownerAdminEnabled,ownerAccountsEnabled,ownerRolesEnabled,ownerTransferEnabled,createOwnerAdminTransport} from '../utils/phase12bOwnerAdminTransport.mjs';
 import {OwnerPanelContext,type OwnerPanelContextValue} from '../utils/phase12bOwnerPanelContext';
 import {Phase9QuestionBankImportPanel} from './Phase9QuestionBankImportPanel';
@@ -55,12 +55,14 @@ export function Phase12bOwnerAdminPanel({disabled}:{disabled:boolean}){
   pending.current=true;setBusy(true);setSession(null);setNotice('');
   const r:Resources={app:null,secondary:null,abort:new AbortController(),live:true};resources.current=r;
   const original=primaryAuth.currentUser;
+  let stage='GOOGLE';
   try{
    dialog.current.showModal();
    r.app=initializeApp(stagingConfig,'preview-owner-admin-'+crypto.randomUUID());
    r.secondary=initializeAuth(r.app,{persistence:inMemoryPersistence,popupRedirectResolver:browserPopupRedirectResolver});
    const provider=new GoogleAuthProvider();provider.setCustomParameters({prompt:'select_account'});
    const {user}=await signInWithPopup(r.secondary,provider);
+   stage='SESSION';
    let expires=Number.POSITIVE_INFINITY;
    const current=()=>Date.now()<expires&&mounted.current&&r.live&&resources.current===r&&enabled()&&!r.abort.signal.aborted&&navigator.onLine!==false&&primaryAuth.currentUser===original&&r.secondary?.currentUser===user;
    if(!current())throw Error('SESSION_CHANGED');
@@ -72,9 +74,11 @@ export function Phase12bOwnerAdminPanel({disabled}:{disabled:boolean}){
    r.timer=window.setTimeout(()=>invalidate(r),Math.min(240000,expires-now));
    const proofTimeout=window.setTimeout(()=>r.abort.abort(),30000);
    let result:Awaited<ReturnType<typeof readOwnerWorkspace>>;
-   try{result=await readOwnerWorkspace({...config(),getToken:()=>user.getIdToken(),isCurrent:current,signal:r.abort.signal});}
+   stage='ROLE';
+   try{result=await (releaseReadsEnabled()?readOwnerAdminEntry:readOwnerWorkspace)({...config(),getToken:()=>user.getIdToken(),isCurrent:current,signal:r.abort.signal});}
    finally{window.clearTimeout(proofTimeout);}
    if(!current()||result.role!=='owner')throw Error('ADMIN_AUTH_REQUIRED');
+   stage='SESSION_BIND';
    r.unsubscribe=onAuthStateChanged(primaryAuth,u=>{if(u!==original)invalidate(r);});
    r.unsubscribeSecondary=onAuthStateChanged(r.secondary,u=>{if(u!==user)invalidate(r);});
    const send=createOwnerAdminTransport({enabled,accountsEnabled,rolesEnabled,transferEnabled,releaseReadsEnabled,onTransferOutcome:outcome=>{if(mounted.current)setNotice((outcome.status==='recorded'?'Máy chủ đã trả biên nhận ghi chuyển giao. Chưa cấp quyền Owner mới; cần đối chiếu lịch sử và cập nhật checkpoint độc lập.':'Kết quả chuyển giao chưa xác định. Không gửi lại; đối chiếu biên nhận và checkpoint độc lập.')+' Mã thao tác: '+outcome.operationId);},isCurrent:current,getToken:()=>user.getIdToken(),epoch:result.epoch,sessionSignal:r.abort.signal,onInvalidate:()=>invalidate(r)});
@@ -83,7 +87,7 @@ export function Phase12bOwnerAdminPanel({disabled}:{disabled:boolean}){
    setNotice('Đã xác minh Owner. Mỗi thao tác D1 sẽ được xác minh lại.');
   }catch{
    closeResources(r);
-   if(mounted.current){setSession(null);setNotice('Không mở được phiên Owner. Không cấp quyền quản trị cũ. Kiểm tra Google, checkpoint và cấu hình rồi thử lại.');}
+   if(mounted.current){setSession(null);setNotice('Không mở được phiên Owner. Không cấp quyền quản trị cũ. Mã bước: '+stage+'.');}
   }finally{pending.current=false;if(mounted.current)setBusy(false);}
  };
  const close=()=>{

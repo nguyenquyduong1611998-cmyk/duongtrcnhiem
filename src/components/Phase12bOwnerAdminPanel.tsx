@@ -99,7 +99,7 @@ export function Phase12bOwnerAdminPanel({disabled}:{disabled:boolean}){
  if(!enabled()||needsPreviewSafariNow(IS_FIREBASE_STAGING))return null;
  return <section className="mt-4 border-t pt-3 space-y-2">
   <button type="button" disabled={disabled||busy} onClick={()=>void start()} className="w-full rounded-lg border px-3 py-2 text-sm font-semibold disabled:opacity-50">{releaseReadsEnabled()?'Đăng nhập bằng Google':'Mở quản trị Owner (Preview)'}</button>
-  <p className="text-xs">{releaseReadsEnabled()?'Chỉ dành cho Owner. Phiên quản trị tối đa 4 phút từ xác thực Google.':'Phiên quản trị độc lập, tối đa 4 phút từ xác thực Google. Chỉ Preview. Chuyển giao yêu cầu reservation độc lập; không tự kích hoạt.'}</p>
+  {!releaseReadsEnabled()&&<p className="text-xs">Phiên quản trị độc lập, tối đa 4 phút từ xác thực Google. Chỉ Preview. Chuyển giao yêu cầu reservation độc lập; không tự kích hoạt.</p>}
   <dialog ref={dialog} aria-label="Quản trị Owner tập trung" className="m-auto max-h-[90dvh] w-[calc(100%_-_1rem)] max-w-6xl overflow-y-auto rounded-xl border bg-white p-4 text-left text-[#152019] shadow-xl backdrop:bg-black/55"
    onCancel={e=>{e.preventDefault();close();}} onClose={()=>{const r=resources.current;if(r)closeResources(r);setSession(null);}}>
    <div className="flex flex-wrap items-center justify-between gap-2">
@@ -115,7 +115,15 @@ export function Phase12bOwnerAdminPanel({disabled}:{disabled:boolean}){
       examManageEnabled={ui(import.meta.env.VITE_PHASE9_EXAM_MANAGE_UI)} examPublicationEnabled={ui(import.meta.env.VITE_PHASE9_EXAM_PUBLICATION_UI)}
       examPolicyEnabled={ui(import.meta.env.VITE_PHASE10_EXAM_POLICY_UI)}
       examPublicationHistoryEnabled={releaseReadsEnabled()&&ui(import.meta.env.VITE_PHASE12C_PUBLICATION_HISTORY_UI)} examPublicationLookupEnabled={releaseReadsEnabled()&&ui(import.meta.env.VITE_PHASE12C_PUBLICATION_LOOKUP_UI)}/>}
-    {rolesEnabled()&&<Phase12bOwnerRolesPanel user={session.user} epoch={session.epoch}/>}
+    {releaseReadsEnabled()&&<section className="mt-4 rounded border p-3 space-y-2 text-sm" aria-label="Xác minh Owner / Observer">
+     <h3 className="font-bold">Xác minh Owner / Observer</h3>
+     <p>Vai trò đã xác minh: <strong>Owner</strong> · Nhiệm kỳ {session.epoch}</p>
+     <p className="text-xs">Google và quyền Owner đã được máy chủ xác nhận khi mở phiên. Không cần đăng nhập lại để xem trạng thái này.</p>
+     {rolesEnabled()&&<><Phase12bOwnerRolesPanel user={session.user} epoch={session.epoch}/>
+      <p className="text-xs">Gửi riêng đường dẫn nhận lời mời cho ứng viên cùng gói lời mời đã tạo:</p>
+      <a className="break-all underline" href="https://duongtrcnhiem-test.pages.dev/?candidate=1" target="_blank" rel="noopener noreferrer">https://duongtrcnhiem-test.pages.dev/?candidate=1</a></>}
+    </section>}
+    {!releaseReadsEnabled()&&rolesEnabled()&&<Phase12bOwnerRolesPanel user={session.user} epoch={session.epoch}/>} 
     {transferEnabled()&&<Phase12bOwnerTransferPanel user={session.user} epoch={session.epoch}/>}
     {accountsEnabled()&&<Phase12bOwnerAccountsPanel user={session.user}/>}
     {ui(import.meta.env.VITE_PHASE10_ADMIN_RESULTS_UI)&&<Phase10AdminResultsPanel user={session.user} historyPageEnabled={releaseReadsEnabled()&&ui(import.meta.env.VITE_PHASE12C_ADMIN_HISTORY_UI)} rangeReportEnabled={releaseReadsEnabled()&&ui(import.meta.env.VITE_PHASE12C_ADMIN_RANGE_UI)}/>}

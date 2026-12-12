@@ -403,3 +403,24 @@ test('PR163 slow response crossing local proof expiry still blocks dispatch or d
  assert.match(read('src/components/Phase12bOwnerAdminPanel.tsx'),/proofTimeout=window\.setTimeout\(\(\)=>r\.abort\.abort\(\),30000\)/);
  assert.match(read('src/components/Phase12bOwnerAdminPanel.tsx'),/expires=authAt\+240000/);
 });
+
+import {readOwnerAdminEntry} from '../src/utils/phase12bOwnerWorkspace.mjs';
+test('PR164 lean Admin entry only inspects verified locked role; no proof or bank dependency',async()=>{
+ const calls=[];
+ const options={host:host133,staging:true,paused:true,flag:'true',getToken:async()=>'mock-token',isCurrent:()=>true,
+  send:async(path,init)=>{calls.push({path,body:JSON.parse(init.body)});return response134(role133());}};
+ assert.deepEqual(await readOwnerAdminEntry(options),{role:'owner',epoch:2});
+ assert.deepEqual(calls,[{path:'/api/auth/admin/preview-role',body:{action:'inspect-locked-role'}}]);
+ const panel=read('src/components/Phase12bOwnerAdminPanel.tsx');
+ assert.match(panel,/releaseReadsEnabled\(\)\?readOwnerAdminEntry:readOwnerWorkspace/);
+ assert.match(panel,/createOwnerAdminTransport\(/);
+ assert.match(panel,/Mã bước: '\+stage/);
+});
+test('PR164 Admin entry refuses Observer, unlocked, stale, non-JSON or denied response and changed session',async()=>{
+ const opts={host:host133,staging:true,paused:true,flag:'true',getToken:async()=>'mock-token',isCurrent:()=>true};
+ for(const response of [()=>response134(role133('observer')),()=>response134({...role133(),cutoverLocked:false}),()=>response134({...role133(),authorityGranted:true}),()=>response134(role133('owner',0)),()=>response134({error:'ADMIN_AUTH_REQUIRED'},403),()=>new Response('<html>access</html>')]){
+  await assert.rejects(()=>readOwnerAdminEntry({...opts,send:async()=>response()}));
+ }
+ let current=true;await assert.rejects(()=>readOwnerAdminEntry({...opts,isCurrent:()=>current,send:async()=>{current=false;return response134(role133());}}));
+ await assert.rejects(()=>readOwnerAdminEntry({...opts,flag:'false',send:async()=>{assert.fail('disabled entry must not dispatch');}}));
+});

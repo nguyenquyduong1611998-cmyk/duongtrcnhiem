@@ -1312,6 +1312,7 @@ const handleCompleteAttempt = (newAttempt: QuizAttempt) => {
   const phase11StudentUi=isPhase11StudentUiEnabled(typeof window!=='undefined'?window.location.hostname:'',import.meta.env.VITE_PHASE11_SHELL_UI,import.meta.env.VITE_PHASE11_STUDENT_UI,IS_FIREBASE_STAGING)&&activeTab==='topics'&&currentUser?.role==='student'&&legacyFirestorePaused;
   const themeEnabled=isPhase11DarkModeEnabled(typeof window!=='undefined'?window.location.hostname:'',import.meta.env.VITE_PHASE11_SHELL_UI,import.meta.env.VITE_PHASE11_DARK_MODE_UI,IS_FIREBASE_STAGING);
   const {theme,toggleTheme}=usePhase11Theme(themeEnabled);
+  const [releaseOwnerOpen,setReleaseOwnerOpen]=useState(false);
   const viewKey = activeQuizTopic ? `quiz-${activeQuizTopic.id}` : `tab-${activeTab}`;
 
   return (
@@ -1320,6 +1321,7 @@ const handleCompleteAttempt = (newAttempt: QuizAttempt) => {
         {!currentUser ? (
           <motion.div
             key="login-screen"
+            style={releaseUi&&releaseOwnerOpen?{display:'none'}:undefined}
             className={phase11Ui?'td3-phase11 td3-login':undefined}
             data-td3-theme={themeEnabled?theme:undefined}
             initial={{ opacity: 0 }}
@@ -1328,7 +1330,7 @@ const handleCompleteAttempt = (newAttempt: QuizAttempt) => {
             transition={{ duration: 0.22, ease: EASE_SMOOTH }}
           >
             {themeEnabled&&<Phase11ThemeToggle theme={theme} onToggle={toggleTheme}/>}
-            <LoginScreen onLogin={handleLogin}
+            <LoginScreen onLogin={handleLogin} ownerPresentation={releaseUi?{theme:themeEnabled?theme:undefined,onToggleTheme:themeEnabled?toggleTheme:undefined,onOpenChange:setReleaseOwnerOpen}:undefined}
               onGoogleAdminLogin={directGoogleAdminEnabled&&!releaseUi ? handleDirectGoogleAdmin : undefined}
               strictPreviewLogin={directGoogleAdminEnabled}
               observerInviteEnabled={directGoogleAdminEnabled&&!releaseUi&&isGoogleInviteUiEnabled()}

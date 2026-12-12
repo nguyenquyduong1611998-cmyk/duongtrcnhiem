@@ -70,7 +70,7 @@ export function Phase12bOwnerAdminPanel({disabled}:{disabled:boolean}){
    // Bound UI lifetime to fresh Google authentication; server independently rechecks each operation.
    expires=authAt+240000;
    r.timer=window.setTimeout(()=>invalidate(r),Math.min(240000,expires-now));
-   const proofTimeout=window.setTimeout(()=>r.abort.abort(),20000);
+   const proofTimeout=window.setTimeout(()=>r.abort.abort(),30000);
    let result:Awaited<ReturnType<typeof readOwnerWorkspace>>;
    try{result=await readOwnerWorkspace({...config(),getToken:()=>user.getIdToken(),isCurrent:current,signal:r.abort.signal});}
    finally{window.clearTimeout(proofTimeout);}

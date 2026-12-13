@@ -47,7 +47,7 @@ export function gradeSessionAnswers(questions,map,answers,policy={count:question
  return {answered,correct,scoreTenths:Math.round(correct*100/n)};
 }
 const readPub=(db,id)=>db.prepare('SELECT * FROM phase9_exam_publications WHERE publication_id=?').bind(id).first();
-const readSession=(db,uid,ver,id)=>db.prepare('SELECT s.*,p.title,p.minutes,unixepoch() AS now FROM phase10_exam_sessions s JOIN phase9_exam_publications p ON p.publication_id=s.publication_id WHERE s.student_uid=? AND s.publication_id=? AND '+fence).bind(uid,id,uid,ver).first();
+const readSession=(db,uid,ver,id)=>db.prepare('SELECT s.*,p.title,p.minutes,unixepoch() AS now'+(requireCandidate?',s.candidate_name,s.unit_name':'')+' FROM phase10_exam_sessions s JOIN phase9_exam_publications p ON p.publication_id=s.publication_id WHERE s.student_uid=? AND s.publication_id=? AND '+fence).bind(uid,id,uid,ver).first();
 function meta(row){
  if(!row||!sidOK(row.session_id)||!pubOK(row.publication_id)||typeof row.title!=='string'||row.title.length<1||row.title.length>120||!Number.isInteger(row.question_count)||row.question_count<1||row.question_count>500||!Number.isInteger(row.minutes)||row.minutes<1||row.minutes>240||!int(row.started_at)||row.expires_at!==row.started_at+row.minutes*60||!int(row.now)||row.now<row.started_at||!revOK(row.progress_revision))throw Error('SESSION_CORRUPT');
  if((row.candidate_name!=null||row.unit_name!=null)&&(!validCandidateField(row.candidate_name)||!validCandidateField(row.unit_name)))throw Error('SESSION_CORRUPT');
@@ -169,7 +169,7 @@ export async function handlePhase10Session(db,identity,data,enabled=false,requir
  * Caller must pass the same verified active student identity as the existing route.
  * The cursor is a position in this student's history, never an authorization token.
  */
-export async function handlePhase10SessionPage(db,identity,data){
+export async function handlePhase10SessionPage(db,identity,data,requireCandidate=false){
  const uid=identity?.firebase_uid,ver=identity?.credential_version;
  if(!uidOK(uid)||!Number.isInteger(ver)||ver<0||ver>2147483647)return denied();
  if(!exact(data,'action,cursor')||data.action!=='list-page')return invalid();
@@ -182,7 +182,7 @@ export async function handlePhase10SessionPage(db,identity,data){
   if(!own)return await authorized(db,uid,ver)?invalid():denied();
  }
  const after=c?' AND (s.started_at<? OR (s.started_at=? AND s.session_id>?))':'';
- const sql='SELECT s.session_id,s.publication_id,s.question_count,s.started_at,s.expires_at,s.progress_revision,p.title,p.minutes,unixepoch() AS now,r.session_id AS result_id FROM phase10_exam_sessions AS s INDEXED BY phase12c_student_history_idx JOIN phase9_exam_publications p ON p.publication_id=s.publication_id LEFT JOIN phase10_exam_results r ON r.session_id=s.session_id WHERE s.student_uid=? AND '+fence+after+' ORDER BY s.started_at DESC,s.session_id ASC LIMIT 51';
+ const sql='SELECT s.session_id,s.publication_id,s.question_count,s.started_at,s.expires_at,s.progress_revision,p.title,p.minutes,unixepoch() AS now,r.session_id AS result_id'+(requireCandidate?',s.candidate_name,s.unit_name':'')+' FROM phase10_exam_sessions AS s INDEXED BY phase12c_student_history_idx JOIN phase9_exam_publications p ON p.publication_id=s.publication_id LEFT JOIN phase10_exam_results r ON r.session_id=s.session_id WHERE s.student_uid=? AND '+fence+after+' ORDER BY s.started_at DESC,s.session_id ASC LIMIT 51';
  const r=await db.prepare(sql).bind(uid,uid,ver,...(c?[c.startedAt,c.startedAt,c.sessionId]:[])).all();
  if(r?.success!==true||!Array.isArray(r.results)||r.results.length>51)return failSafe();
  if(!await authorized(db,uid,ver))return denied();

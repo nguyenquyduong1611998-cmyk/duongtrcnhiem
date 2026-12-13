@@ -1346,7 +1346,7 @@ test('release UI host is explicit and exact; Preview and all other hosts retain 
  assert.match(readFileSync('vite.config.ts','utf8'),/loadEnv\(mode, process\.cwd\(\), 'PHASE4_RELEASE_HOST_OPT_IN'\)/);
 });
 
-test('release managed student directory uses existing Owner lock/unlock only; legacy provisioning denied',async()=>{
+test('release managed student directory retains lock/unlock and fails closed on unconfigured provisioning',async()=>{
  const f=await lockedFixture();try{
   f.sqlite.exec(readFileSync('serverless/d1-phase12b-managed-demo-directory.sql','utf8'));
   const {PHASE4_PINNED_STAGING_HOST:canonical}=await import('../functions/_shared/phase4-host-guard.mjs');
@@ -1361,7 +1361,8 @@ test('release managed student directory uses existing Owner lock/unlock only; le
   const call=async(body,path=demoRoute135)=>{f.account(ADMIN_UID);return f.call(path,root,{...body,proof},config,canonical);};
   const listed=await call({action:'list'});assert.equal(listed.status,200);assert.equal((await listed.json()).accounts[0].managedCredential,true);
   const before=f.snapshot();
-  for(const body of [{action:'create'},{action:'reset-password',username,expectedVersion:1},{action:'delete',username,expectedVersion:1}])assert.equal((await call(body)).status,403);
+  assert.equal((await call({action:'create'})).status,422);
+  for(const body of [{action:'reset-password',username,expectedVersion:1},{action:'delete',username,expectedVersion:1}])assert.equal((await call(body)).status,403);
   assert.equal((await call({action:'list'},unitRoute135)).status,503);
   assert.deepEqual(f.snapshot(),before);
   const locked=await call({action:'lock',username,expectedVersion:1});assert.equal(locked.status,200);assert.equal((await locked.json()).credentialVersion,2);

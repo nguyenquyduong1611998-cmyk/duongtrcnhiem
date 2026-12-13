@@ -22,7 +22,7 @@ export function Phase12bOwnerAccountsPanel({user}:{user:User}){
  },[user,context]);
  useEffect(()=>{if(!receipt)return;const t=window.setTimeout(clearReceipt,30000);return()=>window.clearTimeout(t);},[receipt]);
  const run=async(body:AccountAction)=>{
-  if(!context||!current()||lock.current||release&&(kind!=='demo'||!['list','lock','unlock'].includes(body.action)))return;
+  if(!context||!current()||lock.current||release&&(kind!=='demo'||!['list','create','lock','unlock'].includes(body.action)))return;
   if(body.action!=='list'&&rows===null)return;
   const ac=new AbortController();lock.current=ac;setBusy(true);clearReceipt();setRows(null);setTruncated(false);setNotice('');
   const timer=window.setTimeout(()=>ac.abort(),30000);
@@ -38,7 +38,7 @@ export function Phase12bOwnerAccountsPanel({user}:{user:User}){
     setNotice('Máy chủ đã xác nhận thao tác. Tải lại danh sách trước khi thực hiện thao tác khác.'+(credential&&document.visibilityState!=='visible'?' Mật khẩu không được hiển thị vì trang đang ẩn.':''));
    }
   }catch(e){
-   if(current()&&lock.current===ac)setNotice(e instanceof Error&&/^OWNER_LIST_RETRY_(PROOF|DIRECTORY)$/.test(e.message)?'Chưa tải được danh sách. Quyền Owner vẫn được xác minh; hãy tải lại. Mã kiểm tra: '+e.message+'.':e instanceof Error&&e.message==='ACCOUNT_CONFLICT'?'Tài khoản hoặc quyền đã thay đổi, hoặc thao tác bị bảo vệ. Tải lại danh sách.':'Chưa xác nhận được kết quả. Không tự gửi lại; xác minh và tải danh sách D1 trước khi quyết định thao tác tiếp.');
+   if(current()&&lock.current===ac)setNotice(e instanceof Error&&/^OWNER_LIST_RETRY_(PROOF|DIRECTORY)$/.test(e.message)?'Chưa tải được danh sách. Quyền Owner vẫn được xác minh; hãy tải lại. Mã kiểm tra: '+e.message+'.':e instanceof Error&&e.message==='MANAGED_CREATE_PROVIDER_FAILED'?'Firebase chưa xác nhận tạo tài khoản. Kiểm tra quyền cấp tài khoản của service account; không tự gửi lại.':e instanceof Error&&e.message==='ACCOUNT_CONFLICT'?'Tài khoản hoặc quyền đã thay đổi, hoặc thao tác bị bảo vệ. Tải lại danh sách.':'Chưa xác nhận được kết quả. Không tự gửi lại; xác minh và tải danh sách D1 trước khi quyết định thao tác tiếp.');
   }finally{window.clearTimeout(timer);if(lock.current===ac){lock.current=null;if(current())setBusy(false);}}
  };
  const mutate=(a:AccountRow,action:'lock'|'unlock'|'reset-password'|'delete')=>{
@@ -49,15 +49,15 @@ export function Phase12bOwnerAccountsPanel({user}:{user:User}){
  if(!context||context.auth.currentUser!==user||!context.isCurrent())return null;
  return <section className="mt-4 space-y-3 rounded border p-3 text-sm" aria-label="Quản lý tài khoản Owner">
   <h3 className="font-bold">Quản lý tài khoản học viên — Owner</h3>
-  <p className="text-xs">{release?'Tài khoản học viên do Firebase quản lý. Tạo và cấp lại mật khẩu qua quản trị Firebase và D1; tại đây quản lý khóa/mở khóa.':'Chỉ tài khoản giả trên Preview. Tài khoản mật khẩu Firebase quản lý được bảo vệ, không sửa bằng công cụ này. Tài khoản test_unit_ chưa thể đăng nhập.'}</p>
+  <p className="text-xs">{release?'Tạo tài khoản học viên trên Firebase và D1, cấp mật khẩu một lần, khóa hoặc mở khóa tài khoản.':'Chỉ tài khoản giả trên Preview. Tài khoản mật khẩu Firebase quản lý được bảo vệ, không sửa bằng công cụ này. Tài khoản test_unit_ chưa thể đăng nhập.'}</p>
   {!release&&<label className="block">Nhóm tài khoản <select className="rounded border p-2" value={kind} disabled={busy} onChange={e=>{if(lock.current)return;setKind(e.target.value==='unit'?'unit':'demo');setRows(null);setTruncated(false);clearReceipt();setNotice('');}}><option value="demo">DEMO học viên</option><option value="unit">test_unit_ thử nghiệm D1</option></select></label>}
   <div className="flex flex-wrap gap-2">
    <button type="button" className={btn} disabled={busy} onClick={()=>void run({action:'list'})}>Tải danh sách</button>
-   {!release&&<button type="button" className={btn} disabled={busy||rows===null||truncated} onClick={()=>{if(window.confirm('Tạo một tài khoản giả '+(kind==='demo'?'DEMO':'test_unit_ chưa thể đăng nhập')+'?'))void run({action:'create'});}}>Tạo tài khoản giả</button>}
+   <button type="button" className={btn} disabled={busy||rows===null||truncated} onClick={()=>{if(window.confirm(release?'Cấp một tài khoản học viên mới?':'Tạo một tài khoản giả '+(kind==='demo'?'DEMO':'test_unit_ chưa thể đăng nhập')+'?'))void run({action:'create'});}}>{release?'Cấp tài khoản học viên':'Tạo tài khoản giả'}</button>
   </div>
   <p role="status">{busy?'Đang xác minh và gửi yêu cầu…':notice}</p>
   {receipt&&<div className="space-y-2 rounded border p-2">
-   <p>Mật khẩu {receipt.kind==='unit'?'tạm (chưa đăng nhập được)':'DEMO'} · {receipt.username}</p>
+   <p>Mật khẩu {receipt.kind==='unit'?'tạm (chưa đăng nhập được)':release?'học viên':'DEMO'} · {receipt.username}</p>
    <p className="text-xs">Chỉ hiển thị tối đa 30 giây hoặc tới khi đổi màn hình. Không chụp ảnh, không gửi vào chat. Không thể đọc lại từ danh sách.</p>
    <input aria-label="Mật khẩu được cấp một lần" type={reveal?'text':'password'} autoComplete="off" readOnly value={receipt.password} className="w-full rounded border p-2 font-mono"/>
    <button type="button" className={btn} onClick={()=>setReveal(v=>!v)}>{reveal?'Ẩn':'Hiện'} mật khẩu</button>{' '}

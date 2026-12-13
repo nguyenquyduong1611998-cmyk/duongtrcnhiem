@@ -210,7 +210,7 @@ test('PR150 actual student catalog in both panels: 51 entries, dirty exam preser
  import {Phase9StudentCatalogPanel} from './src/components/Phase9ExamPublicationPanel';
  import {auth} from '../firebase';
  const users=['a','b'].map(uid=>({uid,getIdToken:async()=>uid}));auth.currentUser=users[0];
- const row=(i,who)=>({publicationId:'p9_exam_'+i.toString(16).padStart(32,'0')+':1',title:'Catalog '+who+' '+i,minutes:30,publishedAt:1700000000,questionCount:1});
+ const row=(i,who)=>({publicationId:'p9_exam_'+i.toString(16).padStart(32,'0')+':1',title:'Catalog '+who+' '+i,minutes:30,publishedAt:1700000000,questionCount:2});
  const cursor=p=>({publishedAt:p.publishedAt,publicationId:p.publicationId});
  globalThis.calls=[];globalThis.fail=false;window.confirm=()=>true;
  globalThis.fetch=async(path,init)=>{
@@ -225,7 +225,7 @@ test('PR150 actual student catalog in both panels: 51 entries, dirty exam preser
     if(globalThis.fail)data.publications=[{...row(1,who),withdrawnAt:null}];
    }else throw Error('unexpected catalog action');
   }else if(path==='/api/phase10/session'&&body.action==='start'){
-   data={session:{sessionId:'p10_session_'+'a'.repeat(32),publicationId:body.publicationId,title:'Active fixture',questionCount:1,startedAt:1700000000,expiresAt:1700001800,serverNow:1700000010,revision:1,status:'active'},questions:[{text:'Local question',options:['One','Two','Three','Four']}],answers:[null],result:null};
+   data={session:{sessionId:'p10_session_'+'a'.repeat(32),publicationId:body.publicationId,title:'Active fixture',questionCount:2,startedAt:1700000000,expiresAt:1700001800,serverNow:1700000010,revision:1,status:'active'},questions:[{text:'Local question',options:['One','Two','Three','Four']},{text:'Second local question',options:['One','Two','Three','Four']}],answers:[null,null],result:null};
   }else throw Error('unexpected request');
   return new Response(JSON.stringify(data),{headers:{'content-type':'application/json'}});
  };
@@ -241,6 +241,7 @@ test('PR150 actual student catalog in both panels: 51 entries, dirty exam preser
   await page.getByRole('button',{name:'Toggle catalog'}).click();assert.equal(await start.count(),0);
   await load.click();await page.getByText('Trang đề 1 · 50 đề trên trang',{exact:true}).waitFor();assert.equal(await start.count(),50);assert.equal(await page.locator('.td3-original-catalog .td3-original-card').count(),50);assert.equal(await page.getByRole('button',{name:'Tải phiên của tôi',exact:true}).count(),0);
   await start.first().click();const radio=page.getByRole('radio').first();await radio.check();assert.equal(await save.isEnabled(),true);const questionNav=page.getByRole('complementary',{name:'Danh sách câu hỏi'});assert.equal(await questionNav.getByRole('button',{name:'Câu 1',exact:true}).getAttribute('aria-current'),'step');assert.equal(await questionNav.getByRole('button',{name:'Câu 1',exact:true}).getAttribute('data-answered'),'true');
+  assert.equal(await page.getByRole('radio').count(),4);await questionNav.getByRole('button',{name:'Câu 2',exact:true}).click();await page.getByText('2. Second local question',{exact:true}).waitFor();assert.equal(await radio.isChecked(),false);await radio.check();assert.equal(await questionNav.getByRole('button',{name:'Câu 2',exact:true}).getAttribute('data-answered'),'true');await page.getByRole('button',{name:'Câu trước',exact:true}).click();await page.getByText('1. Local question',{exact:true}).waitFor();assert.equal(await radio.isChecked(),true);
   await page.getByRole('button',{name:'Change history tab'}).click();await page.getByRole('heading',{name:'Hồ Sơ & Lịch Sử'}).waitFor();assert.equal(await load.count(),0);assert.equal(await radio.isChecked(),true);assert.equal(await save.isEnabled(),true);
   await page.getByRole('button',{name:'Change history tab'}).click();await load.waitFor();assert.equal(await radio.isChecked(),true);
   await next.click();await page.getByText('Trang đề 2 · 1 đề trên trang',{exact:true}).waitFor();assert.equal(await next.isDisabled(),true);assert.equal(await radio.isChecked(),true);assert.equal(await save.isEnabled(),true);

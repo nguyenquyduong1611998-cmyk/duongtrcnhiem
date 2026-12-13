@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {gradeSessionAnswers} from '../functions/_shared/phase10-exam-session.mjs';
+import {gradeSessionAnswers,validCandidateField} from '../functions/_shared/phase10-exam-session.mjs';
 import {decodeSessionView,decodeSessionList,requestPhase10Session} from '../src/utils/phase10ExamSessionClient.mjs';
 test('server grading uses canonical answer index through both permutations; null is incorrect',()=>{
  const q=[{correctIndex:2},{correctIndex:0},{correctIndex:3}],m=[[2,3,0,1,2],[0,1,2,3,0],[1,2,1,3,0]];
@@ -31,3 +31,5 @@ test('submission transport and independent UI gate; expiry read only',async()=>{
  const app=readFileSync('src/App.tsx','utf8'),panel=readFileSync('src/components/Phase10StudentSessionPanel.tsx','utf8');
  assert.match(app,/VITE_PHASE10_EXAM_SUBMISSION_UI/);assert.match(panel,/expiryAttempt\.current/);assert.match(panel,/run\(\{action:'read',publicationId:id\}/);assert.match(panel,/action:'submit' as const/);assert.match(panel,/window\.confirm/);assert.doesNotMatch(panel,/\b(?:correctIndex|explanation|localStorage|sessionStorage|indexedDB)\b/);
 });
+
+test('candidate identity validates normalized required text',()=>{for(const x of [null,undefined,'',' ','\t',' A','A ','A\nB','a'.repeat(121),'e\u0301'])assert.equal(validCandidateField(x),false);for(const x of ['Nguyễn Văn A','Đơn vị 1','A'])assert.equal(validCandidateField(x),true);});

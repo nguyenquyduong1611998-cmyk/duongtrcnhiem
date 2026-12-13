@@ -1,4 +1,6 @@
 import React from 'react';
+import {CandidateStartForm} from './CandidateStartForm';
+import type {CandidateIdentity} from './CandidateStartForm';
 import type {User} from 'firebase/auth';
 import {auth} from '../firebase';
 import type {CatalogEntry,PublicationCursor} from '../utils/phase9ExamPublicationClient.mjs';
@@ -6,11 +8,12 @@ import {decodeStudentCatalog,decodeStudentCatalogPage,requestPhase9Publication} 
 import type {SessionMeta,SessionView,HistoryCursor} from '../utils/phase10ExamSessionClient.mjs';
 import {decodeSessionList,decodeSessionPage,decodeSessionView,remainingSeconds,requestPhase10Session} from '../utils/phase10ExamSessionClient.mjs';
 const btn='rounded-md border border-[#1F4D36] bg-white px-3 py-2 text-sm font-semibold text-[#1F4D36] disabled:opacity-40';
-type Body={action:'catalog-page',cursor:PublicationCursor|null}|{action:'list'}|{action:'list-page',cursor:HistoryCursor|null}|{action:'start'|'read',publicationId:string}|{action:'save'|'submit',publicationId:string,sessionId:string,revision:number,answers:(number|null)[]};
+type Body={action:'catalog-page',cursor:PublicationCursor|null}|{action:'list'}|{action:'list-page',cursor:HistoryCursor|null}|{action:'start'|'read',publicationId:string,candidateName?:string,unitName?:string}|{action:'save'|'submit',publicationId:string,sessionId:string,revision:number,answers:(number|null)[]};
 type Anchor={serverNow:number,expiresAt:number,perf:number,wall:number};
 const clock=(a:Anchor|null)=>a?remainingSeconds(a.serverNow,a.expiresAt,Math.max(0,performance.now()-a.perf,Date.now()-a.wall)):0;
 const format=(n:number)=>[Math.floor(n/3600),Math.floor(n/60)%60,n%60].map(v=>String(v).padStart(2,'0')).join(':');
 export function Phase10StudentSessionPanel({user,submissionEnabled=false,polished=false,historyPageEnabled=false,catalogPageEnabled=false,viewTab}:{user:User,submissionEnabled?:boolean,polished?:boolean,historyPageEnabled?:boolean,catalogPageEnabled?:boolean,viewTab?:'topics'|'history'}){
+ const [pendingStart,setPendingStart]=React.useState<string|null>(null);
  const [catalog,setCatalog]=React.useState<CatalogEntry[]|null>(null),[sessions,setSessions]=React.useState<SessionMeta[]|null>(null);
  const paged=historyPageEnabled&&submissionEnabled;
  const [catalogCursor,setCatalogCursor]=React.useState<PublicationCursor|null>(null),[catalogNumber,setCatalogNumber]=React.useState(1);
@@ -21,7 +24,7 @@ export function Phase10StudentSessionPanel({user,submissionEnabled=false,polishe
  const lock=React.useRef<AbortController|null>(null),expiryAttempt=React.useRef<string|null>(null);
  const catalogLock=React.useRef<AbortController|null>(null);
  const dirty=!!view&&JSON.stringify(answers)!==JSON.stringify(view.answers);
- React.useLayoutEffect(()=>{setCatalog(null);setCatalogCursor(null);setCatalogNumber(1);setSessions(null);setHistoryCursor(null);setHistoryPage(1);setView(null);setAnswers([]);setAnchor(null);setRemaining(0);setPage(0);setBusy(false);setNotice('');setBlocked(false);expiryAttempt.current=null;return ()=>{lock.current?.abort();lock.current=null;};},[user,submissionEnabled,paged]);
+ React.useLayoutEffect(()=>{setPendingStart(null);setCatalog(null);setCatalogCursor(null);setCatalogNumber(1);setSessions(null);setHistoryCursor(null);setHistoryPage(1);setView(null);setAnswers([]);setAnchor(null);setRemaining(0);setPage(0);setBusy(false);setNotice('');setBlocked(false);expiryAttempt.current=null;return ()=>{lock.current?.abort();lock.current=null;};},[user,submissionEnabled,paged]);
  // A catalog-only gate change must not discard an in-progress exam or cancel a session write.
  React.useLayoutEffect(()=>{
   setCatalog(null);setCatalogCursor(null);setCatalogNumber(1);
@@ -70,12 +73,13 @@ export function Phase10StudentSessionPanel({user,submissionEnabled=false,polishe
    setSessions(loaded.sessions);setHistoryCursor(loaded.nextCursor);setHistoryPage(number);
   });
  };
- const open=(id:string,start:boolean)=>{
+ const open=(id:string,start:boolean,identity?:CandidateIdentity)=>{
   if(busy||lock.current||auth.currentUser!==user)return;
+  if(start&&viewTab&&!identity){setPendingStart(id);return;}
   if(dirty&&!window.confirm('Bỏ thay đổi chưa lưu trên thiết bị này để tải phiên từ máy chủ?'))return;
   if(start&&!window.confirm('Bắt đầu phiên DEMO? Thời gian chạy ngay trên máy chủ; mở lại không được cấp thêm giờ. '+(submissionEnabled?'Nộp bài sẽ khóa phiên; khi hết giờ chỉ tính tiến độ đã lưu.':'Chưa có chức năng nộp bài/chấm điểm trong đợt thử này.')))return;
-  setView(null);setAnswers([]);setAnchor(null);setRemaining(0);setBlocked(true);
-  void run({action:start?'start':'read',publicationId:id},(x,t)=>accept(x,id,t));
+  setPendingStart(null);setView(null);setAnswers([]);setAnchor(null);setRemaining(0);setBlocked(true);
+  void run({action:start?'start':'read',publicationId:id,...(start&&identity?identity:{})},(x,t)=>accept(x,id,t));
  };
  // One automatic expiry check per session per mount. No retry loop, no unsaved answers sent.
  React.useEffect(()=>{
@@ -122,6 +126,7 @@ export function Phase10StudentSessionPanel({user,submissionEnabled=false,polishe
   <h3 className={cx("font-bold","td3-student-heading"+(viewTab?" td3-original-heading":""))}>{viewTab==='history'?"Hồ Sơ & Lịch Sử":viewTab==='topics'?"Mục Chuyên Đề Ôn Luyện & Kiểm Tra":polished?"Đề thi & bài làm":"Phiên thi DEMO — Phase 10"}</h3><p className={cx("","td3-student-intro")}>Thời gian do máy chủ quản lý. Mỗi tài khoản có một phiên cho mỗi bản công bố. {polished?"Thứ tự câu hỏi và phương án theo cấu hình đề, được cố định khi bắt đầu.":"Câu hỏi và phương án được xáo một lần khi bắt đầu."} {submissionEnabled?'Lưu tiến độ thủ công hoặc nộp bài để chấm điểm. Hết giờ chỉ chấm lựa chọn đã lưu; mở lại phiên để nhận kết quả nếu mất mạng.':'Chỉ lưu tiến độ thủ công; chưa nộp bài, chưa chấm điểm.'}</p>
   <div className={cx("flex flex-wrap gap-2","td3-student-load")}>{viewTab!=='history'&&<button type="button" className={cx(btn,"td3-student-primary")} disabled={busy} onClick={()=>loadCatalog(null,1)}>Tải đề đã công bố</button>}{viewTab!=='topics'&&<button type="button" className={btn} disabled={busy} onClick={()=>loadHistory(null,1)}>Tải phiên của tôi</button>}</div>
   <p role="status">{busy?'Đang kết nối…':notice}</p>
+  {viewTab==='topics'&&pendingStart&&<CandidateStartForm key={pendingStart} title={catalog?.find(p=>p.publicationId===pendingStart)?.title??'Bài kiểm tra'} busy={busy} onCancel={()=>setPendingStart(null)} onStart={identity=>open(pendingStart,true,identity)}/>}
   {viewTab!=='history'&&catalog&&<div className={cx("space-y-2","td3-student-list")}><h4 className="font-semibold">{catalogPageEnabled?'Trang đề '+catalogNumber+' · '+catalog.length+' đề trên trang':catalog.length+' đề đang công bố'}</h4>{polished&&catalog.length===0&&<p className="td3-student-empty">Hiện chưa có đề đang công bố.</p>}<div className={viewTab==='topics'?'td3-original-catalog grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5':'space-y-2'}>{catalog.map(p=><article key={p.publicationId} className={viewTab==='topics'?'td3-student-entry td3-original-card group bg-white border rounded-xl':cx("rounded border p-2 break-words","td3-student-entry")}><div className={viewTab==='topics'?'space-y-2 min-w-0':'min-w-0 flex-1'}>{viewTab==='topics'?<><p className="text-xs font-medium text-[#64756A]">{p.questionCount} câu hỏi · {p.minutes} phút</p><h3 className="text-lg font-bold text-[#152019] leading-snug break-words">{p.title}</h3><p className="text-xs text-[#64756A]">Thang điểm 10</p></>:<p>{polished?<><strong>{p.title}</strong><span className="td3-student-meta">{p.questionCount} câu · {p.minutes} phút</span></>:<>{p.title} · {p.questionCount} câu · {p.minutes} phút</>}</p>}</div><button type="button" className={viewTab==='topics'?cx(btn,"td3-student-primary"):btn} disabled={busy} onClick={()=>open(p.publicationId,true)}>{viewTab==='topics'?'Vào làm bài':'Bắt đầu / mở phiên DEMO'}</button></article>)}</div>{catalogPageEnabled&&<div className={cx('flex flex-wrap items-center gap-2','td3-student-pagination')} aria-label="Phân trang danh sách đề"><button type="button" className={btn} disabled={busy||catalogNumber===1} onClick={()=>loadCatalog(null,1)}>Trang đầu đề</button><button type="button" className={btn} disabled={busy||catalogCursor===null} onClick={()=>{if(catalogCursor)loadCatalog(catalogCursor,catalogNumber+1);}}>Trang sau đề</button><span>{catalogCursor?'Còn đề cũ hơn':'Đã tới cuối danh sách đề'}</span></div>}</div>}
   {viewTab!=='topics'&&sessions&&<div className={cx("space-y-2","td3-student-list")}><h4 className="font-semibold">{paged?'Trang '+historyPage+' · '+sessions.length+' phiên trên trang':sessions.length+' phiên của tôi'}</h4>{polished&&sessions.length===0&&<p className="td3-student-empty">Chưa có phiên thi.</p>}{sessions.map(s=><article key={s.sessionId} className={cx("rounded border p-2 break-words","td3-student-entry")}><p><span className={cx("","td3-student-entry-title")}>{s.title}</span>{polished?"":" · "}<span className={cx("","td3-student-meta")}>{s.status==='submitted'?'Đã nộp bài':s.status==='expired'?'Đã hết giờ':'Đã bắt đầu (tại lúc tải)'}</span>{viewTab==='history'&&<span className="block text-xs text-[#64756A] mt-1">{new Date(s.startedAt*1000).toLocaleString('vi-VN')} · {s.questionCount} câu hỏi</span>}</p><button type="button" className={btn} disabled={busy} onClick={()=>open(s.publicationId,false)}>{viewTab==='history'&&s.status==='submitted'?'Xem kết quả':'Mở phiên đã có'}</button></article>)}{paged&&<div className={cx('flex flex-wrap items-center gap-2','td3-student-pagination')} aria-label="Phân trang lịch sử thi"><button type="button" className={btn} disabled={busy||historyPage===1} onClick={()=>loadHistory(null,1)}>Trang đầu</button><button type="button" className={btn} disabled={busy||historyCursor===null} onClick={()=>{if(historyCursor)loadHistory(historyCursor,historyPage+1);}}>Trang sau</button><span>{historyCursor?'Còn phiên cũ hơn':'Đã tới cuối lịch sử'}</span></div>}</div>}
   {view&&<div className={cx("space-y-3 rounded-lg border p-3","td3-student-view")}><h4 className={cx("font-bold break-words","td3-student-title")}>{view.session.title}</h4>{!viewTab&&<p className="break-all text-xs">{view.session.sessionId}</p>}<p>Hạn kết thúc: {new Date(view.session.expiresAt*1000).toLocaleString('vi-VN')}</p><p className={cx("text-lg font-bold","td3-student-clock"+(active&&remaining<=60?" td3-student-clock-low":""))}>{view.session.status==='submitted'?'Đã nộp bài':`Còn ${format(remaining)}`}</p><p className="text-xs">Đồng hồ ước tính; máy chủ quyết định thời hạn. {!viewTab&&<>Revision tiến độ {view.session.revision}.</>}</p><button type="button" className={btn} disabled={busy} onClick={()=>open(view.session.publicationId,false)}>Tải lại phiên</button>

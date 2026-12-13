@@ -100,7 +100,8 @@ async function response(db,row,uid,ver,enabled=false,installed=false){
  if(latest.status==='expired')return enabled?finish(db,current,uid,ver,null):json({session:latest,questions:[],answers:[]});
  return json({session:latest,questions:map.map(([i,...opts])=>({text:exam.questions[i].text,options:opts.map(o=>exam.questions[i].options[o])})),answers,...(enabled?{result:null}:{})});
 }
-export async function handlePhase10Session(db,identity,data,enabled=false){
+export const validCandidateField=x=>typeof x==='string'&&x.length>=1&&x.length<=120&&x===x.trim().normalize('NFC')&&!/[\u0000-\u001f\u007f-\u009f]/u.test(x);
+export async function handlePhase10Session(db,identity,data,enabled=false,requireCandidate=false){
  const uid=identity?.firebase_uid,ver=identity?.credential_version;
  if(!uidOK(uid)||!Number.isInteger(ver)||ver<0||ver>2147483647)return denied();
  const installed=await hasResults(db);if(enabled&&!installed)return failSafe();
@@ -116,7 +117,7 @@ export async function handlePhase10Session(db,identity,data,enabled=false){
  }
  if(!pubOK(data?.publicationId))return invalid();
  const id=data.publicationId;
- const start=data.action==='start'&&exact(data,'action,publicationId');
+ const start=data.action==='start'&&(requireCandidate?exact(data,'action,candidateName,publicationId,unitName')&&validCandidateField(data.candidateName)&&validCandidateField(data.unitName):exact(data,'action,publicationId'));
  const read=data.action==='read'&&exact(data,'action,publicationId');
  const submit=enabled&&data.action==='submit'&&exact(data,'action,answers,publicationId,revision,sessionId')&&sidOK(data.sessionId)&&revOK(data.revision)&&Array.isArray(data.answers)&&data.answers.length>=1&&data.answers.length<=500&&answersOK(data.answers,data.answers.length);
  const save=data.action==='save'&&exact(data,'action,answers,publicationId,revision,sessionId')&&sidOK(data.sessionId)&&revOK(data.revision)&&Array.isArray(data.answers)&&data.answers.length>=1&&data.answers.length<=500&&answersOK(data.answers,data.answers.length);
@@ -131,7 +132,7 @@ export async function handlePhase10Session(db,identity,data,enabled=false){
   const policy=publicationPolicy(pub,exam.questions.length);
   const n=policy.count, mapping=JSON.stringify(buildSessionMapping(exam.questions.length,randomBelow,policy)), answers=JSON.stringify(Array(n).fill(null));
   const sid='p10_session_'+crypto.randomUUID().replaceAll('-','');
-  const r=await db.prepare('INSERT INTO phase10_exam_sessions(session_id,student_uid,publication_id,question_count,started_at,expires_at,mapping_json,answers_json) SELECT ?,?,publication_id,?,unixepoch(),unixepoch()+minutes*60,?,? FROM phase9_exam_publications WHERE publication_id=? AND withdrawn_at IS NULL AND '+fence+' AND (SELECT COUNT(*) FROM phase10_exam_sessions)<2000 ON CONFLICT(student_uid,publication_id) DO NOTHING').bind(sid,uid,n,mapping,answers,id,uid,ver).run();
+  const r=await db.prepare('INSERT INTO phase10_exam_sessions(session_id,student_uid,publication_id,question_count,started_at,expires_at,mapping_json,answers_json'+(requireCandidate?',candidate_name,unit_name':'')+') SELECT ?,?,publication_id,?,unixepoch(),unixepoch()+minutes*60,?,?'+(requireCandidate?',?,?':'')+' FROM phase9_exam_publications WHERE publication_id=? AND withdrawn_at IS NULL AND '+fence+' AND (SELECT COUNT(*) FROM phase10_exam_sessions)<2000 ON CONFLICT(student_uid,publication_id) DO NOTHING').bind(sid,uid,n,mapping,answers,...(requireCandidate?[data.candidateName,data.unitName]:[]),id,uid,ver).run();
   if(r?.success!==true||![0,1].includes(r.meta?.changes))return failSafe();
   row=await readSession(db,uid,ver,id);
   if(!row){

@@ -25,6 +25,6 @@ export async function onRequestPost({request,env}){
    if(env.PHASE12C_HISTORY_PAGE_ENABLED!=='true'||env.PHASE10_EXAM_SUBMISSION_ENABLED!=='true')return json({error:'NOT_FOUND'},404);
    return await handlePhase10SessionPage(bound.AUTH_DB,identity,data);
   }
-  return await handlePhase10Session(bound.AUTH_DB,identity,data,env.PHASE10_EXAM_SUBMISSION_ENABLED==='true');
+  return await handlePhase10Session(bound.AUTH_DB,identity,data,env.PHASE10_EXAM_SUBMISSION_ENABLED==='true',release);
  }catch{return failSafe();}
 }

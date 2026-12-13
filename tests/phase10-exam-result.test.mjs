@@ -44,3 +44,5 @@ test('review page is bound to submitted receipt, exact display order and bounded
  assert.deepEqual(decodeReviewPage(review,result,0),review);
  for(const bad of [{...review,sessionId:'bad'},{...review,offset:10},{...review,questions:questions.slice(1)},{...review,questions:[{...questions[0],correctOption:4},...questions.slice(1)]},{...review,questions:[{...questions[0],chosenOption:4},...questions.slice(1)]},{...review,questions:[{...questions[0],mapping:[1,2]},...questions.slice(1)]}])assert.throws(()=>decodeReviewPage(bad,result,0),/BAD_RESPONSE/);
 });
+
+test('release hides only legacy Preview banner; no Firestore runtime change',()=>{const app=readFileSync('src/App.tsx','utf8');assert.ok(app.includes('{legacyFirestorePaused && !releaseUi && <p role="status"'));});

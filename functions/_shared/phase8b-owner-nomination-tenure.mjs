@@ -64,7 +64,7 @@ const reservationFor=(env,p)=>JSON.stringify(['preview-owner-transfer-reservatio
 async function prepareOwnerTransfer(request,env,db,data){
  if(!lockedTransferScope(request,env,db))return ownerReadDenied();
  if(!exact(data,['action','nominationId','operationId','proof'])||!validId(data.nominationId)||!validId(data.operationId))return invalid();
- const v=await verifyOwnerDirectoryRead(request,env,data,{ 'prepare-transfer':['action','nominationId','operationId'] });
+ const v=await verifyOwnerDirectoryRead(request,env,data,{ 'prepare-transfer':['action','nominationId','operationId'] },true);
  if(!v)return ownerReadDenied();
  const checked=await transferSnapshot(request,env,db,v);
  if(checked instanceof Response)return checked;
@@ -95,7 +95,7 @@ async function commitOwnerTransfer(request,env,db,data){
  // or inferred from D1. The exact prior checkpoint and consent are bound.
  const reservation=reservationFor(env,data);
  if(env.PHASE8B_OWNER_TRANSFER_RESERVATION!==reservation)return ownerReadDenied();
- const v=await verifyOwnerDirectoryRead(request,env,data,{transfer:fields});
+ const v=await verifyOwnerDirectoryRead(request,env,data,{transfer:fields},true);
  if(!v)return ownerReadDenied();
  const checked=await transferSnapshot(request,env,db,v);
  if(checked instanceof Response)return checked;

@@ -1,6 +1,6 @@
 // PR83: diagnostic discovery, never a grant or an authorization for another route.
 import {ADMIN_UID,PROJECT_ID,decodeSegment,verifiedGoogleIdentity,json} from './auth.mjs';
-import {PHASE4_PINNED_STAGING_HOST} from './phase4-host-guard.mjs';
+import {PHASE4_PINNED_STAGING_HOST,ownerSessionMaxAge} from './phase4-host-guard.mjs';
 import {ownerInviteTenurePilot} from './phase8b-owner-invite-tenure.mjs';
 import {readRuntimeOwnerAccount} from './phase8b-owner-runtime-account.mjs';
 import {readOwnerDirectoryRows,ownerReadDenied} from './phase8b-owner-directory-results-read.mjs';
@@ -34,7 +34,8 @@ export async function discoverOwnerRole(request,env,db,data){
   if(!identity||!uidOK(identity.uid)||identity.emailVerified!==true||!address(identity.email))return deny();
   stage='fresh-token';
   const c=decodeSegment(m[1].split('.')[1]),start=now();
-  const fresh=t=>[t,c.auth_time,c.iat,c.exp].every(positive)&&c.auth_time<=c.iat&&c.iat<=t&&t<c.exp&&t-c.auth_time<300&&(c.nbf===undefined||(positive(c.nbf)&&c.nbf<=t));
+  const maxAge=ownerSessionMaxAge(request,env);
+  const fresh=t=>[t,c.auth_time,c.iat,c.exp].every(positive)&&c.auth_time<=c.iat&&c.iat<=t&&t<c.exp&&t-c.auth_time<maxAge&&(c.nbf===undefined||(positive(c.nbf)&&c.nbf<=t));
   if(c.sub!==identity.uid||!c.firebase||Object.hasOwn(c.firebase,'tenant')||!fresh(start))return deny();
   stage='checkpoint-read';
   const read=ownerCutoverConfigured(env)?await readCutoverAuthority(request,env,db):await db.prepare('SELECT singleton_id,owner_uid,authority_epoch,changed_at FROM preview_owner_authority LIMIT 2').all();
@@ -57,7 +58,7 @@ export async function discoverOwnerRole(request,env,db,data){
    if(!row||row.owner_uid!==r.owner_uid||row.authority_epoch!==r.authority_epoch||row.changed_at!==r.changed_at)return deny();
   }
   stage='fence-deadline';
-  const fence={uid:r.owner_uid,epoch:r.authority_epoch,changedAt:r.changed_at,notBefore:finished,deadline:Math.min(start+5,c.exp-1,c.auth_time+299)};
+  const fence={uid:r.owner_uid,epoch:r.authority_epoch,changedAt:r.changed_at,notBefore:finished,deadline:Math.min(start+5,c.exp-1,c.auth_time+maxAge-1)};
   if(fence.deadline<finished)return deny();
   const ok=role=>json({mode:'preview-owner-role-diagnostic',role,authorityEpoch:fence.epoch,authorityGranted:false,...(locked?{cutoverLocked:true}:{})});
   if(identity.uid===fence.uid){

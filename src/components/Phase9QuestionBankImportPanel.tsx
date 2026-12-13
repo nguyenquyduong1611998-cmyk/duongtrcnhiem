@@ -56,7 +56,7 @@ export function Phase9QuestionBankImportPanel({polished=false,draftUser,examPrev
   if(action==='save'&&(version===null||!result?.ok||!dirty))return;
   const body=action==='load'?{action:'load'}:prepareDraftSave(version,questions);
   if(!body){setRemoteNotice('Bản nháp không hợp lệ hoặc vượt 512 KiB JSON. Không gửi dữ liệu.');return;}
-  if(action==='save'&&!window.confirm(questions.length?'Lưu toàn bộ bản nháp lên máy chủ?':'Lưu bản nháp rỗng và thay thế toàn bộ câu hỏi đã lưu?'))return;
+  if(action==='save'&&!window.confirm(questions.length?(release?'Lưu toàn bộ bản nháp lên máy chủ?':'Lưu toàn bộ bản nháp DEMO lên máy chủ?'):'Lưu bản nháp rỗng và thay thế toàn bộ câu hỏi đã lưu?'))return;
   const current=generation.current,controller=new AbortController();
   remoteLock.current=controller;setRemoteBusy(true);setRemoteNotice('');
   const active=()=>current===generation.current&&auth.currentUser===draftUser&&remoteLock.current===controller;
@@ -135,8 +135,8 @@ export function Phase9QuestionBankImportPanel({polished=false,draftUser,examPrev
  const pages=Math.max(1,Math.ceil((result?.ok?indices.length:errors.length)/20));
  return <section className="space-y-3 rounded-xl border border-[#BDD7C5] bg-[#F2F9F3] p-4" aria-label="Phase 9B - quản lý bản nháp ngân hàng câu hỏi">
   <h2 className="text-base font-bold text-[#152019]">Ngân hàng câu hỏi — Nhập thử CSV/JSON</h2>
-  <p className="text-sm text-[#4B5B50]">{release?'Chỉ nhập nội dung được phép sử dụng trong ứng dụng nội bộ.':'Chỉ sử dụng dữ liệu DEMO không nhạy cảm.'} Tối đa {MAX_IMPORT_QUESTIONS} câu và 512 KiB/tệp, UTF-8. {draftUser?'Bản chưa lưu chỉ trong bộ nhớ; bản đã lưu có thể tải lại từ D1. Không tự đồng bộ hoặc xuất bản.':'Bản nháp chỉ trong bộ nhớ trình duyệt; tải lại hoặc đăng xuất sẽ mất. Chưa lưu, đồng bộ hoặc xuất bản.'}</p>
-  <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={confirmed} disabled={locked} onChange={e=>{if(remoteLock.current)return;clear();setVersion(null);setBaseline(null);setRemoteNotice('');setConfirmed(e.target.checked);}}/><span>{release?'Tôi xác nhận nội dung được phép sử dụng, không chứa dữ liệu cá nhân hoặc nội dung hạn chế.':'Tôi xác nhận dữ liệu thử nghiệm không chứa thông tin nội bộ, dữ liệu cá nhân hoặc nội dung hạn chế.'}</span></label>
+  <p className="text-sm text-[#4B5B50]">{release?'Chỉ sử dụng dữ liệu không nhạy cảm.':'Chỉ sử dụng dữ liệu DEMO không nhạy cảm.'} Tối đa {MAX_IMPORT_QUESTIONS} câu và 512 KiB/tệp, UTF-8. {draftUser?'Bản chưa lưu chỉ trong bộ nhớ; bản đã lưu có thể tải lại từ D1. Không tự đồng bộ hoặc xuất bản.':'Bản nháp chỉ trong bộ nhớ trình duyệt; tải lại hoặc đăng xuất sẽ mất. Chưa lưu, đồng bộ hoặc xuất bản.'}</p>
+  <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={confirmed} disabled={locked} onChange={e=>{if(remoteLock.current)return;clear();setVersion(null);setBaseline(null);setRemoteNotice('');setConfirmed(e.target.checked);}}/><span>{release?'Tôi xác nhận nội dung không chứa thông tin nội bộ, dữ liệu cá nhân hoặc nội dung hạn chế.':'Tôi xác nhận dữ liệu thử nghiệm không chứa thông tin nội bộ, dữ liệu cá nhân hoặc nội dung hạn chế.'}</span></label>
   {confirmed&&<>
    {draftUser&&<div className="space-y-2 rounded-lg border border-[#BDD7C5] bg-white p-3 text-sm">
     <p className="font-semibold">{release?'Lưu trữ ngân hàng câu hỏi':'Lưu trữ tập trung D1 — DEMO'}</p>

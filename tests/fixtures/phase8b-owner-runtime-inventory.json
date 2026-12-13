@@ -301,7 +301,7 @@
     "functions/api/auth/admin/preview-role.js": "6e3aa9eb971770a5437b5b1b12d06bcbeba3c04b",
     "functions/api/auth/admin/unit-accounts.js": "87f9edecc05bbb95c71a52a77849fcc03c83bed7",
     "functions/api/auth/status.js": "0b72761e44e60ee51c3da04ec0b39fe857b1f25b",
-    "functions/api/auth/student/login.js": "44c8a67cca3353dd8c43761ca9711a0e3ef6786f",
+    "functions/api/auth/student/login.js": "601df3e4a988a0fa3cb441213def45a8154134cd",
     "functions/api/auth/student/session.js": "3f184f8fd368fe0a2d6214e5681a3332412d9553",
     "functions/api/auth/student/unit-change-password.js": "306764707c427cc2ed61ff3a4497b1ca7be87897",
     "functions/api/auth/student/unit-verify.js": "80dd0f8db7e9d0a1a2dcf683b4f5d8022a3d7350",

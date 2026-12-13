@@ -32,7 +32,10 @@ export async function onRequestPost({request,env}){
   if(versioned&&!release&&!/^test_hv_[a-f0-9]{12}$/.test(username))return json({error:GENERIC_LOGIN_ERROR},401);
   try{
     if(release){
-      const identity=await env.AUTH_DB.prepare('SELECT username FROM demo_students WHERE COALESCE(login_name,username)=? AND managed_email IS NOT NULL').bind(loginName).first();
+      // Internal names and custom login names have disjoint namespaces.
+      const identity=await env.AUTH_DB.prepare(
+        'SELECT username FROM demo_students WHERE '+(/^test_hv_[a-f0-9]{12}$/.test(loginName)?'username=? AND login_name IS NULL':'login_name=?')+' AND managed_email IS NOT NULL'
+      ).bind(loginName).first();
       if(!identity||!/^test_hv_[a-f0-9]{12}$/.test(identity.username))return json({error:GENERIC_LOGIN_ERROR},401);
       username=identity.username;
     }

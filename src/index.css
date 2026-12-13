@@ -313,3 +313,13 @@
 .td3-original-card>button{align-self:flex-end}
 .td3-original-workspace .td3-student-view{max-width:960px;margin-inline:auto;width:100%}
 @media(max-width:479px){.td3-student-entry.td3-original-card{padding:16px}.td3-original-card>button{align-self:stretch}}
+
+/* Original exam presentation: one question and numbered navigation on release. */
+.td3-original-exam-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;align-items:start}
+.td3-original-question-column{min-width:0;display:grid;gap:16px}
+.td3-original-question-nav{min-width:0;padding:16px;border:1px solid var(--td3-border);border-radius:12px;display:grid;gap:12px}
+.td3-original-question-numbers{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;max-height:320px;overflow:auto}
+.td3-original-question-number{border:1px solid var(--td3-border);color:var(--td3-text);font-weight:700;background:transparent;min-width:0}
+.td3-original-question-number[data-answered=true]{border-color:#699c7a;color:var(--td3-text);background:color-mix(in srgb,#699c7a 25%,transparent)}
+.td3-original-question-number[aria-current=step]{background:#1f4d36;color:#fff;border-color:#1f4d36;outline:2px solid #699c7a;outline-offset:-2px}
+@media(min-width:1024px){.td3-original-exam-grid{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}}

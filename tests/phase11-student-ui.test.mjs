@@ -36,6 +36,7 @@ test('exam controls remain identical to PR107 except explicitly reviewed history
     "()=>setAnswers(old=>old.map((a,n)=>n===i?null:a))",
     "()=>setPage(p=>p-1)",
     "()=>setPage(p=>p+1)",
+    "()=>setPage(idx)",
     "save",
     "submit"
   ],
@@ -54,7 +55,8 @@ test('exam controls remain identical to PR107 except explicitly reviewed history
     "busy",
     "busy||blocked",
     "busy||page===0",
-    "busy||(page+1)*10>=view.questions.length",
+    "busy||page+1>=pageCount",
+    "busy",
     "busy||blocked||!dirty",
     "busy||blocked"
   ],
@@ -68,11 +70,14 @@ test('exam controls remain identical to PR107 except explicitly reviewed history
     "p.publicationId",
     "s.sessionId",
     "view.session.sessionId+':'+i",
-    "k"
+    "k",
+    "idx"
   ]
 };
  for(const [k,v] of Object.entries(expected))assert.deepEqual(attributes(panel,k),v,k);
- assert.match(panel,/view\.questions\.slice\(page\*10,page\*10\+10\)/);
+ assert.match(panel,/const pageSize=viewTab\?1:10/);
+ assert.match(panel,/view\.questions\.slice\(page\*pageSize,page\*pageSize\+pageSize\)/);
+ assert.match(panel,/view\.questions\.map\(\(_,idx\)=>/);
  assert.match(panel,/const answered=answers\.filter\(a=>a!==null\)\.length/);
  assert.match(panel,/value=\{answered\} max=\{view\.session\.questionCount\}/);
 });

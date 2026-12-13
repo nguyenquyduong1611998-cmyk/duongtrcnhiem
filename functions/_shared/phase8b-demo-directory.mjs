@@ -3,6 +3,7 @@ import {readOwnerDirectoryRows,ownerReadDenied} from './phase8b-owner-directory-
 import {json,hashPassword,randomPassword,MANAGED_PASSWORD_MARKER,PROJECT_ID,signJwt,verifyManagedDemoPassword} from './auth.mjs';
 // Exact lowercase synthetic identity only; never disclose UID, hash or salt.
 const name=/^test_hv_[a-f0-9]{12}$/;
+export const validManagedStudentLoginName=x=>typeof x==='string'&&/^[a-z][a-z0-9_]{2,39}$/.test(x)&&!x.startsWith('test_hv_')&&!x.startsWith('test_unit_')&&!['owner','admin','observer'].includes(x);
 const synthetic="length(username)=20 AND username GLOB 'test_hv_*' AND substr(username,9) NOT GLOB '*[^a-f0-9]*' AND length(firebase_uid)=40 AND firebase_uid GLOB 'student_*' AND substr(firebase_uid,9) NOT GLOB '*[^a-f0-9]*'";
 const noExams=[
   ['synthetic_graded_attempts','firebase_uid'],
@@ -20,14 +21,14 @@ const noPhase10="NOT EXISTS (SELECT 1 FROM phase10_exam_sessions WHERE student_u
 const noRunningPhase10="NOT EXISTS (SELECT 1 FROM phase10_exam_sessions s WHERE s.student_uid=demo_students.firebase_uid AND s.expires_at>unixepoch() AND NOT EXISTS (SELECT 1 FROM phase10_exam_results r WHERE r.session_id=s.session_id))";
 const protectedExams=locked=>noExams+(locked?' AND '+noPhase10:'');
 export async function listPreviewDemoAccounts(db,fence,locked=false,release=false){
-  const sql=`SELECT username,active,created_at,credential_version,(${release?noPhase10:protectedExams(locked)}) AS no_exams${locked?`, (${legacyCredential}) AS legacy_credential`:``} FROM demo_students WHERE ${synthetic}${release?' AND '+managedCredential:''} ORDER BY created_at DESC,username DESC LIMIT 51`;
+  const sql=`SELECT username,active,created_at,credential_version${release?',login_name':''},(${release?noPhase10:protectedExams(locked)}) AS no_exams${locked?`, (${legacyCredential}) AS legacy_credential`:``} FROM demo_students WHERE ${synthetic}${release?' AND '+managedCredential:''} ORDER BY created_at DESC,username DESC LIMIT 51`;
   const guarded=fence?await readOwnerDirectoryRows(db,sql,[],'created_at DESC,username DESC',fence):null;
   if(fence&&!guarded)return ownerReadDenied();
   const result=fence?{success:true,results:guarded}:await db.prepare(sql).all();
   if(result.success!==true||!Array.isArray(result.results))throw Error('DIRECTORY_READ_FAILED');
   if(result.results.some(row=>!Number.isSafeInteger(row.credential_version)||row.credential_version<0||row.credential_version>2147483647))throw Error('INVALID_CREDENTIAL_VERSION');
   return json({mode:'synthetic-only',truncated:result.results.length>50,accounts:result.results.slice(0,50).map(row=>({
-    username:row.username,active:row.active===1,createdAt:Number(row.created_at),hasExamData:row.no_exams!==1,credentialVersion:row.credential_version,...(locked?{managedCredential:row.legacy_credential!==1}:{}),
+    username:row.username,...(release&&row.login_name!=null?{loginName:row.login_name}:{}),active:row.active===1,createdAt:Number(row.created_at),hasExamData:row.no_exams!==1,credentialVersion:row.credential_version,...(locked?{managedCredential:row.legacy_credential!==1}:{}),
   }))});
 }
 export async function deleteUnusedPreviewDemoAccount(db,username){
@@ -194,15 +195,25 @@ export async function provisionManagedStudent(env,chosenPassword){
   return {username,uid,email,password};
  }catch{return deny();}finally{clearTimeout(timer);ac.abort();}
 }
-export async function commitManagedStudent(db,account,fence,custom=false){
+export async function commitManagedStudent(db,account,fence,custom=false,loginName=null){
  const args=ownerDraftFenceBindings(fence);
- if(!args||!account||!name.test(account.username)||!/^student_[a-f0-9]{32}$/.test(account.uid)||account.email!==account.username+'@example.invalid'||!(custom?validManagedStudentPassword(account.password):/^[A-Za-z0-9_-]{24}$/.test(account.password))||typeof db.batch!=='function')return ownerReadDenied();
+ if(!args||!account||(loginName!==null&&!validManagedStudentLoginName(loginName))||!name.test(account.username)||!/^student_[a-f0-9]{32}$/.test(account.uid)||account.email!==account.username+'@example.invalid'||!(custom?validManagedStudentPassword(account.password):/^[A-Za-z0-9_-]{24}$/.test(account.password))||typeof db.batch!=='function')return ownerReadDenied();
  const result=await db.batch([
-  db.prepare(`INSERT INTO demo_students(username,firebase_uid,password_salt,password_hash,kdf_iterations,active,created_at,credential_version,managed_email)
-   SELECT ?,?,?,?,310000,0,unixepoch(),1,? WHERE ${OWNER_FENCE}`).bind(account.username,account.uid,MANAGED_PASSWORD_MARKER,MANAGED_PASSWORD_MARKER,account.email,...args),
+  db.prepare(`INSERT INTO demo_students(username,firebase_uid,password_salt,password_hash,kdf_iterations,active,created_at,credential_version,managed_email,login_name)
+   SELECT ?,?,?,?,310000,0,unixepoch(),1,?,? WHERE ${OWNER_FENCE}`).bind(account.username,account.uid,MANAGED_PASSWORD_MARKER,MANAGED_PASSWORD_MARKER,account.email,loginName,...args),
   db.prepare(`UPDATE demo_students SET active=1 WHERE username=? AND firebase_uid=? AND managed_email=? AND active=0 AND credential_version=1 AND changes()=1 AND ${OWNER_FENCE}`).bind(account.username,account.uid,account.email,...args),
   db.prepare(`SELECT CASE WHEN changes()=1 AND ${OWNER_FENCE} THEN 1 ELSE json('') END AS activated`).bind(...args)
  ]);
  if(!Array.isArray(result)||result.length!==3||result.some(r=>r?.success!==true)||result[0].meta?.changes!==1||result[1].meta?.changes!==1||result[2].results?.[0]?.activated!==1)throw Error('MANAGED_CREATE_UNCONFIRMED');
- return json({mode:'synthetic-only',username:account.username,...(custom?{}:{password:account.password}),role:'student',credentialVersion:1},201);
+ return json({mode:'synthetic-only',username:account.username,...(loginName===null?{}:{loginName}),...(custom?{}:{password:account.password}),role:'student',credentialVersion:1},201);
+}
+
+export async function renameManagedStudent(db,data,fence){
+ const args=ownerDraftFenceBindings(fence);
+ if(!args||!name.test(data?.username??'')||!validVersion(data.expectedVersion)||!validManagedStudentLoginName(data.loginName))return json({error:'INVALID_REQUEST'},400);
+ const result=await db.prepare(`UPDATE demo_students SET login_name=?,credential_version=credential_version+1
+ WHERE username=? AND ${synthetic} AND ${managedCredential} AND credential_version=? AND ${noRunningPhase10}
+ AND NOT EXISTS (SELECT 1 FROM demo_students other WHERE other.login_name=? AND other.username<>?)
+ AND ${OWNER_FENCE}`).bind(data.loginName,data.username,data.expectedVersion,data.loginName,data.username,...args).run();
+ return singleWrite(result)?json({mode:'synthetic-only',username:data.username,loginName:data.loginName,credentialVersion:data.expectedVersion+1}):writeConflict();
 }

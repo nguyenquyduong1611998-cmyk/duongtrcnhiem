@@ -103,6 +103,7 @@ const directoryPatch={PHASE12_MANAGED_DEMO_CONFIG:JSON.stringify({mode:'director
 const name2='test_hv_'+'b'.repeat(12),uid2='student_'+'b'.repeat(32),email2='fixture2@example.invalid';
 function migrate(f){
  f.sqlite.exec(readFileSync('serverless/d1-phase12b-managed-demo-directory.sql','utf8'));
+ f.sqlite.exec(readFileSync('serverless/d1-release-student-login-name.sql','utf8'));
 }
 function mapFirst(f){
  f.sqlite.exec("UPDATE demo_students SET active=0,credential_version=2");

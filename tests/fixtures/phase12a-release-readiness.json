@@ -1,13 +1,13 @@
 {
   "baseline": "e71041e759e571c2678d2a848d839d536711f1d5",
   "branch": "feature/staging-demo-quiz-pilot",
-  "sourceInventoryBlob": "ddb7f3e9a74e864212303d8ba3091f728742d0c9",
+  "sourceInventoryBlob": "0f63d0cb4245702e43af1c4893776e1c4e9235f4",
   "scopeCounts": {
     "root": 17,
     "functions": 69,
     "public": 12,
     "scripts": 14,
-    "serverless": 30,
+    "serverless": 31,
     "src": 92
   },
   "endpointCount": 28,

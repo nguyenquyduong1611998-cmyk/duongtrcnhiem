@@ -1349,6 +1349,7 @@ test('release UI host is explicit and exact; Preview and all other hosts retain 
 test('release managed student directory retains lock/unlock and fails closed on unconfigured provisioning',async()=>{
  const f=await lockedFixture();try{
   f.sqlite.exec(readFileSync('serverless/d1-phase12b-managed-demo-directory.sql','utf8'));
+ f.sqlite.exec(readFileSync('serverless/d1-release-student-login-name.sql','utf8'));
   const {PHASE4_PINNED_STAGING_HOST:canonical}=await import('../functions/_shared/phase4-host-guard.mjs');
   const {createHash}=await import('node:crypto');
   const changed=now-100,checkpoint=[1,ADMIN_UID,changed,createHash('sha256').update(JSON.stringify(['preview-owner-cutover-checkpoint-v1',PROJECT_ID,canonical,ADMIN_UID,1,changed,[]])).digest('hex')].join(':');
@@ -1416,6 +1417,10 @@ test('release managed student directory retains lock/unlock and fails closed on 
    f.account(ADMIN_UID);const badCustom=await f.call(demoRoute135,root,{action:'create-custom',password:'short',proof},configured,canonical);assert.equal(badCustom.status,400);
    f.account(ADMIN_UID);const chosen=await f.call(demoRoute135,root,{action:'create-custom',password:'Fixture!Password123',proof},configured,canonical);assert.equal(chosen.status,201);const customReceipt=await chosen.json();assert.equal(created.password,'Fixture!Password123');assert.equal(Object.hasOwn(customReceipt,'password'),false);assert.equal(decodeOwnerAccountReceipt('demo',{action:'create-custom',password:'Fixture!Password123'},customReceipt),null);
    const customLogin=await login({request:request(null,{username:customReceipt.username,password:'Fixture!Password123'},'https://'+canonical+'/api/auth/student/login'),env:{...f.env,...configured}});assert.equal(customLogin.status,200);
+   f.account(ADMIN_UID);const renamed=await f.call(demoRoute135,root,{action:'rename',username:customReceipt.username,expectedVersion:1,loginName:'hocvien01',proof},configured,canonical);assert.equal(renamed.status,200);assert.equal((await renamed.json()).loginName,'hocvien01');
+   const namedLogin=await login({request:request(null,{username:'hocvien01',password:'Fixture!Password123'},'https://'+canonical+'/api/auth/student/login'),env:{...f.env,...configured}});assert.equal(namedLogin.status,200);const namedAccount=(await namedLogin.json()).account;assert.equal(namedAccount.username,customReceipt.username);assert.equal(namedAccount.loginName,'hocvien01');
+   const oldLogin=await login({request:request(null,{username:customReceipt.username,password:'Fixture!Password123'},'https://'+canonical+'/api/auth/student/login'),env:{...f.env,...configured}});assert.equal(oldLogin.status,401);
+   f.account(ADMIN_UID);const duplicate=await f.call(demoRoute135,root,{action:'create-named',loginName:'hocvien01',password:'Fixture!Password123',proof},configured,canonical);assert.equal(duplicate.status,409);
   }finally{globalThis.fetch=ordinaryFetch;}
 
  }finally{lookupMock=null;f.sqlite.close();}
@@ -1509,6 +1514,7 @@ test('PR163 bounded Reader latency accepts 3.2s but aborts hung OAuth; no grant 
 test('canonical ordinary Owner remains authorized beyond five minutes, refreshes proof, retains revocation and transfer freshness',async()=>{
  const changed=now-100000,f=await lockedFixture(changed);try{
   f.sqlite.exec(readFileSync('serverless/d1-phase12b-managed-demo-directory.sql','utf8'));
+ f.sqlite.exec(readFileSync('serverless/d1-release-student-login-name.sql','utf8'));
   const {PHASE4_PINNED_STAGING_HOST:canonical,ownerSessionMaxAge}=await import('../functions/_shared/phase4-host-guard.mjs');
   const {createHash}=await import('node:crypto');
   const checkpoint=[1,ADMIN_UID,changed,createHash('sha256').update(JSON.stringify(['preview-owner-cutover-checkpoint-v1',PROJECT_ID,canonical,ADMIN_UID,1,changed,[]])).digest('hex')].join(':');

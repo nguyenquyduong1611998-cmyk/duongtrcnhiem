@@ -196,6 +196,7 @@ test('canonical managed directory does not depend on retired Preview exam tables
  try{
   sqlite.exec(readFileSync('serverless/d1-staging-schema.sql','utf8'));
   sqlite.exec(readFileSync('serverless/d1-phase12b-managed-demo-directory.sql','utf8'));
+  sqlite.exec(readFileSync('serverless/d1-release-student-login-name.sql','utf8'));
   sqlite.exec('CREATE TABLE phase10_exam_sessions(student_uid TEXT)');
   sqlite.prepare('INSERT INTO demo_students(username,firebase_uid,password_salt,password_hash,active,created_at,credential_version,managed_email) VALUES(?,?,?,?,0,?,1,?)').run(a,uidA,'firebase-password-v1','firebase-password-v1',1800000000,'managed@example.invalid');
   sqlite.prepare('UPDATE demo_students SET active=1 WHERE username=?').run(a);

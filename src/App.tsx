@@ -1058,8 +1058,8 @@ const isAdmin = await checkIsCloudAdmin(signedInUser).catch(() => false);
   const handleLogin = async (username: string, password: string): Promise<string | null> => {
     // Preflight of synthetic D1 accounts is server-side only. Even a correct
     // temporary password never grants app or Firebase access at this stage.
-    if (releaseUi&& !/^test_hv_[a-f0-9]{12}$/.test(username.trim().toLowerCase())) return 'Hãy sử dụng tài khoản học viên do quản trị viên cấp.';
-    if (IS_FIREBASE_STAGING && username.trim().toLowerCase().startsWith('test_unit_')) {
+    if (releaseUi&& !/^[a-z][a-z0-9_]{2,39}$/.test(username.trim().toLowerCase())) return 'Hãy sử dụng tài khoản học viên do quản trị viên cấp.';
+    if (!releaseUi && IS_FIREBASE_STAGING && username.trim().toLowerCase().startsWith('test_unit_')) {
       if (cloudState.isCloudAdmin) return 'Ngắt kết nối Google Admin trước khi kiểm tra mật khẩu tài khoản giả.';
       try {
         await verifySyntheticD1TemporaryPassword(username, password);
@@ -1073,17 +1073,17 @@ const isAdmin = await checkIsCloudAdmin(signedInUser).catch(() => false);
     }
     // Controlled migration: only demo students use Cloudflare's server-side
     // password verifier. Never fall back to local passwords for demo users.
-    if (IS_FIREBASE_STAGING && username.trim().toLowerCase().startsWith('test_hv_')) {
+    if (IS_FIREBASE_STAGING && (releaseUi||username.trim().toLowerCase().startsWith('test_hv_'))) {
       if (cloudState.isCloudAdmin) return 'Hãy ngắt kết nối Google Admin trước khi thử đăng nhập học viên.';
       try {
         if(directGoogleAdminEnabled)invalidateStudentProof();
-        const serverAccount = await loginWithStagingUsername(username, password);
+        const serverAccount = await loginWithStagingUsername(username, password, releaseUi);
         const now = new Date().toISOString();
         const account: UserAccount = {
           id: serverAccount.id,
           username: serverAccount.username,
           password: '', // no password or hash in the browser's local account directory
-          fullName: releaseUi ? serverAccount.username : 'Học viên GIẢ LẬP',
+          fullName: releaseUi ? (serverAccount.loginName??serverAccount.username) : 'Học viên GIẢ LẬP',
           defaultUnit: releaseUi ? '' : 'Đơn vị GIẢ LẬP',
           role: 'student',
           active: true,

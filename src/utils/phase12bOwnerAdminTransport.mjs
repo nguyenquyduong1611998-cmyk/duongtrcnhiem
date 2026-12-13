@@ -1,6 +1,7 @@
 // PR134: a bounded, per-action proof transport for the modern Owner panels.
 // No global fetch override, token cache, automatic retry or legacy fallback.
 import {ownerWorkspaceEnabled,readLockedRole,issueLockedOwnerProof} from './phase12bOwnerWorkspace.mjs';
+import {validCustomStudentPassword,validCustomStudentLoginName} from './phase12bOwnerAccountsClient.mjs';
 import {validTransferBody,decodeTransferReceipt} from './phase12bOwnerTransferClient.mjs';
 const transferPath='/api/auth/admin/preview-owner-nomination';
 const bank='/api/phase9/admin/question-bank',exam='/api/phase9/admin/exam-drafts';
@@ -8,7 +9,7 @@ const actions=new Map([[bank,new Set(['load','save'])],[exam,new Set(['list','ge
 const demo='/api/auth/admin/demo',unit='/api/auth/admin/unit-accounts';
 const roleRoutes=new Map([['/api/auth/admin/preview-invite',new Set(['create','status','cancel','approve'])],['/api/auth/admin/preview-owner-nomination',new Set(['create','status','cancel'])],['/api/auth/admin/preview-observers',new Set(['list','revoke'])]]);
 const accountRoutes=new Set([demo,unit]);
-const accountActions=new Set(['list','create','lock','unlock','reset-password','delete']);
+const accountActions=new Set(['list','create','create-custom','create-named','rename','reset-managed-password','lock','unlock','reset-password','delete']);
 export const ownerAdminEnabled=(host,staging,paused,flag,adminFlag)=>ownerWorkspaceEnabled(host,staging,paused,flag)&&adminFlag==='true';
 export const ownerAccountsEnabled=(host,staging,paused,flag,adminFlag,accountsFlag)=>ownerAdminEnabled(host,staging,paused,flag,adminFlag)&&accountsFlag==='true';
 export const ownerRolesEnabled=(host,staging,paused,flag,adminFlag,rolesFlag)=>ownerAdminEnabled(host,staging,paused,flag,adminFlag)&&rolesFlag==='true';
@@ -36,7 +37,11 @@ export function createOwnerAdminTransport({enabled,accountsEnabled=()=>false,rol
    const keys=Object.keys(body).sort().join(',');
    const validName=input===demo?/^test_hv_[a-f0-9]{12}$/:/^test_unit_[a-f0-9]{12}$/;
    const validVersion=Number.isSafeInteger(body.expectedVersion)&&body.expectedVersion>=(input===demo?0:1)&&body.expectedVersion<2147483647;
-   if(['list','create'].includes(body.action)?keys!=='action':keys!=='action,expectedVersion,username'||typeof body.username!=='string'||!validName.test(body.username)||!validVersion)throw Error('OWNER_ROUTE_DENIED');
+   if(body.action==='create-named'){if(input!==demo||!releaseReadsEnabled()||keys!=='action,loginName,password'||!validCustomStudentLoginName(body.loginName)||!validCustomStudentPassword(body.password))throw Error('OWNER_ROUTE_DENIED');}
+   else if(body.action==='reset-managed-password'){if(input!==demo||!releaseReadsEnabled()||keys!=='action,expectedVersion,password,username'||typeof body.username!=='string'||!validName.test(body.username)||!validVersion||!validCustomStudentPassword(body.password))throw Error('OWNER_ROUTE_DENIED');}
+   else if(body.action==='rename'){if(input!==demo||!releaseReadsEnabled()||keys!=='action,expectedVersion,loginName,username'||!validName.test(body.username)||!validVersion||!validCustomStudentLoginName(body.loginName))throw Error('OWNER_ROUTE_DENIED');}
+   else if(body.action==='create-custom'){if(input!==demo||!releaseReadsEnabled()||keys!=='action,password'||!validCustomStudentPassword(body.password))throw Error('OWNER_ROUTE_DENIED');}
+   else if(['list','create'].includes(body.action)?keys!=='action':keys!=='action,expectedVersion,username'||typeof body.username!=='string'||!validName.test(body.username)||!validVersion)throw Error('OWNER_ROUTE_DENIED');
   }
   if(roles&&!transfer){
    const keys=Object.keys(body).sort().join(',');

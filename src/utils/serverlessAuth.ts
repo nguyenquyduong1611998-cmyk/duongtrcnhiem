@@ -7,6 +7,7 @@ export const SYNTHETIC_RESET_REQUIRED = 'STAGING_UNIT_TEMP_PASSWORD_VERIFIED';
 interface DemoStudentAccount {
   id: string;
   username: string;
+  loginName?: string;
   role: 'student';
   active: boolean;
 }
@@ -72,14 +73,14 @@ export async function testBackendReady(): Promise<boolean> {
     return false;
   }
 }
-export async function loginWithStagingUsername(username: string, password: string): Promise<DemoStudentAccount> {
-  if (!IS_FIREBASE_STAGING || !/^test_hv_[a-f0-9]{12}$/.test(username.trim().toLowerCase())) {
+export async function loginWithStagingUsername(username: string, password: string, release=false): Promise<DemoStudentAccount> {
+  if (!IS_FIREBASE_STAGING || !(release?/^[a-z][a-z0-9_]{2,39}$/:/^test_hv_[a-f0-9]{12}$/).test(username.trim().toLowerCase())) {
     throw new Error('Hiện chỉ hỗ trợ tài khoản học viên giả trên Firebase staging.');
   }
   const result = await postStaging('/api/auth/student/login', {username,password});
   if (typeof result.customToken !== 'string' || !result.customToken ||
       !result.account || result.account.role !== 'student' || result.account.active !== true ||
-      result.account.username !== username.trim().toLowerCase() ||
+      !/^test_hv_[a-f0-9]{12}$/.test(result.account.username) || (release ? (result.account.loginName??result.account.username) !== username.trim().toLowerCase() : result.account.username !== username.trim().toLowerCase()) ||
       typeof result.account.id !== 'string' || !/^student_[a-f0-9]{32}$/.test(result.account.id))
     throw new Error('Máy chủ không trả về UID học viên hợp lệ.');
   const user = await signInWithCustomToken(auth, result.customToken);

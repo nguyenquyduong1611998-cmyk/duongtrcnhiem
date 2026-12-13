@@ -2,9 +2,24 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {join} from 'node:path';
+import {readFileSync} from 'node:fs';
 import {build} from 'esbuild';
 const require=createRequire(import.meta.url);
 const {chromium}=require(join(process.env.PHASE11_PLAYWRIGHT_DIR,'node_modules/playwright'));
+// Exercise actual project CSS on real rendered cards, not a recreated card fixture.
+async function assertCompactCards(page,selector,maxHeight){
+ const original=page.viewportSize();
+ const stylesheet=await page.addStyleTag({content:readFileSync('src/index.css','utf8').replace('@import "tailwindcss";','')});
+ try{
+  for(const width of [390,1280]){
+   await page.setViewportSize({width,height:844});
+   const card=page.locator(selector).first();await card.waitFor({state:'visible'});
+   const geometry=await card.evaluate(el=>({height:el.getBoundingClientRect().height,width:el.getBoundingClientRect().width,overflow:el.scrollWidth>el.clientWidth+2,direction:getComputedStyle(el).flexDirection,wrap:getComputedStyle(el).flexWrap}));
+   assert.equal(geometry.direction,'column');assert.equal(geometry.wrap,'nowrap');assert.ok(geometry.height>0&&geometry.height<maxHeight,JSON.stringify({width,...geometry}));assert.equal(geometry.overflow,false);assert.ok(geometry.width<=width,JSON.stringify(geometry));
+  }
+ }finally{await stylesheet.evaluate(el=>el.remove());if(original)await page.setViewportSize(original);}
+}
+
 test('actual React view and layout: rapid tab clicks, repeated loads, one panel, no stale view or lost local state on same tab',async()=>{
  const {outputFiles}=await build({stdin:{contents:`
  import React,{useState} from 'react';
@@ -239,7 +254,8 @@ test('PR150 actual student catalog in both panels: 51 entries, dirty exam preser
   const load=page.getByRole('button',{name:'Tải đề đã công bố',exact:true}),next=page.getByRole('button',{name:'Trang sau đề',exact:true}),first=page.getByRole('button',{name:'Trang đầu đề',exact:true}),start=page.getByRole('button',{name:'Vào làm bài',exact:true}),save=page.getByRole('button',{name:'Lưu tiến độ',exact:true});
   await load.click();await page.getByText('1 đề đang công bố',{exact:true}).waitFor();assert.equal(await next.count(),0);
   await page.getByRole('button',{name:'Toggle catalog'}).click();assert.equal(await start.count(),0);
-  await load.click();await page.getByText('Trang đề 1 · 50 đề trên trang',{exact:true}).waitFor();assert.equal(await start.count(),50);assert.equal(await page.locator('.td3-original-catalog .td3-original-card').count(),50);assert.equal(await page.getByRole('button',{name:'Tải phiên của tôi',exact:true}).count(),0);
+  await load.click();await page.getByText('Trang đề 1 · 50 đề trên trang',{exact:true}).waitFor();assert.equal(await start.count(),50);assert.equal(await page.locator('.td3-original-catalog .td3-original-card').count(),50);
+  await assertCompactCards(page,'.td3-original-catalog .td3-original-card',300);assert.equal(await page.getByRole('button',{name:'Tải phiên của tôi',exact:true}).count(),0);
   await start.first().click();const form=page.getByRole('form',{name:'Thông tin thí sinh'}),begin=form.getByRole('button',{name:'Bắt đầu làm bài'});assert.equal(await begin.isDisabled(),true);await form.getByLabel('Họ và tên thí sinh').fill('Nguyễn Văn A');assert.equal(await begin.isDisabled(),true);await form.getByLabel('Đơn vị công tác').fill('Đơn vị thử nghiệm');assert.equal(await begin.isEnabled(),true);await begin.click();const radio=page.getByRole('radio').first();await radio.check();assert.equal(await save.isEnabled(),true);const questionNav=page.getByRole('complementary',{name:'Danh sách câu hỏi'});assert.equal(await questionNav.getByRole('button',{name:'Câu 1',exact:true}).getAttribute('aria-current'),'step');assert.equal(await questionNav.getByRole('button',{name:'Câu 1',exact:true}).getAttribute('data-answered'),'true');
   assert.equal(await page.getByRole('radio').count(),4);await questionNav.getByRole('button',{name:'Câu 2',exact:true}).click();await page.getByText('2. Second local question',{exact:true}).waitFor();assert.equal(await radio.isChecked(),false);await radio.check();assert.equal(await questionNav.getByRole('button',{name:'Câu 2',exact:true}).getAttribute('data-answered'),'true');await page.getByRole('button',{name:'Câu trước',exact:true}).click();await page.getByText('1. Local question',{exact:true}).waitFor();assert.equal(await radio.isChecked(),true);
   await page.getByRole('button',{name:'Change history tab'}).click();await page.getByRole('heading',{name:'Hồ Sơ & Lịch Sử'}).waitFor();assert.equal(await load.count(),0);assert.equal(await radio.isChecked(),true);assert.equal(await save.isEnabled(),true);
@@ -321,7 +337,6 @@ test('Production actual Preview Navbar, four Owner tabs, D1 data and verificatio
    './Phase8bGoogleInvitePanel':'export const Phase8bCandidateInviteDialog=()=>null;',
    './Phase12bCandidateConsentPanel':'export function Phase12bCandidateConsentPanel(){return <button>Nhận lời mời / đề cử nhiệm kỳ mới</button>}',
    './Phase9QuestionBankImportPanel':'export const Phase9QuestionBankImportPanel=()=>null;',
-   './Phase12bOwnerAccountsPanel':'export const Phase12bOwnerAccountsPanel=()=>null;',
    './Phase12bOwnerRolesPanel':'export function Phase12bOwnerRolesPanel(){return <p>Quản lý Observer và đề cử Owner</p>}',
    './Phase12bOwnerTransferPanel':'export const Phase12bOwnerTransferPanel=()=>null;'
   };
@@ -341,6 +356,11 @@ test('Production actual Preview Navbar, four Owner tabs, D1 data and verificatio
   const body=JSON.parse(init.body);
   if(path==='/api/auth/admin/preview-role'){globalThis.roleRequests++;return response(globalThis.allowOwner?{mode:'preview-owner-role-diagnostic',role:'owner',authorityEpoch:1,authorityGranted:false,cutoverLocked:true}:{error:'ADMIN_AUTH_REQUIRED'},globalThis.allowOwner?200:403);}
   if(path==='/api/phase7/preflight'&&globalThis.allowOwner)return response({mode:'owner-authority-diagnostic',matches:true,authorityEpoch:1,authorityGranted:false,revocationCheck:'verified',proof:'fixture.proof',expiresAt:Math.floor(Date.now()/1000)+110,cutoverLocked:true});
+  if(path==='/api/auth/admin/demo'&&globalThis.allowOwner&&body.proof==='fixture.proof'){
+   globalThis.business.push(body.action);
+   if(body.action==='list')return response({mode:'synthetic-only',accounts:[{username:'test_hv_0123456789ab',active:true,createdAt:1700000000,credentialVersion:1,hasExamData:false,managedCredential:true}],truncated:false});
+   if(body.action==='create-custom'&&body.password==='Fixture!Password123')return response({mode:'synthetic-only',username:'test_hv_abcdef012345',role:'student',credentialVersion:1},201);
+  }
   if(path==='/api/phase9/admin/exam-drafts'&&globalThis.allowOwner&&body.proof==='fixture.proof'){
    globalThis.business.push(body.action);
    if(body.action==='publication-page')return response({publications:[publication],nextCursor:null});
@@ -383,6 +403,8 @@ test('Production actual Preview Navbar, four Owner tabs, D1 data and verificatio
     assert.equal(await nav.getByRole('button',{name:'Mục Chuyên Đề',exact:true}).getAttribute('aria-current'),'page');
     await shell.getByRole('button',{name:'Tải đề đã công bố',exact:true}).click();
     await shell.getByText('Đề fixture',{exact:true}).waitFor();
+    await assertCompactCards(page,'.td3-original-catalog .td3-original-card',240);
+    assert.equal(await shell.getByRole('button',{name:'Vào làm bài',exact:true}).count(),0);
     await nav.getByRole('button',{name:'Hồ Sơ & Lịch Sử',exact:true}).click();
     const history=shell.getByRole('region',{name:'Hồ Sơ & Lịch Sử',exact:true});
     await history.getByRole('button',{name:'Tải kết quả thi',exact:true}).click();
@@ -395,6 +417,16 @@ test('Production actual Preview Navbar, four Owner tabs, D1 data and verificatio
     await nav.getByRole('button',{name:'Quản Trị',exact:true}).click();
     await shell.getByRole('region',{name:'Không gian quản trị'}).waitFor();
     for(const name of ['Ngân hàng câu hỏi và đề thi','Kết quả thi','Quản lý tài khoản học viên','Chuyển giao quyền Owner'])assert.ok(await shell.getByText(name,{exact:true}).isVisible(),name);
+    await shell.getByText('Quản lý tài khoản học viên',{exact:true}).click();
+    const accountPanel=shell.getByRole('region',{name:'Quản lý tài khoản Owner'});await accountPanel.waitFor();
+    const list=accountPanel.getByRole('button',{name:'Tải danh sách',exact:true}),create=accountPanel.getByRole('button',{name:'Cấp tài khoản học viên',exact:true});
+    assert.equal(await create.isDisabled(),true);await list.click();await create.waitFor();await accountPanel.getByText('test_hv_0123456789ab',{exact:true}).waitFor();assert.equal(await create.isEnabled(),true);
+    await create.click();const custom=accountPanel.getByRole('group',{name:'Cấp tài khoản học viên'}),submit=custom.getByRole('button',{name:'Cấp tài khoản với mật khẩu này'}),fields=custom.locator('input[type=password]');
+    assert.equal(await submit.isDisabled(),true);await fields.first().fill('Fixture!Password123');assert.equal(await submit.isDisabled(),true);await fields.last().fill('WrongPassword123');assert.equal(await submit.isDisabled(),true);await fields.last().fill('Fixture!Password123');assert.equal(await submit.isEnabled(),true);
+    await custom.getByRole('button',{name:'Hủy',exact:true}).click();assert.equal(await custom.count(),0);await create.click();assert.equal(await fields.first().inputValue(),'');assert.equal(await fields.last().inputValue(),'');
+    await fields.first().fill('Fixture!Password123');await fields.last().fill('Fixture!Password123');await submit.click();
+    await accountPanel.getByText('Đã cấp tài khoản test_hv_abcdef012345.',{exact:false}).waitFor();assert.equal(await custom.count(),0);assert.equal(await accountPanel.locator('input[type=password]').count(),0);
+    assert.deepEqual((await page.evaluate(()=>globalThis.business)).slice(-2),['list','create-custom']);
     await shell.getByText('Quản lý Owner và Observer',{exact:true}).click();await verification.waitFor();
     assert.ok(await shell.getByText('Quản lý Observer và đề cử Owner',{exact:true}).isVisible());
     await nav.getByRole('button',{name:'Mục Chuyên Đề',exact:true}).click();assert.equal(await verification.isVisible(),false);

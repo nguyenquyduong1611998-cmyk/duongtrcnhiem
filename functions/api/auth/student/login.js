@@ -21,15 +21,24 @@ export async function onRequestPost({request,env}){
   try {requireStaging(env);}catch{return noSecrets();}
   let data;
   try{data=await smallJson(request);}catch{return json({error:'INVALID_REQUEST'},400);}
-  const username=usernameKey(data.username);
+  const loginName=usernameKey(data.username);
+  let username=loginName;
   const password=data.password;
   if(!username || typeof password!=='string' || password.length>128 || password.length===0)
     return json({error:GENERIC_LOGIN_ERROR},401);
   const preview=new URL(request.url).hostname===PHASE4_PILOT_PREVIEW_HOST;
   const versioned=preview||release;
   // Preview is a synthetic-only pilot. Reject other names before D1/KDF work.
-  if(versioned&&!/^test_hv_[a-f0-9]{12}$/.test(username))return json({error:GENERIC_LOGIN_ERROR},401);
+  if(versioned&&!release&&!/^test_hv_[a-f0-9]{12}$/.test(username))return json({error:GENERIC_LOGIN_ERROR},401);
   try{
+    if(release){
+      // Internal names and custom login names have disjoint namespaces.
+      const identity=await env.AUTH_DB.prepare(
+        'SELECT username FROM demo_students WHERE '+(/^test_hv_[a-f0-9]{12}$/.test(loginName)?'username=? AND login_name IS NULL':'login_name=?')+' AND managed_email IS NOT NULL'
+      ).bind(loginName).first();
+      if(!identity||!/^test_hv_[a-f0-9]{12}$/.test(identity.username))return json({error:GENERIC_LOGIN_ERROR},401);
+      username=identity.username;
+    }
     const now=Math.floor(Date.now()/1000);
     const old=await env.AUTH_DB.prepare(
       'SELECT failures, first_failed, locked_until FROM login_attempts WHERE username=?'
@@ -37,8 +46,8 @@ export async function onRequestPost({request,env}){
     if(old && old.locked_until>now) return json({error:GENERIC_LOGIN_ERROR},429);
     const user=await env.AUTH_DB.prepare(
       'SELECT username, firebase_uid, password_salt, password_hash, kdf_iterations, active'+
-      (versioned?', credential_version':'')+' FROM demo_students WHERE username=?'
-    ).bind(username).first();
+      (versioned?', credential_version':'')+' FROM demo_students WHERE username=?'+(release?' AND COALESCE(login_name,username)=?':'')
+    ).bind(username,...(release?[loginName]:[])).first();
     // A malformed legacy row must not mint a Preview custom token or create
     // a counter. Use the dummy KDF for absent/ineligible records.
     const eligible=!versioned||!!(user&&user.username===username&&
@@ -85,7 +94,7 @@ export async function onRequestPost({request,env}){
       await env.AUTH_DB.prepare('DELETE FROM login_attempts WHERE username=?').bind(username).run();
     }
     const token=await mintFirebaseToken(env,user.firebase_uid,versioned?user.credential_version:undefined,release?'release-v1':undefined);
-    return json({customToken:token,account:{id:user.firebase_uid,username:user.username,role:'student',active:true}});
+    return json({customToken:token,account:{id:user.firebase_uid,username:user.username,...(release&&loginName!==user.username?{loginName}:{}),role:'student',active:true}});
   }catch(error){
     // Do not log credentials or Firebase key material.
     console.error('Staging login backend error category:',error?.name||'unknown');

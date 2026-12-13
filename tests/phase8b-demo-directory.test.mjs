@@ -190,3 +190,19 @@ test('reset is wired behind exact Preview and Google Admin, explicit confirmatio
   assert.match(modal,/resetPending.current=true/);
   assert.match(modal,/setResetReceipt\(null\)/);
 });
+
+test('canonical managed directory does not depend on retired Preview exam tables',async()=>{
+ const sqlite=new DatabaseSync(':memory:');
+ try{
+  sqlite.exec(readFileSync('serverless/d1-staging-schema.sql','utf8'));
+  sqlite.exec(readFileSync('serverless/d1-phase12b-managed-demo-directory.sql','utf8'));
+  sqlite.exec('CREATE TABLE phase10_exam_sessions(student_uid TEXT)');
+  sqlite.prepare('INSERT INTO demo_students(username,firebase_uid,password_salt,password_hash,active,created_at,credential_version,managed_email) VALUES(?,?,?,?,0,?,1,?)').run(a,uidA,'firebase-password-v1','firebase-password-v1',1800000000,'managed@example.invalid');
+  sqlite.prepare('UPDATE demo_students SET active=1 WHERE username=?').run(a);
+  const db={prepare(sql){return {async all(){return {success:true,results:sqlite.prepare(sql).all()}}}}};
+  const result=await (await listPreviewDemoAccounts(db,undefined,true,true)).json();
+  assert.equal(result.accounts.length,1);assert.equal(result.accounts[0].username,a);assert.equal(result.accounts[0].managedCredential,true);assert.equal(result.accounts[0].hasExamData,false);
+  sqlite.prepare('INSERT INTO phase10_exam_sessions VALUES(?)').run(uidA);
+  assert.equal((await (await listPreviewDemoAccounts(db,undefined,true,true)).json()).accounts[0].hasExamData,true);
+ }finally{sqlite.close();}
+});

@@ -1370,6 +1370,39 @@ test('release managed student directory retains lock/unlock and fails closed on 
   const unlocked=await call({action:'unlock',username,expectedVersion:2});assert.equal(unlocked.status,200);assert.equal((await unlocked.json()).credentialVersion,3);
   const row=f.sqlite.prepare('SELECT active,credential_version,password_hash,managed_email FROM demo_students WHERE username=?').get(username);
   assert.equal(row.active,1);assert.equal(row.credential_version,3);assert.equal(row.password_hash,'firebase-password-v1');assert.equal(row.managed_email,'managed@example.invalid');
+  // Actual canonical route, mock Google transport only. Reuse existing signed
+  // Owner proof and password-provider verifier; no remote account is created.
+  const ordinaryFetch=globalThis.fetch,apiKey='fixture_key_not_real_12345';
+  const providerEmail='provisioner@example.invalid';
+  const configured={...config,FIREBASE_SERVICE_ACCOUNT_EMAIL:providerEmail,FIREBASE_PRIVATE_KEY:readerKey,PHASE12_MANAGED_DEMO_API_KEY:apiKey};
+  let created=null,providerCalls=0;
+  globalThis.fetch=async(url,init)=>{
+   if(url===tokenUrl){
+    const assertion=new URLSearchParams(init.body).get('assertion'),claims=JSON.parse(Buffer.from(assertion.split('.')[1],'base64url'));
+    if(claims.iss===providerEmail){assert.equal(claims.aud,tokenUrl);assert.equal(claims.scope,'https://www.googleapis.com/auth/identitytoolkit');providerCalls++;return jsonResponse({access_token:'provisioner-token',token_type:'Bearer',expires_in:300});}
+   }
+   if(url==='https://identitytoolkit.googleapis.com/v1/accounts:signUp?key='+apiKey){
+    assert.equal(init.headers.authorization,'Bearer provisioner-token');assert.equal(init.redirect,'manual');
+    created=JSON.parse(init.body);assert.equal(created.targetProjectId,PROJECT_ID);assert.match(created.localId,/^student_[a-f0-9]{32}$/);assert.match(created.email,/^test_hv_[a-f0-9]{12}@example\.invalid$/);assert.match(created.password,/^[A-Za-z0-9_-]{24}$/);
+    providerCalls++;return jsonResponse({localId:created.localId,email:created.email});
+   }
+   if(url==='https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key='+apiKey){
+    assert.ok(created);assert.deepEqual(JSON.parse(init.body),{email:created.email,password:created.password,returnSecureToken:true});
+    providerCalls++;return jsonResponse({localId:created.localId,email:created.email,idToken:await token(created.localId,{email:created.email,email_verified:false,firebase:{sign_in_provider:'password'}})});
+   }
+   return ordinaryFetch(url,init);
+  };
+  try{
+   f.account(ADMIN_UID);const createdResponse=await f.call(demoRoute135,root,{action:'create',proof},configured,canonical);assert.equal(createdResponse.status,201);
+   const receipt=await createdResponse.json();assert.equal(receipt.credentialVersion,1);assert.equal(receipt.password,created.password);assert.equal(decodeOwnerAccountReceipt('demo',{action:'create'},receipt).username,receipt.username);assert.equal(providerCalls,3);
+   const stored=f.sqlite.prepare('SELECT active,credential_version,password_salt,password_hash,managed_email FROM demo_students WHERE username=?').get(receipt.username);
+   assert.equal(stored.active,1);assert.equal(stored.credential_version,1);assert.equal(stored.password_hash,'firebase-password-v1');assert.equal(stored.password_salt,'firebase-password-v1');assert.equal(stored.managed_email,created.email);
+   const loaded=await call({action:'list'});assert.equal(loaded.status,200);const accounts=(await loaded.json()).accounts;assert.ok(accounts.some(a=>a.username===receipt.username&&a.active&&a.managedCredential));assert.ok(accounts.every(a=>!Object.hasOwn(a,'password')&&!Object.hasOwn(a,'managed_email')));
+   const login=(await import('../functions/api/auth/student/login.js')).onRequestPost;
+   const logged=await login({request:request(null,{username:receipt.username,password:receipt.password},'https://'+canonical+'/api/auth/student/login'),env:{...f.env,...configured}});
+   assert.equal(logged.status,200);assert.equal((await logged.json()).account.username,receipt.username);
+  }finally{globalThis.fetch=ordinaryFetch;}
+
  }finally{lookupMock=null;f.sqlite.close();}
 });
 

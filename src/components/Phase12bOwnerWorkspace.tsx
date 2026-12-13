@@ -18,7 +18,7 @@ const config=()=>({host:typeof window==='undefined'?'':window.location.hostname,
 export const isOwnerWorkspaceEnabled=()=>{const c=config();return ownerWorkspaceEnabled(c.host,c.staging,c.paused,c.flag);};
 type Snapshot={role:'owner'|'observer';epoch:number;questionCount?:number;version?:number;nomination?:{state:string;expired:boolean;expiresAt:number}|null};
 
-export function Phase12bOwnerWorkspace({disabled,candidateOnly=false,ownerPresentation}:{disabled:boolean;candidateOnly?:boolean;ownerPresentation?:ReleaseOwnerPresentation}){
+export function Phase12bOwnerWorkspace({disabled,candidateOnly=false,ownerPresentation,onStartGoogle}:{disabled:boolean;candidateOnly?:boolean;ownerPresentation?:ReleaseOwnerPresentation;onStartGoogle?:()=>void}){
  const [busy,setBusy]=useState(false),[id,setId]=useState(''),[result,setResult]=useState<Snapshot|null>(null),[notice,setNotice]=useState('');
  const alive=useRef(false),pending=useRef(false),controller=useRef<AbortController|null>(null);
  useEffect(()=>{alive.current=true;const clear=()=>{setResult(null);controller.current?.abort();};
@@ -54,7 +54,7 @@ export function Phase12bOwnerWorkspace({disabled,candidateOnly=false,ownerPresen
  if(!isOwnerWorkspaceEnabled())return null;
  if(needsPreviewSafariNow(IS_FIREBASE_STAGING))return <Phase8bSafariGoogleHelp purpose="owner-workspace"/>;
  const release=isCanonicalReleaseUiHost(config().host);
- if(release)return candidateOnly?<Phase12bCandidateConsentPanel disabled={disabled}/>:<Phase12bOwnerAdminPanel disabled={disabled} ownerPresentation={ownerPresentation}/>;
+ if(release)return candidateOnly?<Phase12bCandidateConsentPanel disabled={disabled}/>:<Phase12bOwnerAdminPanel disabled={disabled} ownerPresentation={ownerPresentation} onStartGoogle={onStartGoogle}/>;
  const verification=<>
   <h2 className="font-semibold">Xác minh Owner / Observer</h2>
   <p className="text-xs">Preview · Chỉ đọc trạng thái. Không cấp quyền quản trị hoặc chuyển giao. Học viên đăng nhập như cũ.</p>

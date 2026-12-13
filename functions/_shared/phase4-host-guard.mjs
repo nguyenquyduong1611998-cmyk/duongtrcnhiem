@@ -51,3 +51,7 @@ export function approvedOwnerRuntimeHost(request,env){
   return env?.PHASE4_STAGING_HOSTNAME===PHASE4_PILOT_PREVIEW_HOST &&
     isApprovedPhase4StagingHost(request,env) ? PHASE4_PILOT_PREVIEW_HOST : null;
 }
+
+// Ordinary canonical Owner sessions: up to 24 hours after Google authentication.
+// Preview and sensitive transfer operations retain their original fresh-auth window.
+export const ownerSessionMaxAge=(request,env)=>approvedOwnerRuntimeHost(request,env)===PHASE4_PINNED_STAGING_HOST?86400:300;

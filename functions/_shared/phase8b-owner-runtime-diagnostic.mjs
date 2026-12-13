@@ -2,7 +2,7 @@
 // All legacy Owner-related handlers are fenced while this mode is selected.
 // Do not activate until operator approves a maintenance window and prerequisites.
 import {PROJECT_ID,ADMIN_UID,decodeSegment,verifiedGoogleIdentity,requireStaging,json,checkRequest,smallJson} from './auth.mjs';
-import {approvedOwnerRuntimeHost} from './phase4-host-guard.mjs';
+import {approvedOwnerRuntimeHost,ownerSessionMaxAge} from './phase4-host-guard.mjs';
 import {bindStagingDatabaseForRequest} from './staging-db-binding.mjs';
 import {readRuntimeOwnerAccount} from './phase8b-owner-runtime-account.mjs';
 import {issueRuntimeDiagnosticProof,verifyRuntimeDiagnosticProof} from './phase8b-owner-runtime-proof.mjs';
@@ -37,7 +37,8 @@ async function inspectRuntimeOwner(request,env){
     const identity=await verifiedGoogleIdentity(snapshot);
     if(!identity||identity.emailVerified!==true||!uidOK(identity.uid))return null;
     const c=decodeSegment(m[1].split('.')[1]);
-    const fresh=t=>[c.auth_time,c.iat,c.exp,t].every(positive)&&c.auth_time<=c.iat&&c.iat<=t&&t<c.exp&&t-c.auth_time<=300;
+    const maxAge=ownerSessionMaxAge(request,env);
+    const fresh=t=>[c.auth_time,c.iat,c.exp,t].every(positive)&&c.auth_time<=c.iat&&c.iat<=t&&t<c.exp&&t-c.auth_time<=maxAge;
     const start=now();
     if(c.sub!==identity.uid||Object.hasOwn(c.firebase,'tenant')||!fresh(start))return null;
     const read=()=>ownerCutoverConfigured(env)?readCutoverAuthority(request,env,bound.AUTH_DB):bound.AUTH_DB.prepare('SELECT singleton_id,owner_uid,authority_epoch,changed_at FROM preview_owner_authority LIMIT 2').all();
@@ -98,7 +99,7 @@ export async function handleRuntimeOwnerDiagnostic(request,env){
 
 // Server-only: a proof by itself never grants a write. This context is valid
 // only for the restricted draft save pilot; SQL must check the tuple again.
-export async function verifyOwnerDraftWriteContext(request,env,proof){
+export async function verifyOwnerDraftWriteContext(request,env,proof,requireFresh=false){
   try{
     if(env?.PHASE8B_OWNER_AUTHORITY_MODE!=='draft-write-pilot'||
       env.PHASE8B_OWNER_DRAFT_WRITE_ENABLED!=='true'||
@@ -108,7 +109,8 @@ export async function verifyOwnerDraftWriteContext(request,env,proof){
     if(!a||a.revocationCheck!=='verified')return null;
     const result=await verifyRuntimeDiagnosticProof(request,env,proof,a);
     if(!result?.proofVerified)return null;
-    const deadline=Math.min(result.expiresAt-1,a.startedAt+5,a.tokenExp-1,a.authTime+299);
+    const maxAge=requireFresh?300:ownerSessionMaxAge(request,env);
+    const deadline=Math.min(result.expiresAt-1,a.startedAt+5,a.tokenExp-1,a.authTime+maxAge-1);
     const t=now();
     if(t<a.verifiedAt||t>deadline)return null;
     return Object.freeze({uid:a.uid,epoch:a.authorityEpoch,changedAt:a.changedAt,notBefore:a.verifiedAt,deadline});

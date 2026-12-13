@@ -310,7 +310,7 @@ test('Production actual Preview Navbar, four Owner tabs, D1 data and verificatio
  const stub={name:'login-ui-stubs',setup(b){
   const scripts={
    'firebase/app':'export const initializeApp=()=>({}); export const deleteApp=async()=>{};',
-   'firebase/auth':'export const inMemoryPersistence={},browserPopupRedirectResolver={}; export const initializeAuth=()=>({currentUser:null}); export class GoogleAuthProvider{setCustomParameters(){}} export async function signInWithPopup(a){const user={uid:"fixture-owner",getIdToken:async()=>"fixture-token",getIdTokenResult:async()=>({authTime:new Date().toISOString(),signInProvider:"google.com"})};a.currentUser=user;return {user}} export async function signOut(a){a.currentUser=null} export function onAuthStateChanged(a,cb){cb(a.currentUser);return ()=>{}}',
+   'firebase/auth':'export const inMemoryPersistence={},browserPopupRedirectResolver={}; export const initializeAuth=()=>({currentUser:null}); export class GoogleAuthProvider{setCustomParameters(){}} export async function signInWithPopup(a){const user={uid:"fixture-owner",getIdToken:async()=>"fixture-token",getIdTokenResult:async()=>({authTime:new Date(Date.now()-(globalThis.ownerAuthAgeMs||0)).toISOString(),signInProvider:"google.com"})};a.currentUser=user;return {user}} export async function signOut(a){a.currentUser=null} export function onAuthStateChanged(a,cb){cb(a.currentUser);return ()=>{}}',
    '../firebase':'export const auth={currentUser:null},IS_FIREBASE_STAGING=true;',
    '../utils/phase8bLegacyFirestorePause':'export const isLegacyFirestorePausedNow=()=>true;',
    '../utils/phase8bIosGoogleAuth':'export const needsPreviewSafariNow=()=>false; export const sameOriginPwaConfig=x=>x;',
@@ -369,7 +369,7 @@ test('Production actual Preview Navbar, four Owner tabs, D1 data and verificatio
     assert.equal(await page.evaluate(()=>globalThis.roleRequests),0);
     await google.click();await page.getByText('Mã bước: ROLE.',{exact:false}).waitFor();assert.equal(await verification.count(),0);
     assert.equal(await page.getByRole('navigation',{name:'Điều hướng chính'}).count(),0);
-    await page.evaluate(()=>globalThis.allowOwner=true);await google.click();
+    await page.evaluate(()=>{globalThis.allowOwner=true;globalThis.ownerAuthAgeMs=3600000;});await google.click();
     const shell=page.getByLabel('Ứng dụng Tiểu đoàn 3',{exact:true});
     await shell.waitFor({timeout:8000});assert.equal(await page.locator('dialog[open]').count(),0);
     assert.equal(await page.evaluate(()=>globalThis.roleRequests),2);

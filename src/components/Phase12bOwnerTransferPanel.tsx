@@ -31,6 +31,11 @@ export function Phase12bOwnerTransferPanel({user,epoch}:{user:User;epoch:number}
   const active=()=>current()&&lock.current===ac&&!ac.signal.aborted,timer=window.setTimeout(()=>ac.abort(),30000);
   const args={body,getToken:()=>user.getIdToken(),isCurrent:active,signal:ac.signal,send:context.send};
   try{
+   // Transfer preparation and commit require a recent Google sign-in even in the longer Owner session.
+   const token=await user.getIdTokenResult();
+   if(!active())return;
+   const authAt=Date.parse(token.authTime),age=Date.now()-authAt;
+   if(token.signInProvider!=='google.com'||!Number.isFinite(authAt)||age<0||age>=240000){setNotice('Chuyển giao Owner cần xác thực Google mới. Lưu bản nháp, đăng xuất rồi đăng nhập lại trước khi chuẩn bị hoặc xác nhận.');return;}
    if(commit){
     // One dispatch in this session, even on failure. Parent transport closes
     // the old session and reports only recorded/unconfirmed evidence.

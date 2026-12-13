@@ -74,10 +74,11 @@ export function Phase12bOwnerAdminPanel({disabled,ownerPresentation}:{disabled:b
    if(!current())throw Error('SESSION_CHANGED');
    const token=await user.getIdTokenResult();
    const authAt=Date.parse(token.authTime),now=Date.now();
-   if(!current()||token.signInProvider!=='google.com'||!Number.isFinite(authAt)||authAt>now||now-authAt>=240000)throw Error('SESSION_CHANGED');
+   const maxAge=release?86400000:240000;
+   if(!current()||token.signInProvider!=='google.com'||!Number.isFinite(authAt)||authAt>now+(release?10000:0)||now-authAt>=maxAge)throw Error('SESSION_CHANGED');
    // Bound UI lifetime to fresh Google authentication; server independently rechecks each operation.
-   expires=authAt+240000;
-   r.timer=window.setTimeout(()=>invalidate(r,'SESSION_EXPIRED'),Math.min(240000,expires-now));
+   expires=authAt+maxAge;
+   r.timer=window.setTimeout(()=>invalidate(r,'SESSION_EXPIRED'),Math.min(maxAge,expires-now));
    const proofTimeout=window.setTimeout(()=>r.abort.abort(),30000);
    let result:Awaited<ReturnType<typeof readOwnerWorkspace>>;
    stage='ROLE';

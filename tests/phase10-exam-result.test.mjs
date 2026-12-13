@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {gradeSessionAnswers,validCandidateField} from '../functions/_shared/phase10-exam-session.mjs';
-import {decodeSessionView,decodeSessionList,requestPhase10Session,decodeStudentHonor} from '../src/utils/phase10ExamSessionClient.mjs';
+import {decodeSessionView,decodeSessionList,requestPhase10Session,decodeStudentHonor,decodeReviewPage} from '../src/utils/phase10ExamSessionClient.mjs';
 test('server grading uses canonical answer index through both permutations; null is incorrect',()=>{
  const q=[{correctIndex:2},{correctIndex:0},{correctIndex:3}],m=[[2,3,0,1,2],[0,1,2,3,0],[1,2,1,3,0]];
  assert.deepEqual(gradeSessionAnswers(q,m,[0,1,3]),{answered:3,correct:3,scoreTenths:100});
@@ -37,3 +37,14 @@ test('candidate identity validates normalized required text',()=>{for(const x of
 test('session identity is optional for old sessions, strict and paired for new sessions',()=>{const withIdentity={...view,session:{...session,candidateName:'Nguyễn Văn A',unitName:'Đơn vị A'}};assert.deepEqual(decodeSessionView(withIdentity,publicationId),withIdentity);for(const patch of [{candidateName:'A'},{unitName:'B'},{candidateName:' ',unitName:'B'},{candidateName:'A',unitName:''}])assert.throws(()=>decodeSessionView({...view,session:{...session,...patch}},publicationId),/BAD_RESPONSE/);});
 
 test('student honor projection rejects private fields and malformed scores',()=>{const row={candidateName:'Nguyễn Văn A',unitName:'Đơn vị A',title:'Đề thi',questionCount:2,correctCount:1,score:5,startedAt:1000,submittedAt:1020};assert.deepEqual(decodeStudentHonor({rows:[row]}),[row]);for(const patch of [{username:'private'},{sessionId:'private'},{answers:[]},{score:10},{candidateName:''}])assert.throws(()=>decodeStudentHonor({rows:[{...row,...patch}]}),/BAD_RESPONSE/);});
+
+test('review page is bound to submitted receipt, exact display order and bounded fields',()=>{
+ const questions=[{number:1,text:'Question 1',options:['1','2','3','4'],chosenOption:1,correctOption:1,note:'Note'},{number:2,text:'Question 2',options:['A','B','C','D'],chosenOption:0,correctOption:2,note:''},{number:3,text:'Question 3',options:['A','B','C','D'],chosenOption:null,correctOption:0,note:''}];
+ const review={sessionId,publicationId,questionCount:3,offset:0,questions};
+ assert.deepEqual(decodeReviewPage(review,result,0),review);
+ for(const bad of [{...review,sessionId:'bad'},{...review,offset:10},{...review,questions:questions.slice(1)},{...review,questions:[{...questions[0],correctOption:4},...questions.slice(1)]},{...review,questions:[{...questions[0],chosenOption:4},...questions.slice(1)]},{...review,questions:[{...questions[0],mapping:[1,2]},...questions.slice(1)]}])assert.throws(()=>decodeReviewPage(bad,result,0),/BAD_RESPONSE/);
+});
+
+test('release hides only legacy Preview banner; no Firestore runtime change',()=>{const app=readFileSync('src/App.tsx','utf8');assert.ok(app.includes('{legacyFirestorePaused && !releaseUi && <p role="status"'));});
+
+test('canonical UI does not mount old cloud test modal or legacy student tools',()=>{const app=readFileSync('src/App.tsx','utf8'),nav=readFileSync('src/components/Navbar.tsx','utf8'),bank=readFileSync('src/components/Phase9QuestionBankImportPanel.tsx','utf8');assert.ok(app.includes('hideCloudTools={releaseUi}'));assert.ok(app.includes('{!releaseUi && showCloudModal && ('));assert.ok(app.includes("legacy={!releaseUi && activeTab === 'topics'"));assert.ok(nav.includes('{!hideCloudTools&&<motion.button'));assert.ok(bank.includes("{!release&&<><button"));assert.ok(bank.includes('Định dạng tệp mẫu'));});

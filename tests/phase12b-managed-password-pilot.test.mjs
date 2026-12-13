@@ -232,7 +232,16 @@ test('release catalog and session HTTP preserve host, managed token and feature 
  assert.throws(()=>f.sqlite.exec("UPDATE phase10_exam_sessions SET candidate_name='Changed',progress_revision=progress_revision+1"),/CANDIDATE_IDENTITY_IMMUTABLE/);
  assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM phase10_exam_sessions').get()?.n,1);
  const emptyHonor=await send(exam,{action:'honor-list'});assert.equal(emptyHonor.status,200);assert.deepEqual(await emptyHonor.json(),{rows:[]});
+ const reviewBody={action:'review',publicationId,sessionId:firstBody.session.sessionId,offset:0};
+ assert.equal((await send(exam,reviewBody)).status,404);
  const submission=await send(exam,{action:'submit',publicationId,sessionId:firstBody.session.sessionId,revision:firstBody.session.revision,answers:[null]});assert.equal(submission.status,200);
+ const reviewResponse=await send(exam,reviewBody);assert.equal(reviewResponse.status,200);const reviewed=await reviewResponse.json();
+ assert.equal(reviewed.sessionId,firstBody.session.sessionId);assert.equal(reviewed.questionCount,1);assert.equal(reviewed.questions[0].chosenOption,null);assert.equal(reviewed.questions[0].text,firstBody.questions[0].text);assert.deepEqual(reviewed.questions[0].options,firstBody.questions[0].options);assert.equal(reviewed.questions[0].options[reviewed.questions[0].correctOption],'One');
+ assert.equal((await send(exam,{...reviewBody,sessionId:'p10_session_'+'f'.repeat(32)})).status,404);
+ assert.equal((await send(exam,{...reviewBody,offset:10})).status,400);
+ assert.equal((await send(exam,{...reviewBody,extra:true})).status,400);
+ assert.equal((await send(exam,reviewBody,{demo_credential_version:3})).status,401);
+ assert.equal((await send(exam,reviewBody,claims,{PHASE10_EXAM_SUBMISSION_ENABLED:'false'})).status,404);
  const honor=await send(exam,{action:'honor-list'});assert.equal(honor.status,200);const board=await honor.json();assert.equal(board.rows.length,1);
  assert.deepEqual(Object.keys(board.rows[0]).sort(),['candidateName','correctCount','questionCount','score','startedAt','submittedAt','title','unitName']);assert.equal(board.rows[0].candidateName,valid.candidateName);assert.equal(board.rows[0].unitName,valid.unitName);assert.equal(board.rows[0].score,0);
  assert.equal((await send(exam,{action:'honor-list',extra:true})).status,400);assert.equal((await send(exam,{action:'honor-list'},{demo_credential_version:3})).status,401);assert.equal((await send(exam,{action:'honor-list'},claims,{PHASE10_EXAM_SUBMISSION_ENABLED:'false'})).status,404);
@@ -241,6 +250,7 @@ test('release catalog and session HTTP preserve host, managed token and feature 
  f.sqlite.exec('UPDATE demo_students SET active=0,credential_version=4');
  assert.equal((await send(catalog,{action:'catalog-page',cursor:null})).status,401);
  assert.equal((await send(exam,{action:'list'})).status,401);
+ assert.equal((await send(exam,reviewBody)).status,401);
  assert.equal((await send(session,{})).status,401);
  }finally{f.close()}
 });

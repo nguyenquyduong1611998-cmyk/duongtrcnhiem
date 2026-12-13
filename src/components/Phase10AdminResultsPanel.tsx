@@ -8,6 +8,7 @@ const btn='rounded-md border border-[#1F4D36] bg-white px-3 py-2 text-sm font-se
 const statusLabel=(s:string)=>s==='submitted'?'Đã nộp':s==='active'?'Đang thi':'Hết giờ chưa chốt';
 const date=(n:number)=>new Date(n*1000).toLocaleString('vi-VN');
 export function Phase10AdminResultsPanel({user,polished=false,historyPageEnabled=false,rangeReportEnabled=false}:{user:User,polished?:boolean,historyPageEnabled?:boolean,rangeReportEnabled?:boolean}){
+ const officialUi=typeof window!=='undefined'&&isCanonicalReleaseUiHost(window.location.hostname);
  const {auth,send,isCurrent}=useOwnerPanelContext();
  const [report,setReport]=React.useState<Report|null>(null),[busy,setBusy]=React.useState(false),[notice,setNotice]=React.useState('');
  // Only the existing fixed Admin surface opts in; isolated Owner context stays unchanged.
@@ -52,14 +53,14 @@ export function Phase10AdminResultsPanel({user,polished=false,historyPageEnabled
  };
  const download=()=>{
   if(!isCurrent())return;
-  if(!report||!rows.length||busy||auth.currentUser!==user||!window.confirm('Xuất '+rows.length+' phiên DEMO đang lọc thành CSV? Tệp chứa tên tài khoản và điểm; chỉ lưu nội bộ.'))return;
+  if(!report||!rows.length||busy||auth.currentUser!==user||!window.confirm('Xuất '+rows.length+(officialUi?' phiên thi đang lọc thành CSV? Tệp chứa tên tài khoản và điểm; chỉ lưu nội bộ.':' phiên DEMO đang lọc thành CSV? Tệp chứa tên tài khoản và điểm; chỉ lưu nội bộ.')))return;
   const url=URL.createObjectURL(new Blob([makeAdminResultsCsv(rows)],{type:'text/csv;charset=utf-8'}));
   try{const a=document.createElement('a');a.href=url;a.download='ket-qua-thi-demo-'+(rangeSnapshot?rangeSnapshot.start+'-den-'+rangeSnapshot.end:new Date(report.serverNow*1000).toISOString().slice(0,10))+'.csv';a.click();}
   finally{window.setTimeout(()=>URL.revokeObjectURL(url),1000);}
  };
  if(auth.currentUser!==user||!isCurrent())return null;
  return <section className="mt-4 space-y-3 rounded-lg border bg-white p-3 text-sm" aria-label="Quản lý kết quả thi DEMO">
-  <h3 className="font-bold">Quản lý kết quả thi DEMO — Phase 10</h3>
+  <h3 className="font-bold">{officialUi?'Quản lý kết quả thi':'Quản lý kết quả thi DEMO — Phase 10'}</h3>
   <p>Chỉ đọc kết quả đã lưu trên D1. Phiên hết giờ chưa chốt không được tính điểm 0; học viên mở lại phiên để hệ thống chấm. Không chỉnh sửa hoặc xóa kết quả.</p>
   <button type="button" className={btn} disabled={busy} onClick={()=>void load()}>Tải kết quả thi</button>
   {paged&&<button type="button" className={btn+' ml-2'} disabled={busy} onClick={()=>void loadHistory(null,1)}>Duyệt lịch sử (50 phiên/trang)</button>}
@@ -77,7 +78,7 @@ export function Phase10AdminResultsPanel({user,polished=false,historyPageEnabled
   <p role="status">{busy?'Đang tải…':notice}</p>
   {report&&<>
    {rangeSnapshot&&<p>Báo cáo theo ngày bắt đầu thi: {rangeSnapshot.start} đến {rangeSnapshot.end} (UTC+7). Thống kê và CSV chỉ thuộc khoảng này.</p>}
-   <p>Ảnh chụp dữ liệu lúc {date(report.serverNow)} · {report.rows.length}/2.000 phiên DEMO. Nhấn tải lại để cập nhật.</p>
+   <p>Ảnh chụp dữ liệu lúc {date(report.serverNow)} · {report.rows.length}/2.000 {officialUi?'phiên thi':'phiên DEMO'}. Nhấn tải lại để cập nhật.</p>
    <div className="grid gap-2 sm:grid-cols-3">
     <label className="flex flex-col gap-1">Đề thi<select className="rounded border p-2" value={publicationId} onChange={e=>{setPublicationId(e.target.value);setPage(0);}}><option value="">Tất cả đề</option>{pubs.map(([id,title])=><option key={id} value={id}>{title} · {id.slice(-12)}</option>)}</select></label>
     <label className="flex flex-col gap-1">Tìm học viên / đề<input className="rounded border p-2" maxLength={120} value={query} onChange={e=>{setQuery(e.target.value);setPage(0);}}/></label>

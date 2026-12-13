@@ -182,7 +182,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onChangeSynth
             <div role="status" className="mb-4 rounded-lg border border-[#DDE3DC] p-3 text-xs">
               <p>{sessionCheckMessage}</p>
               {onRetrySessionCheck && <button type="button" disabled={submitting} onClick={onRetrySessionCheck}
-                className="mt-2 rounded border px-2 py-1">Xác minh lại phiên DEMO</button>}
+                className="mt-2 rounded border px-2 py-1">{releaseManagement?'Xác minh lại phiên đăng nhập':'Xác minh lại phiên DEMO'}</button>}
             </div>
           )}
           <form onSubmit={handleSubmit} className="space-y-5" noValidate>

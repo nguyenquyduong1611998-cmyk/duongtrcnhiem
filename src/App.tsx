@@ -1318,7 +1318,7 @@ const handleCompleteAttempt = (newAttempt: QuizAttempt) => {
   const [releaseOwnerOpen,setReleaseOwnerOpen]=useState(false);
   const studentLayout=currentUser&&(
                       <Phase11StudentLayout polished={phase11StudentUi}
-                        legacy={activeTab === 'topics' && currentUser.role === 'student' &&
+                        legacy={!releaseUi && activeTab === 'topics' && currentUser.role === 'student' &&
                          firebaseUser && currentUser.id === firebaseUser.uid &&
                          isPhase6StudentExamUiEnabled(
                            typeof window !== 'undefined' ? window.location.hostname : '',
@@ -1373,6 +1373,7 @@ const handleCompleteAttempt = (newAttempt: QuizAttempt) => {
               legacyFirestorePaused={legacyFirestorePaused}
               adminAccessAllowed={adminAccessAllowed}
               honorAdminOnly={releaseUi&&!releaseStudentShell}
+              hideCloudTools={releaseUi}
               onSelectTab={(tab) => {
                 if(releaseStudentShell&&tab==='admin')return;
                 if (tab === 'admin' && !adminAccessAllowed) {
@@ -1382,7 +1383,7 @@ const handleCompleteAttempt = (newAttempt: QuizAttempt) => {
                 setActiveQuizTopic(null);
                 setActiveTab(tab);
               }}
-              onOpenCloudStorage={() => setShowCloudModal(true)}
+              onOpenCloudStorage={() => {if(!releaseUi)setShowCloudModal(true);}}
               onLogout={handleLogout}
             />
             {themeEnabled&&<Phase11ThemeToggle theme={theme} onToggle={toggleTheme}/>}
@@ -1423,7 +1424,7 @@ const handleCompleteAttempt = (newAttempt: QuizAttempt) => {
               )}
 
             <main className={`flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 py-8${phase11Ui?' td3-main':''}`}>
-              {legacyFirestorePaused && <p role="status" className="mb-4 rounded-lg border border-[#BFD8C7] bg-white p-3 text-sm text-[#1F4D36]">{LEGACY_FIRESTORE_PAUSED_MESSAGE} Các bộ đề, lịch sử và bảng tuyên dương cũ tạm ẩn; không xóa dữ liệu. Mở chức năng D1 để kiểm tra dữ liệu máy chủ.</p>}
+              {legacyFirestorePaused && !releaseUi && <p role="status" className="mb-4 rounded-lg border border-[#BFD8C7] bg-white p-3 text-sm text-[#1F4D36]">{LEGACY_FIRESTORE_PAUSED_MESSAGE} Các bộ đề, lịch sử và bảng tuyên dương cũ tạm ẩn; không xóa dữ liệu. Mở chức năng D1 để kiểm tra dữ liệu máy chủ.</p>}
               {releaseStudentShell&&<div hidden={activeTab!=='topics'&&activeTab!=='history'} style={activeTab!=='topics'&&activeTab!=='history'?{display:'none'}:undefined}>{studentLayout}</div>}
               <Phase11SingleView polished={phase11Ui} viewKey={viewKey}>
                   {activeQuizTopic && !legacyFirestorePaused ? (
@@ -1573,7 +1574,7 @@ const handleCompleteAttempt = (newAttempt: QuizAttempt) => {
             </footer>
 
             <AnimatePresence>
-              {showCloudModal && (
+              {!releaseUi && showCloudModal && (
                 <CloudStorageModal
                   polished={phase11AdminUi}
                   cloud={cloudState}

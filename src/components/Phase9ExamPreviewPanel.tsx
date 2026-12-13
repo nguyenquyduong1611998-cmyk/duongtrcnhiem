@@ -1,3 +1,4 @@
+import {isCanonicalReleaseUiHost} from '../utils/releaseUiHost.mjs';
 import React from 'react';
 import {buildPhase9ExamPreview,MAX_EXAM_QUESTIONS} from '../utils/phase9ExamPreview.mjs';
 import {searchQuestionBankDraft} from '../utils/phase9QuestionBankImport.mjs';
@@ -9,6 +10,7 @@ const PAGE_SIZE=20;
 // Mounted only for a clean, nonempty, acknowledged D1 version in the Admin bank panel.
 // Pure preview; optional parent callback exposes current preview to PR98 Admin panel.
 export function Phase9ExamPreviewPanel({questions,version,onPreviewChange}:{questions:ImportedQuestion[],version:number,onPreviewChange?:(preview:ExamPreview|null)=>void}){
+ const officialUi=typeof window!=='undefined'&&isCanonicalReleaseUiHost(window.location.hostname);
  const [title,setTitle]=React.useState('Đề thi DEMO');
  const [minutes,setMinutes]=React.useState('15');
  const [mode,setMode]=React.useState<'manual'|'random'>('manual');
@@ -32,7 +34,7 @@ export function Phase9ExamPreviewPanel({questions,version,onPreviewChange}:{ques
   setPreview(result.preview);onPreviewChange?.(result.preview);
  };
  return <section className="space-y-3 rounded-lg border border-[#BDD7C5] bg-white p-3 text-sm" aria-label="Phase 9C - tạo bản xem trước đề thi">
-  <h3 className="font-semibold">Tạo đề thi từ ngân hàng — DEMO</h3>
+  <h3 className="font-semibold">{officialUi?'Tạo đề thi từ ngân hàng':'Tạo đề thi từ ngân hàng — DEMO'}</h3>
   <p>Nguồn: bản ngân hàng D1 phiên bản {version} đã tải hoặc lưu trên thiết bị này, gồm {questions.length} câu. Có thể có phiên bản mới hơn trên máy chủ; hãy tải lại trước khi chọn đề nếu cần.</p>
   <p className="text-xs">Chỉ xem trước cục bộ cho Admin, chưa lưu đề, chưa xuất bản, chưa cho học viên làm bài. Bản xem trước sẽ mất khi rời màn hình hoặc thay đổi nguồn.</p>
   <label className="block">Tên đề thi<input className={field} maxLength={120} value={title} onChange={e=>{setTitle(e.target.value);clearPreview();}}/></label>

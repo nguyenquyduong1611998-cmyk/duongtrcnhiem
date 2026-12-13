@@ -241,6 +241,12 @@ test('PR150 actual student catalog in both panels: 51 entries, dirty exam preser
    }else throw Error('unexpected catalog action');
   }else if(path==='/api/phase10/session'&&body.action==='start'){
    data={session:{sessionId:'p10_session_'+'a'.repeat(32),publicationId:body.publicationId,title:'Active fixture',questionCount:2,startedAt:1700000000,expiresAt:1700001800,serverNow:1700000010,revision:1,status:'active'},questions:[{text:'Local question',options:['One','Two','Three','Four']},{text:'Second local question',options:['One','Two','Three','Four']}],answers:[null,null],result:null};
+  }else if(path==='/api/phase10/session'&&body.action==='submit'){
+   const session={sessionId:body.sessionId,publicationId:body.publicationId,title:'Active fixture',questionCount:2,startedAt:1700000000,expiresAt:1700001800,serverNow:1700000011,revision:2,status:'submitted'};
+   globalThis.completed={session,questions:[],answers:[],result:{sessionId:body.sessionId,publicationId:body.publicationId,questionCount:2,answeredCount:2,correctCount:1,score:5,maxScore:10,reason:'manual',submittedAt:1700000011}};
+   data=globalThis.completed;
+  }else if(path==='/api/phase10/session'&&body.action==='review'&&globalThis.completed){
+   data={sessionId:body.sessionId,publicationId:body.publicationId,questionCount:2,offset:0,questions:[{number:1,text:'Local question',options:['One','Two','Three','Four'],chosenOption:0,correctOption:0,note:'Fixture explanation'},{number:2,text:'Second local question',options:['One','Two','Three','Four'],chosenOption:0,correctOption:1,note:''}]};
   }else throw Error('unexpected request');
   return new Response(JSON.stringify(data),{headers:{'content-type':'application/json'}});
  };
@@ -255,7 +261,10 @@ test('PR150 actual student catalog in both panels: 51 entries, dirty exam preser
   await load.click();await page.getByText('1 đề đang công bố',{exact:true}).waitFor();assert.equal(await next.count(),0);
   await page.getByRole('button',{name:'Toggle catalog'}).click();assert.equal(await start.count(),0);
   await load.click();await page.getByText('Trang đề 1 · 50 đề trên trang',{exact:true}).waitFor();assert.equal(await start.count(),50);assert.equal(await page.locator('.td3-original-catalog .td3-original-card').count(),50);
-  await assertCompactCards(page,'.td3-original-catalog .td3-original-card',300);assert.equal(await page.getByRole('button',{name:'Tải phiên của tôi',exact:true}).count(),0);
+  await assertCompactCards(page,'.td3-original-catalog .td3-original-card',300);
+  const realCss=await page.addStyleTag({content:readFileSync('src/index.css','utf8').replace('@import "tailwindcss";','')});
+  try{for(const width of [390,1280]){await page.setViewportSize({width,height:844});const geometry=await page.locator('.td3-original-workspace').evaluate(el=>({width:el.getBoundingClientRect().width,parent:el.parentElement.clientWidth,scroll:el.scrollWidth,client:el.clientWidth}));assert.ok(geometry.width>=Math.min(geometry.parent,1120)-2,JSON.stringify(geometry));assert.ok(geometry.scroll<=geometry.client+2,JSON.stringify(geometry));}}finally{await realCss.evaluate(el=>el.remove());await page.setViewportSize({width:1280,height:844});}
+assert.equal(await page.getByRole('button',{name:'Tải phiên của tôi',exact:true}).count(),0);
   await start.first().click();const form=page.getByRole('form',{name:'Thông tin thí sinh'}),begin=form.getByRole('button',{name:'Bắt đầu làm bài'});assert.equal(await begin.isDisabled(),true);await form.getByLabel('Họ và tên thí sinh').fill('Nguyễn Văn A');assert.equal(await begin.isDisabled(),true);await form.getByLabel('Đơn vị công tác').fill('Đơn vị thử nghiệm');assert.equal(await begin.isEnabled(),true);await begin.click();const radio=page.getByRole('radio').first();await radio.check();assert.equal(await save.isEnabled(),true);const questionNav=page.getByRole('complementary',{name:'Danh sách câu hỏi'});assert.equal(await questionNav.getByRole('button',{name:'Câu 1',exact:true}).getAttribute('aria-current'),'step');assert.equal(await questionNav.getByRole('button',{name:'Câu 1',exact:true}).getAttribute('data-answered'),'true');
   assert.equal(await page.getByRole('radio').count(),4);await questionNav.getByRole('button',{name:'Câu 2',exact:true}).click();await page.getByText('2. Second local question',{exact:true}).waitFor();assert.equal(await radio.isChecked(),false);await radio.check();assert.equal(await questionNav.getByRole('button',{name:'Câu 2',exact:true}).getAttribute('data-answered'),'true');await page.getByRole('button',{name:'Câu trước',exact:true}).click();await page.getByText('1. Local question',{exact:true}).waitFor();assert.equal(await radio.isChecked(),true);
   await page.getByRole('button',{name:'Change history tab'}).click();await page.getByRole('heading',{name:'Hồ Sơ & Lịch Sử'}).waitFor();assert.equal(await load.count(),0);assert.equal(await radio.isChecked(),true);assert.equal(await save.isEnabled(),true);
@@ -266,11 +275,17 @@ test('PR150 actual student catalog in both panels: 51 entries, dirty exam preser
   await page.evaluate(()=>globalThis.fail=false);await load.click();await page.getByText('Trang đề 1 · 50 đề trên trang',{exact:true}).waitFor();
   await page.getByRole('button',{name:'Toggle catalog'}).click();assert.equal(await start.count(),0);assert.equal(await radio.isChecked(),true);assert.equal(await save.isEnabled(),true);
   await page.getByRole('button',{name:'Toggle catalog'}).click();await load.click();await page.getByText('Trang đề 1 · 50 đề trên trang',{exact:true}).waitFor();
+  assert.equal(await page.getByRole('button',{name:'Xem lại bài thi',exact:true}).count(),0);
+  await page.getByRole('button',{name:'Nộp bài',exact:true}).click();await page.getByText('5.0/10',{exact:true}).waitFor();
+  await page.getByRole('button',{name:'Xem lại bài thi',exact:true}).click();const review=page.getByRole('region',{name:'Xem lại bài thi'});await review.waitFor();
+  assert.equal(await review.locator('.td3-review-heading [data-status=correct]').count(),1);assert.equal(await review.locator('.td3-review-heading [data-status=wrong]').count(),1);
+  assert.equal(await review.locator('.td3-review-option[data-status=correct]').count(),2);assert.equal(await review.locator('.td3-review-option[data-status=wrong]').count(),1);assert.equal(await page.getByRole('radio').count(),0);
+  await page.getByRole('button',{name:'Đóng xem lại',exact:true}).click();assert.equal(await review.count(),0);
   await page.getByRole('button',{name:'Catalog only'}).click();const read=page.getByRole('button',{name:'Tải đề thi đã công bố',exact:true});await read.click();await page.getByText('Trang đề 1 · 50 đề trên trang',{exact:true}).waitFor();assert.equal(await page.locator('article').count(),50);assert.equal(await start.count(),0);
   await next.click();await page.getByText('Trang đề 2 · 1 đề trên trang',{exact:true}).waitFor();assert.equal(await page.locator('article').count(),1);assert.equal(await next.isDisabled(),true);
   await page.getByRole('button',{name:'Switch account'}).click();assert.equal(await page.locator('article').count(),0);
   await read.click();await page.getByText('Catalog b 1',{exact:true}).waitFor();assert.equal(await next.isDisabled(),true);
-  const calls=await page.evaluate(()=>globalThis.calls);assert.deepEqual(calls[0].body,{action:'list'});assert.deepEqual(calls[1].body,{action:'catalog-page',cursor:null});assert.deepEqual(calls[3].body,{action:'catalog-page',cursor:{publishedAt:1700000000,publicationId:'p9_exam_'+(50).toString(16).padStart(32,'0')+':1'}});assert.equal(calls.filter(c=>c.path==='/api/phase10/session').length,1);assert.deepEqual(calls.find(c=>c.path==='/api/phase10/session').body,{action:'start',publicationId:'p9_exam_'+(1).toString(16).padStart(32,'0')+':1',candidateName:'Nguyễn Văn A',unitName:'Đơn vị thử nghiệm'});assert.equal(calls.at(-1).who,'b');assert.deepEqual(errors,[]);
+  const calls=await page.evaluate(()=>globalThis.calls);assert.deepEqual(calls[0].body,{action:'list'});assert.deepEqual(calls[1].body,{action:'catalog-page',cursor:null});assert.deepEqual(calls[3].body,{action:'catalog-page',cursor:{publishedAt:1700000000,publicationId:'p9_exam_'+(50).toString(16).padStart(32,'0')+':1'}});assert.deepEqual(calls.filter(c=>c.path==='/api/phase10/session').map(c=>c.body.action),['start','submit','review']);assert.deepEqual(calls.find(c=>c.path==='/api/phase10/session').body,{action:'start',publicationId:'p9_exam_'+(1).toString(16).padStart(32,'0')+':1',candidateName:'Nguyễn Văn A',unitName:'Đơn vị thử nghiệm'});assert.equal(calls.at(-1).who,'b');assert.deepEqual(errors,[]);
  }finally{await browser.close();}
 });
 

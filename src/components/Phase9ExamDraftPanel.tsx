@@ -1,3 +1,4 @@
+import {isCanonicalReleaseUiHost} from '../utils/releaseUiHost.mjs';
 import React from 'react';
 import {Phase9PublicationAdminPanel} from './Phase9ExamPublicationPanel';
 import type {User} from 'firebase/auth';
@@ -19,6 +20,7 @@ const explain=(code:string)=>({
  NOT_FOUND:'Không tìm thấy đề hoặc API chưa bật.',
 }[code]??'Không xác nhận được kết quả. Kiểm tra kết nối và phiên đăng nhập.');
 export function Phase9ExamDraftPanel({user,preview,manageEnabled=false,publicationEnabled=false,policyEnabled=false,publicationHistoryEnabled=false,publicationLookupEnabled=false}:{user:User,preview:ExamPreview|null,manageEnabled?:boolean,publicationEnabled?:boolean,policyEnabled?:boolean,publicationHistoryEnabled?:boolean,publicationLookupEnabled?:boolean}){
+ const officialUi=typeof window!=='undefined'&&isCanonicalReleaseUiHost(window.location.hostname);
  const {auth,send}=useOwnerPanelContext();
  const [list,setList]=React.useState<ExamSummary[]|null>(null);
  const [detail,setDetail]=React.useState<SavedExam|ManagedExam|null>(null);
@@ -88,7 +90,7 @@ export function Phase9ExamDraftPanel({user,preview,manageEnabled=false,publicati
  };
  const create=()=>{
   if(!preview||preview===savedPreview||checkCopy||pending.current||lock.current||auth.currentUser!==user)return;
-  if(!window.confirm('Lưu bản xem trước này thành đề nháp DEMO độc lập trên D1? Chưa xuất bản.'))return;
+  if(!window.confirm(officialUi?'Lưu bản xem trước thành đề nháp? Chưa công bố.':'Lưu bản xem trước này thành đề nháp DEMO độc lập trên D1? Chưa xuất bản.'))return;
   let body:ExamCreate|null=null;try{body=prepareExamCreate(preview);}catch{/* random generator unavailable */}
   if(!body){setNotice('Không tạo được yêu cầu lưu hợp lệ. Không gửi dữ liệu.');return;}
   const next={body,preview};pending.current=next;setIntent(next);void run(body,next);
@@ -110,9 +112,9 @@ export function Phase9ExamDraftPanel({user,preview,manageEnabled=false,publicati
  const pages=Math.max(1,Math.ceil(filtered.length/10)),detailPages=Math.max(1,Math.ceil((detail?.questions.length??0)/20));
  if(auth.currentUser!==user)return null;
  return <section className="space-y-3 rounded-lg border border-[#BDD7C5] bg-white p-3 text-sm" aria-label="Phase 9C - lưu trữ đề thi tập trung">
-  <h3 className="font-semibold">Lưu trữ đề thi tập trung — DEMO</h3>
+  <h3 className="font-semibold">{officialUi?'Lưu trữ đề thi':'Lưu trữ đề thi tập trung — DEMO'}</h3>
   <p>Chỉ Admin. Đề nháp là bản sao độc lập, chưa cho học viên làm bài. Tối đa 100 đề nháp. Không tự đồng bộ.</p>
-  <p className="text-xs">Nếu mất kết nối khi lưu, hãy thử lại cùng mã đề. Nếu rời màn hình, bỏ xác nhận DEMO hoặc tải lại trang, trạng thái chờ sẽ mất; hãy tải danh sách để kiểm tra trước khi tạo đề khác.</p>
+  <p className="text-xs">Nếu mất kết nối khi lưu, hãy thử lại cùng mã đề. Nếu rời màn hình, bỏ xác nhận hoặc tải lại trang, trạng thái chờ sẽ mất; hãy tải danh sách để kiểm tra trước khi tạo đề khác.</p>
   {preview?<div className="space-y-1 rounded border p-2"><p className="font-semibold break-words">{preview.title}</p><p>{preview.questions.length} câu · {preview.minutes} phút · nguồn V{preview.sourceVersion}</p><button type="button" className={btn} disabled={busy||!!intent||!!checkCopy||preview===savedPreview} onClick={create}>Lưu đề thi lên D1</button>{preview===savedPreview&&<p>Yêu cầu của bản xem trước này đã kết thúc. Tạo bản xem trước mới nếu muốn lưu đề khác.</p>}</div>:<p>Cần bản xem trước từ ngân hàng đã lưu để tạo đề mới. Vẫn có thể tải các đề đã lưu.</p>}
   {intent&&<div className="space-y-2 rounded border p-2"><p className="font-semibold">Yêu cầu lưu đang chờ xác nhận</p><p className="break-all">{intent.body.examId}</p><p className="break-words">{intent.body.title} · nguồn V{intent.body.sourceVersion}</p><button type="button" className={btn} disabled={busy} onClick={retry}>Thử lại cùng mã đề</button></div>}
   {checkCopy&&<p className="break-all">Cần đối chiếu mã bản sao {checkCopy} bằng cách tải danh sách trước khi tạo đề khác.</p>}

@@ -6,6 +6,7 @@ import { MainTab, UserAccount } from '../types';
 interface NavbarProps {
   polished?: boolean;
   honorAdminOnly?: boolean;
+  hideCloudTools?: boolean;
   currentUser: UserAccount;
   activeTab: MainTab;
   cloudConnected: boolean;
@@ -21,6 +22,7 @@ const EASE_SMOOTH = [0.16, 1, 0.3, 1] as const;
 export const Navbar: React.FC<NavbarProps> = ({
   polished=false,
   honorAdminOnly=false,
+  hideCloudTools=false,
   currentUser,
   activeTab,
   cloudConnected,
@@ -115,7 +117,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           <span className="hidden lg:inline text-xs text-[#4B5B50] whitespace-nowrap">
             {currentUser.username}
           </span>
-          <motion.button
+          {!hideCloudTools&&<motion.button
             type="button"
             whileHover={{ y: -0.5 }}
             whileTap={{ scale: 0.96 }}
@@ -132,7 +134,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             <span className="hidden sm:inline">
               {legacyFirestorePaused ? 'Dữ liệu D1' : cloudConnected ? 'Đã lưu đám mây' : 'Lưu đám mây'}
             </span>
-          </motion.button>
+          </motion.button>}
           <motion.button
             type="button"
             whileHover={{ y: -0.5 }}

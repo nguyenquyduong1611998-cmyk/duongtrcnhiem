@@ -375,12 +375,12 @@ test('retained cutover lock or checkpoint prevents legacy fallback at all 15 act
  'PHASE9_QUESTION_BANK_DRAFT_ENABLED','PHASE9_EXAM_DRAFT_ENABLED','PHASE9_EXAM_MANAGE_ENABLED','PHASE9_EXAM_PUBLICATION_ENABLED',
  'PHASE10_EXAM_SESSION_ENABLED','PHASE10_EXAM_SUBMISSION_ENABLED','PHASE10_ADMIN_RESULTS_ENABLED','PHASE10_EXAM_POLICY_ENABLED'
  ].map(k=>[k,'true']));
- async function lockedFixture(){
+ async function lockedFixture(initialChanged=now-100){
   const sqlite=new DatabaseSync(':memory:');
   sqlite.exec('PRAGMA foreign_keys=ON');
   for(const p of ['d1-staging-schema','d1-phase2-staging-accounts','d1-phase4-synthetic-graded-quiz','d1-phase5-preview-additive-schema','d1-phase6-timed-sessions-draft','d1-phase6d-timed-submissions-draft','d1-phase8b-preview-google-admin-roles','d1-phase8b-preview-google-admin-invites','d1-phase8b-preview-owner-nominations','d1-phase9b-question-bank-draft','d1-phase9c-exam-drafts','d1-phase9c-exam-management','d1-phase9c-exam-publication','d1-phase10a-exam-sessions','d1-phase10b-exam-results','d1-phase10d-exam-policy'])
    sqlite.exec(readFileSync('serverless/'+p+'.sql','utf8'));
-  sqlite.function('unixepoch',()=>now-100);
+  sqlite.function('unixepoch',()=>initialChanged);
   sqlite.exec(readFileSync('serverless/d1-phase12b-preview-owner-authority.sql','utf8'));
   sqlite.function('unixepoch',()=>Math.floor(Date.now()/1000));
   let wrong=0,business=0,writes=0;
@@ -408,7 +408,7 @@ test('retained cutover lock or checkpoint prevents legacy fallback at all 15 act
    const hash=Buffer.from(await crypto.subtle.digest('SHA-256',bytes)).toString('hex');
    return [epoch,uid,changed,hash].join(':');
   };
-  env.PHASE8B_OWNER_CUTOVER_CHECKPOINT=await checkpoint(ADMIN_UID,1,now-100,[]);
+  env.PHASE8B_OWNER_CUTOVER_CHECKPOINT=await checkpoint(ADMIN_UID,1,initialChanged,[]);
   const call=(path,jwt,body,over={},host=HOST)=>handlers.find(x=>x.path===path).handler({
     request:request(jwt,body,'https://'+host+'/'+path.replace(/^functions\//,'').replace(/\.js$/,'')),env:{...env,...over}
   });
@@ -1453,5 +1453,37 @@ test('PR163 bounded Reader latency accepts 3.2s but aborts hung OAuth; no grant 
   assert.deepEqual(await denied.json(),{error:'ADMIN_AUTH_REQUIRED'});
   assert.equal(lookupCalls.length,1);assert.equal(lookupCalls[0].init.signal.aborted,true);
   assert.deepEqual(f.snapshot(),before);assert.equal(f.counts().wrong,0);
+ }finally{lookupMock=null;f.sqlite.close();}
+});
+
+
+test('canonical ordinary Owner remains authorized beyond five minutes, refreshes proof, retains revocation and transfer freshness',async()=>{
+ const changed=now-100000,f=await lockedFixture(changed);try{
+  f.sqlite.exec(readFileSync('serverless/d1-phase12b-managed-demo-directory.sql','utf8'));
+  const {PHASE4_PINNED_STAGING_HOST:canonical,ownerSessionMaxAge}=await import('../functions/_shared/phase4-host-guard.mjs');
+  const {createHash}=await import('node:crypto');
+  const checkpoint=[1,ADMIN_UID,changed,createHash('sha256').update(JSON.stringify(['preview-owner-cutover-checkpoint-v1',PROJECT_ID,canonical,ADMIN_UID,1,changed,[]])).digest('hex')].join(':');
+  const config={AUTH_DB:f.env.AUTH_DB_PREVIEW,AUTH_DB_PREVIEW:undefined,PHASE4_STAGING_HOSTNAME:canonical,PHASE4_PREVIEW_HOST_OPT_IN:undefined,PHASE4_RELEASE_HOST_OPT_IN:'true',PHASE8B_OWNER_CUTOVER_CHECKPOINT:checkpoint,PHASE12B_OWNER_CHECKPOINT_FLOOR:checkpoint,PHASE12_MANAGED_DEMO_ENABLED:'true',PHASE12_MANAGED_DEMO_CONFIG:'{"mode":"directory"}'};
+  const username='test_hv_'+'a'.repeat(12),uid='student_'+'a'.repeat(32);
+  f.sqlite.prepare('INSERT INTO demo_students(username,firebase_uid,password_salt,password_hash,active,created_at,credential_version,managed_email) VALUES(?,?,?,?,0,?,1,?)').run(username,uid,'firebase-password-v1','firebase-password-v1',now,'managed@example.invalid');
+  const owner=(over={})=>f.account(ADMIN_UID,{validSince:String(changed-1),...over});
+  const call=async(path,jwt,body,over={})=>{owner(over);return f.call(path,jwt,body,config,canonical);};
+  for(const age of [601,3600,23*3600]){
+   const jwt=await token(ADMIN_UID,{auth_time:now-age});
+   assert.equal((await call(roleRoute,jwt,{action:'inspect-locked-role'})).status,200);
+   const issued=await call(phase7Route,jwt,{action:'issue-locked-owner-proof'});assert.equal(issued.status,200);const {proof,expiresAt}=await issued.json();assert.ok(expiresAt>now&&expiresAt<=Math.floor(Date.now()/1000)+120);
+   const list=await call(demoRoute135,jwt,{action:'list',proof});assert.equal(list.status,200);assert.equal((await list.json()).accounts[0].username,username);
+   assert.equal((await call(bankRoute,jwt,{action:'load',proof})).status,200);
+   assert.equal((await call(demoRoute135,jwt,{action:'list',proof},{disabled:true})).status,403);
+   assert.equal((await call(demoRoute135,jwt,{action:'list',proof},{validSince:String(now-age+1)})).status,403);
+   const before=f.snapshot();
+   assert.equal((await call(nominationRoute,jwt,{action:'prepare-transfer',nominationId:'a'.repeat(32),operationId:'b'.repeat(32),proof})).status,403);assert.deepEqual(f.snapshot(),before);
+   owner();assert.equal((await f.call(phase7Route,jwt,{action:'issue-locked-owner-proof'})).status,403);
+  }
+  const jwt=await token(ADMIN_UID,{auth_time:now-86401});assert.equal((await call(roleRoute,jwt,{action:'inspect-locked-role'})).status,403);assert.equal((await call(phase7Route,jwt,{action:'issue-locked-owner-proof'})).status,403);
+  const preTenure=await token(ADMIN_UID,{auth_time:changed-1});assert.equal((await call(roleRoute,preTenure,{action:'inspect-locked-role'})).status,403);
+  const expired=await token(ADMIN_UID,{auth_time:now-3600,iat:now-100,exp:now-1});assert.equal((await call(roleRoute,expired,{action:'inspect-locked-role'})).status,403);
+  assert.equal(ownerSessionMaxAge(new Request('https://'+canonical),{...f.env,...config}),86400);
+  assert.equal(ownerSessionMaxAge(new Request('https://'+HOST),f.env),300);
  }finally{lookupMock=null;f.sqlite.close();}
 });

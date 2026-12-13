@@ -3,12 +3,13 @@ const paths={demo:'/api/auth/admin/demo',unit:'/api/auth/admin/unit-accounts'};
 const exact=(x,keys)=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).sort().join(',')===keys;
 const name=(kind,x)=>typeof x==='string'&&(kind==='demo'?/^test_hv_[a-f0-9]{12}$/:/^test_unit_[a-f0-9]{12}$/).test(x);
 const version=(kind,x)=>Number.isSafeInteger(x)&&x>=(kind==='demo'?0:1)&&x<=2147483647;
+export const validCustomStudentPassword=x=>typeof x==='string'&&x.length>=12&&x.length<=128&&x===x.trim()&&!/[\u0000-\u0020\u007f-\u009f]/u.test(x);
 const password=x=>typeof x==='string'&&/^[A-Za-z0-9_-]{24}$/.test(x);
 const stamp=x=>Number.isSafeInteger(x)&&x>0&&x<=253402300799;
 const bad=()=>{throw Error('BAD_RESPONSE');};
 /** @typedef {'demo'|'unit'} AccountKind */
 /** @typedef {{username:string,active:boolean,version:number,createdAt:number,managed:boolean,hasExamData:boolean,resetRequired:boolean}} AccountRow */
-/** @typedef {{action:'list'|'create'}|{action:'lock'|'unlock'|'reset-password'|'delete',username:string,expectedVersion:number}} AccountAction */
+/** @typedef {{action:'list'|'create'}|{action:'create-custom',password:string}|{action:'lock'|'unlock'|'reset-password'|'delete',username:string,expectedVersion:number}} AccountAction */
 /** @typedef {{username:string,password:string,kind:AccountKind}} Credential */
 function row(kind,x){
  if(!name(kind,x?.username)||typeof x.active!=='boolean'||!stamp(x.createdAt))return bad();
@@ -29,6 +30,9 @@ export function decodeOwnerAccounts(kind,x){
 /** @param {AccountKind} kind @param {AccountAction} body @param {any} x @returns {Credential|null} */
 export function decodeOwnerAccountReceipt(kind,body,x){
  if(!Object.hasOwn(paths,kind)||x?.mode!=='synthetic-only')return bad();
+ if(body.action==='create-custom'){
+  if(kind!=='demo'||!exact(x,'credentialVersion,mode,role,username')||!name(kind,x.username)||x.role!=='student'||x.credentialVersion!==1)return bad();return null;
+ }
  if(body.action==='create'){
   if(kind==='unit'){
    if(!exact(x,'account,mode'))return bad();
@@ -56,8 +60,9 @@ export function decodeOwnerAccountReceipt(kind,body,x){
 export async function requestOwnerAccounts({kind,body,getToken,isCurrent,signal,send}){
  const check=()=>{if(!isCurrent()||signal.aborted)throw Error('SESSION_CHANGED');};
  check();
- if(!Object.hasOwn(paths,kind)||typeof send!=='function'||!body||!['list','create','lock','unlock','reset-password','delete'].includes(body.action))throw Error('INVALID_REQUEST');
- if(body.action==='list'||body.action==='create'){if(!exact(body,'action'))throw Error('INVALID_REQUEST');}
+ if(!Object.hasOwn(paths,kind)||typeof send!=='function'||!body||!['list','create','create-custom','lock','unlock','reset-password','delete'].includes(body.action))throw Error('INVALID_REQUEST');
+ if(body.action==='create-custom'){if(kind!=='demo'||!exact(body,'action,password')||!validCustomStudentPassword(body.password))throw Error('INVALID_REQUEST');}
+ else if(body.action==='list'||body.action==='create'){if(!exact(body,'action'))throw Error('INVALID_REQUEST');}
  else if(!exact(body,'action,expectedVersion,username')||!name(kind,body.username)||!version(kind,body.expectedVersion)||body.expectedVersion>=2147483647)throw Error('INVALID_REQUEST');
  const token=await getToken();check();if(typeof token!=='string'||!token||token.length>8192)throw Error('SESSION_CHANGED');
  const r=await send(paths[kind],{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+token},body:JSON.stringify(body),cache:'no-store',credentials:'same-origin',redirect:'error',signal});check();

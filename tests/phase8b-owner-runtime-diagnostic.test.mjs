@@ -1385,7 +1385,7 @@ test('release managed student directory retains lock/unlock and fails closed on 
    }
    if(url==='https://identitytoolkit.googleapis.com/v1/projects/'+PROJECT_ID+'/accounts'){
     assert.equal(init.headers.authorization,'Bearer provisioner-token');assert.equal(init.redirect,'manual');
-    created=JSON.parse(init.body);assert.deepEqual(Object.keys(created).sort(),['email','localId','password']);assert.match(created.localId,/^student_[a-f0-9]{32}$/);assert.match(created.email,/^test_hv_[a-f0-9]{12}@example\.invalid$/);assert.match(created.password,/^[A-Za-z0-9_-]{24}$/);
+    created=JSON.parse(init.body);assert.deepEqual(Object.keys(created).sort(),['email','localId','password']);assert.match(created.localId,/^student_[a-f0-9]{32}$/);assert.match(created.email,/^test_hv_[a-f0-9]{12}@example\.invalid$/);assert.ok(/^[A-Za-z0-9_-]{24}$/.test(created.password)||created.password==='Fixture!Password123');
     providerCalls++;if(createError)return new Response(JSON.stringify({error:createError}),{status:400,headers:{'content-type':'application/json'}});return jsonResponse({localId:created.localId});
    }
    if(url==='https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key='+apiKey){
@@ -1413,6 +1413,9 @@ test('release managed student directory retains lock/unlock and fails closed on 
    const login=(await import('../functions/api/auth/student/login.js')).onRequestPost;
    const logged=await login({request:request(null,{username:receipt.username,password:receipt.password},'https://'+canonical+'/api/auth/student/login'),env:{...f.env,...configured}});
    assert.equal(logged.status,200);assert.equal((await logged.json()).account.username,receipt.username);
+   f.account(ADMIN_UID);const badCustom=await f.call(demoRoute135,root,{action:'create-custom',password:'short',proof},configured,canonical);assert.equal(badCustom.status,400);
+   f.account(ADMIN_UID);const chosen=await f.call(demoRoute135,root,{action:'create-custom',password:'Fixture!Password123',proof},configured,canonical);assert.equal(chosen.status,201);const customReceipt=await chosen.json();assert.equal(created.password,'Fixture!Password123');assert.equal(Object.hasOwn(customReceipt,'password'),false);assert.equal(decodeOwnerAccountReceipt('demo',{action:'create-custom',password:'Fixture!Password123'},customReceipt),null);
+   const customLogin=await login({request:request(null,{username:customReceipt.username,password:'Fixture!Password123'},'https://'+canonical+'/api/auth/student/login'),env:{...f.env,...configured}});assert.equal(customLogin.status,200);
   }finally{globalThis.fetch=ordinaryFetch;}
 
  }finally{lookupMock=null;f.sqlite.close();}

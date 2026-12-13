@@ -2,7 +2,7 @@ import {isCanonicalReleaseUiHost} from '../utils/releaseUiHost.mjs';
 import {useContext,useEffect,useRef,useState} from 'react';
 import type {User} from 'firebase/auth';
 import {OwnerPanelContext} from '../utils/phase12bOwnerPanelContext';
-import {requestOwnerAccounts,decodeOwnerAccounts,decodeOwnerAccountReceipt} from '../utils/phase12bOwnerAccountsClient.mjs';
+import {requestOwnerAccounts,decodeOwnerAccounts,decodeOwnerAccountReceipt,validCustomStudentPassword} from '../utils/phase12bOwnerAccountsClient.mjs';
 import type {AccountKind,AccountRow,AccountAction,Credential} from '../utils/phase12bOwnerAccountsClient.mjs';
 const btn='rounded border px-3 py-2 text-xs font-semibold disabled:opacity-40';
 export function Phase12bOwnerAccountsPanel({user}:{user:User}){
@@ -10,21 +10,23 @@ export function Phase12bOwnerAccountsPanel({user}:{user:User}){
  const release=typeof window!=='undefined'&&isCanonicalReleaseUiHost(window.location.hostname);
  const [kind,setKind]=useState<AccountKind>('demo'),[rows,setRows]=useState<AccountRow[]|null>(null),[truncated,setTruncated]=useState(false);
  const [receipt,setReceipt]=useState<Credential|null>(null),[reveal,setReveal]=useState(false),[busy,setBusy]=useState(false),[notice,setNotice]=useState('');
+ const [customOpen,setCustomOpen]=useState(false),[customPassword,setCustomPassword]=useState(''),[confirmPassword,setConfirmPassword]=useState('');
+ const clearCustom=()=>{setCustomOpen(false);setCustomPassword('');setConfirmPassword('');};
  const lock=useRef<AbortController|null>(null),alive=useRef(false);
  const current=()=>!!context&&context.isCurrent()&&context.auth.currentUser===user&&alive.current;
  const clearReceipt=()=>{setReceipt(null);setReveal(false);};
  useEffect(()=>{
-  alive.current=true;setRows(null);clearReceipt();setNotice('');setBusy(false);setTruncated(false);
-  const clear=()=>{clearReceipt();};
+  alive.current=true;setRows(null);clearReceipt();clearCustom();setNotice('');setBusy(false);setTruncated(false);
+  const clear=()=>{clearReceipt();clearCustom();};
   const hidden=()=>{if(document.visibilityState==='hidden')clear();};
   window.addEventListener('pagehide',clear);window.addEventListener('offline',clear);document.addEventListener('visibilitychange',hidden);
   return()=>{alive.current=false;lock.current?.abort();lock.current=null;window.removeEventListener('pagehide',clear);window.removeEventListener('offline',clear);document.removeEventListener('visibilitychange',hidden);};
  },[user,context]);
  useEffect(()=>{if(!receipt)return;const t=window.setTimeout(clearReceipt,30000);return()=>window.clearTimeout(t);},[receipt]);
  const run=async(body:AccountAction)=>{
-  if(!context||!current()||lock.current||release&&(kind!=='demo'||!['list','create','lock','unlock'].includes(body.action)))return;
+  if(!context||!current()||lock.current||release&&(kind!=='demo'||!['list','create','create-custom','lock','unlock'].includes(body.action)))return;
   if(body.action!=='list'&&rows===null)return;
-  const ac=new AbortController();lock.current=ac;setBusy(true);clearReceipt();setRows(null);setTruncated(false);setNotice('');
+  const ac=new AbortController();lock.current=ac;setBusy(true);clearReceipt();clearCustom();setRows(null);setTruncated(false);setNotice('');
   const timer=window.setTimeout(()=>ac.abort(),30000);
   const active=()=>current()&&lock.current===ac&&!ac.signal.aborted;
   try{
@@ -35,7 +37,7 @@ export function Phase12bOwnerAccountsPanel({user}:{user:User}){
    }else{
     const credential=decodeOwnerAccountReceipt(kind,body,data);
     if(credential&&document.visibilityState==='visible')setReceipt(credential);
-    setNotice('Máy chủ đã xác nhận thao tác. Tải lại danh sách trước khi thực hiện thao tác khác.'+(credential&&document.visibilityState!=='visible'?' Mật khẩu không được hiển thị vì trang đang ẩn.':''));
+    setNotice((body.action==='create-custom'?'Đã cấp tài khoản '+data.username+'. ':'')+'Máy chủ đã xác nhận thao tác. Tải lại danh sách trước khi thực hiện thao tác khác.'+(credential&&document.visibilityState!=='visible'?' Mật khẩu không được hiển thị vì trang đang ẩn.':''));
    }
   }catch(e){
    if(current()&&lock.current===ac)setNotice(e instanceof Error&&/^OWNER_LIST_RETRY_(PROOF|DIRECTORY)$/.test(e.message)?'Chưa tải được danh sách. Quyền Owner vẫn được xác minh; hãy tải lại. Mã kiểm tra: '+e.message+'.':e instanceof Error&&e.message==='MANAGED_CREATE_PROVIDER_FAILED'?'Firebase chưa xác nhận tạo tài khoản. Kiểm tra quyền cấp tài khoản của service account; không tự gửi lại.':e instanceof Error&&e.message==='ACCOUNT_CONFLICT'?'Tài khoản hoặc quyền đã thay đổi, hoặc thao tác bị bảo vệ. Tải lại danh sách.':'Chưa xác nhận được kết quả. Không tự gửi lại; xác minh và tải danh sách D1 trước khi quyết định thao tác tiếp.');
@@ -53,8 +55,9 @@ export function Phase12bOwnerAccountsPanel({user}:{user:User}){
   {!release&&<label className="block">Nhóm tài khoản <select className="rounded border p-2" value={kind} disabled={busy} onChange={e=>{if(lock.current)return;setKind(e.target.value==='unit'?'unit':'demo');setRows(null);setTruncated(false);clearReceipt();setNotice('');}}><option value="demo">DEMO học viên</option><option value="unit">test_unit_ thử nghiệm D1</option></select></label>}
   <div className="flex flex-wrap gap-2">
    <button type="button" className={btn} disabled={busy} onClick={()=>void run({action:'list'})}>Tải danh sách</button>
-   <button type="button" className={btn} disabled={busy||rows===null||truncated} onClick={()=>{if(window.confirm(release?'Cấp một tài khoản học viên mới?':'Tạo một tài khoản giả '+(kind==='demo'?'DEMO':'test_unit_ chưa thể đăng nhập')+'?'))void run({action:'create'});}}>{release?'Cấp tài khoản học viên':'Tạo tài khoản giả'}</button>
+   <button type="button" className={btn} disabled={busy||rows===null||truncated} onClick={()=>{if(release){setCustomOpen(true);return;}if(window.confirm('Tạo một tài khoản giả '+(kind==='demo'?'DEMO':'test_unit_ chưa thể đăng nhập')+'?'))void run({action:'create'});}}>{release?'Cấp tài khoản học viên':'Tạo tài khoản giả'}</button>
   </div>
+  {release&&customOpen&&<div className="space-y-3 rounded border p-3" role="group" aria-label="Cấp tài khoản học viên"><p className="font-semibold">Chọn cách cấp mật khẩu</p><button type="button" className={btn} disabled={busy} onClick={()=>void run({action:'create'})}>Tạo mật khẩu ngẫu nhiên</button><label className="block">Mật khẩu tự đặt (12–128 ký tự, không có khoảng trắng)<input type="password" autoComplete="new-password" className="block w-full rounded border p-2" value={customPassword} onChange={e=>setCustomPassword(e.target.value)} maxLength={128}/></label><label className="block">Nhập lại mật khẩu<input type="password" autoComplete="new-password" className="block w-full rounded border p-2" value={confirmPassword} onChange={e=>setConfirmPassword(e.target.value)} maxLength={128}/></label><div className="flex gap-2"><button type="button" className={btn} disabled={busy||!validCustomStudentPassword(customPassword)||customPassword!==confirmPassword} onClick={()=>void run({action:'create-custom',password:customPassword})}>Cấp tài khoản với mật khẩu này</button><button type="button" className={btn} onClick={clearCustom}>Hủy</button></div></div>}
   <p role="status">{busy?'Đang xác minh và gửi yêu cầu…':notice}</p>
   {receipt&&<div className="space-y-2 rounded border p-2">
    <p>Mật khẩu {receipt.kind==='unit'?'tạm (chưa đăng nhập được)':release?'học viên':'DEMO'} · {receipt.username}</p>

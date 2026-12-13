@@ -147,7 +147,8 @@ export async function mutateOwnerFencedDemoAccount(db,data,fence,locked=false,re
 // Provider creation precedes the fenced D1 transaction; failed/uncertain requests
 // never expose a password or create an active D1 account. An orphaned Firebase
 // identity is possible and must be reconciled by the operator, never auto-retried.
-export async function provisionManagedStudent(env){
+export const validManagedStudentPassword=x=>typeof x==='string'&&x.length>=12&&x.length<=128&&x===x.trim()&&!/[\u0000-\u0020\u007f-\u009f]/u.test(x);
+export async function provisionManagedStudent(env,chosenPassword){
  let stage='config';
  let reported=false;
  const deny=(status=0,code='UNCLASSIFIED')=>{if(!reported){reported=true;console.warn('MANAGED_CREATE_DENIED',stage,status,code);}return null;};
@@ -163,7 +164,8 @@ export async function provisionManagedStudent(env){
  };
  const key=env?.PHASE12_MANAGED_DEMO_API_KEY;
  if(env?.FIREBASE_PROJECT_ID!==PROJECT_ID||typeof key!=='string'||! /^[A-Za-z0-9_-]{20,100}$/.test(key))return deny();
- const username='test_hv_'+crypto.randomUUID().replaceAll('-','').slice(0,12),uid='student_'+crypto.randomUUID().replaceAll('-',''),email=username+'@example.invalid',password=randomPassword();
+ if(chosenPassword!==undefined&&!validManagedStudentPassword(chosenPassword))return deny();
+ const username='test_hv_'+crypto.randomUUID().replaceAll('-','').slice(0,12),uid='student_'+crypto.randomUUID().replaceAll('-',''),email=username+'@example.invalid',password=chosenPassword??randomPassword();
  const tokenUrl='https://oauth2.googleapis.com/token',now=Math.floor(Date.now()/1000);
  const ac=new AbortController(),timer=setTimeout(()=>ac.abort(),10000);
  const read=async(url,init)=>{
@@ -192,9 +194,9 @@ export async function provisionManagedStudent(env){
   return {username,uid,email,password};
  }catch{return deny();}finally{clearTimeout(timer);ac.abort();}
 }
-export async function commitManagedStudent(db,account,fence){
+export async function commitManagedStudent(db,account,fence,custom=false){
  const args=ownerDraftFenceBindings(fence);
- if(!args||!account||!name.test(account.username)||!/^student_[a-f0-9]{32}$/.test(account.uid)||account.email!==account.username+'@example.invalid'||! /^[A-Za-z0-9_-]{24}$/.test(account.password)||typeof db.batch!=='function')return ownerReadDenied();
+ if(!args||!account||!name.test(account.username)||!/^student_[a-f0-9]{32}$/.test(account.uid)||account.email!==account.username+'@example.invalid'||!(custom?validManagedStudentPassword(account.password):/^[A-Za-z0-9_-]{24}$/.test(account.password))||typeof db.batch!=='function')return ownerReadDenied();
  const result=await db.batch([
   db.prepare(`INSERT INTO demo_students(username,firebase_uid,password_salt,password_hash,kdf_iterations,active,created_at,credential_version,managed_email)
    SELECT ?,?,?,?,310000,0,unixepoch(),1,? WHERE ${OWNER_FENCE}`).bind(account.username,account.uid,MANAGED_PASSWORD_MARKER,MANAGED_PASSWORD_MARKER,account.email,...args),
@@ -202,5 +204,5 @@ export async function commitManagedStudent(db,account,fence){
   db.prepare(`SELECT CASE WHEN changes()=1 AND ${OWNER_FENCE} THEN 1 ELSE json('') END AS activated`).bind(...args)
  ]);
  if(!Array.isArray(result)||result.length!==3||result.some(r=>r?.success!==true)||result[0].meta?.changes!==1||result[1].meta?.changes!==1||result[2].results?.[0]?.activated!==1)throw Error('MANAGED_CREATE_UNCONFIRMED');
- return json({mode:'synthetic-only',username:account.username,password:account.password,role:'student',credentialVersion:1},201);
+ return json({mode:'synthetic-only',username:account.username,...(custom?{}:{password:account.password}),role:'student',credentialVersion:1},201);
 }

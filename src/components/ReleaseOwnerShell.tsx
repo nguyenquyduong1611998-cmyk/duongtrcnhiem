@@ -45,7 +45,7 @@ function OwnerTopics({user}:{user:User}){
   <p>Danh sách đề thi từ máy chủ. Owner quản lý và công bố đề trong mục Quản Trị.</p>
   <button className={btn} disabled={busy} onClick={()=>load(null)}>Tải đề đã công bố</button>
   <p role="status">{busy?'Đang tải…':notice}</p>
-  {data&&<><div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">{data.publications.filter(p=>p.withdrawnAt===null).map(p=><article key={p.publicationId} className="td3-student-entry td3-original-card rounded-xl border border-[#DDE3DC] bg-white p-6"><p className="text-xs text-[#64756A] mb-2.5">{p.questionCount} câu hỏi · {p.minutes} phút</p><h3 className="text-lg font-bold break-words">{p.title}</h3><p className="mt-6 pt-4 border-t border-[#EDF1EC] text-xs text-[#64756A]">Thang điểm 10</p></article>)}</div>
+  {data&&<><div className="td3-original-catalog grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">{data.publications.filter(p=>p.withdrawnAt===null).map(p=><article key={p.publicationId} className="td3-student-entry td3-original-card rounded-xl border border-[#DDE3DC] bg-white p-6"><p className="text-xs text-[#64756A]">{p.questionCount} câu hỏi · {p.minutes} phút</p><h3 className="text-lg font-bold break-words">{p.title}</h3><p className="pt-3 border-t border-[#EDF1EC] text-xs text-[#64756A]">Thang điểm 10 · Đã công bố</p></article>)}</div>
   {!data.publications.some(p=>p.withdrawnAt===null)&&<p>Không có đề đang công bố trên trang này.</p>}
   {paged&&<button className={btn} disabled={busy||!data.nextCursor} onClick={()=>{if(data.nextCursor)load(data.nextCursor);}}>Trang sau đề</button>}</>}
  </section>;

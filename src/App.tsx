@@ -1565,7 +1565,7 @@ const handleCompleteAttempt = (newAttempt: QuizAttempt) => {
 
             <footer className="border-t border-[#DDE3DC] bg-white py-4 px-6">
               <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[#64756A]">
-                <span>Tin Học Số Lữ Đoàn Tên Lửa 490 · Tiểu Đoàn 3</span>
+                <span>Tin Học Số Lữ Đoàn Tên Lửa 490 · Tiểu Đoàn Tên Lửa 3</span>
                 <span>Tích cực, chủ động, tiến bộ toàn diện</span>
               </div>
             </footer>

@@ -133,7 +133,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onChangeSynth
               <Shield className="w-5 h-5" />
             </motion.div>
             <span className="font-display text-lg sm:text-xl font-bold tracking-wide text-white whitespace-nowrap drop-shadow-sm">
-              TIỂU ĐOÀN 3
+              TIỂU ĐOÀN TÊN LỬA 3
             </span>
           </div>
 
@@ -341,7 +341,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onChangeSynth
       </main>
 
       <footer className="py-4 text-center text-xs text-[#C5D4CA] border-t border-white/15 bg-[#132B1C]/90">
-        Tin Học Số Lữ Đoàn Tên Lửa 490 · Tiểu Đoàn 3
+        Tin Học Số Lữ Đoàn Tên Lửa 490 · Tiểu Đoàn Tên Lửa 3
       </footer>
     </div>
   );

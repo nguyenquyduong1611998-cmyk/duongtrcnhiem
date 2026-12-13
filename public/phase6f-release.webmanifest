@@ -1,8 +1,8 @@
 {
   "id": "/phase6f-release",
-  "name": "Tiểu đoàn 3",
-  "short_name": "Tiểu đoàn 3",
-  "description": "Ứng dụng thi nội bộ Tiểu đoàn 3.",
+  "name": "Tiểu đoàn tên lửa 3",
+  "short_name": "Tiểu đoàn tên lửa 3",
+  "description": "Ứng dụng thi nội bộ Tiểu đoàn tên lửa 3.",
   "lang": "vi",
   "dir": "ltr",
   "start_url": "/",

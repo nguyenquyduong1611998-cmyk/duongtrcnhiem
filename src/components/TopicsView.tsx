@@ -77,7 +77,7 @@ export const TopicsView: React.FC<TopicsViewProps> = ({ topics, onStartTopic }) 
                 </h3>
 
                 <p className="text-sm text-[#4B5B50] leading-relaxed line-clamp-3">
-                  {topic.description || 'Chuyên đề trắc nghiệm kiến thức quân nhân Tiểu đoàn 3.'}
+                  {topic.description || 'Chuyên đề trắc nghiệm kiến thức quân nhân Tiểu đoàn tên lửa 3.'}
                 </p>
               </div>
 

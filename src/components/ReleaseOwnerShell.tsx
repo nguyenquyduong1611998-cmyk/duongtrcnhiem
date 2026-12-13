@@ -41,11 +41,11 @@ function OwnerTopics({user}:{user:User}){
   return paged?decodePublicationHistoryPage(raw,cursor):{publications:decodeAdminPublications(raw),nextCursor:null};
  });
  return <section className="space-y-4" aria-label="Mục Chuyên Đề">
-  <h2 className="text-2xl font-bold">Mục Chuyên Đề</h2>
+  <div className="border-b border-[#DDE3DC] pb-5"><p className="text-xs font-semibold tracking-wider uppercase text-[#8C6516] mb-1">Ngân hàng chuyên đề huấn luyện</p><h2 className="text-2xl sm:text-3xl font-bold text-[#152019] tracking-tight">Mục Chuyên Đề Ôn Luyện &amp; Kiểm Tra</h2></div>
   <p>Danh sách đề thi từ máy chủ. Owner quản lý và công bố đề trong mục Quản Trị.</p>
   <button className={btn} disabled={busy} onClick={()=>load(null)}>Tải đề đã công bố</button>
   <p role="status">{busy?'Đang tải…':notice}</p>
-  {data&&<><div className="grid gap-3 sm:grid-cols-2">{data.publications.filter(p=>p.withdrawnAt===null).map(p=><article key={p.publicationId} className="td3-student-entry rounded-xl border bg-white p-4"><h3 className="font-bold">{p.title}</h3><p>{p.questionCount} câu · {p.minutes} phút</p></article>)}</div>
+  {data&&<><div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">{data.publications.filter(p=>p.withdrawnAt===null).map(p=><article key={p.publicationId} className="td3-student-entry rounded-xl border border-[#DDE3DC] bg-white p-6"><p className="text-xs text-[#64756A] mb-2.5">{p.questionCount} câu hỏi · {p.minutes} phút</p><h3 className="text-lg font-bold break-words">{p.title}</h3><p className="mt-6 pt-4 border-t border-[#EDF1EC] text-xs text-[#64756A]">Thang điểm 10</p></article>)}</div>
   {!data.publications.some(p=>p.withdrawnAt===null)&&<p>Không có đề đang công bố trên trang này.</p>}
   {paged&&<button className={btn} disabled={busy||!data.nextCursor} onClick={()=>{if(data.nextCursor)load(data.nextCursor);}}>Trang sau đề</button>}</>}
  </section>;
@@ -72,7 +72,7 @@ export function ReleaseOwnerShell({user,children,onLogout,theme,onToggleTheme,no
  // It is not stored in App's legacy account directory and grants no API access.
  const account:UserAccount={id:user.uid,username:'Owner',password:'',fullName:'Owner',defaultUnit:'',role:'admin',active:true,createdAt:'',updatedAt:''};
  if(!isCurrent())return null;
- return <div className="td3-phase11 td3-shell min-h-screen flex flex-col bg-[#F4F6F4] text-[#152019]" data-td3-theme={theme} aria-label="Ứng dụng Tiểu đoàn 3">
+ return <div className="td3-phase11 td3-shell min-h-screen flex flex-col bg-[#F4F6F4] text-[#152019]" data-td3-theme={theme} aria-label="Ứng dụng Tiểu đoàn tên lửa 3">
   <Navbar polished currentUser={account} activeTab={tab} cloudConnected legacyFirestorePaused adminAccessAllowed onSelectTab={setTab} onOpenCloudStorage={()=>setTab('admin')} onLogout={onLogout}/>
   {theme&&onToggleTheme&&<Phase11ThemeToggle theme={theme} onToggle={onToggleTheme}/>}
   <main className="td3-main flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 py-8">
@@ -83,6 +83,6 @@ export function ReleaseOwnerShell({user,children,onLogout,theme,onToggleTheme,no
    <div hidden={tab!=='honor'} style={tab!=='honor'?{display:'none'}:undefined}><OwnerHonor user={user} account={account}/></div>
    <div hidden={tab!=='admin'} style={tab!=='admin'?{display:'none'}:undefined}>{children}</div>
   </main>
-  <footer className="border-t border-[#DDE3DC] bg-white py-4 px-4"><div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[#64756A]"><span>Tin Học Số Lữ Đoàn Tên Lửa 490 · Tiểu Đoàn 3</span><span>Tích cực, chủ động, tiến bộ toàn diện</span></div></footer>
+  <footer className="border-t border-[#DDE3DC] bg-white py-4 px-4"><div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[#64756A]"><span>Tin Học Số Lữ Đoàn Tên Lửa 490 · Tiểu Đoàn Tên Lửa 3</span><span>Tích cực, chủ động, tiến bộ toàn diện</span></div></footer>
  </div>;
 }

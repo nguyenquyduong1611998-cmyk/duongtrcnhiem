@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {gradeSessionAnswers,validCandidateField} from '../functions/_shared/phase10-exam-session.mjs';
-import {decodeSessionView,decodeSessionList,requestPhase10Session} from '../src/utils/phase10ExamSessionClient.mjs';
+import {decodeSessionView,decodeSessionList,requestPhase10Session,decodeStudentHonor} from '../src/utils/phase10ExamSessionClient.mjs';
 test('server grading uses canonical answer index through both permutations; null is incorrect',()=>{
  const q=[{correctIndex:2},{correctIndex:0},{correctIndex:3}],m=[[2,3,0,1,2],[0,1,2,3,0],[1,2,1,3,0]];
  assert.deepEqual(gradeSessionAnswers(q,m,[0,1,3]),{answered:3,correct:3,scoreTenths:100});
@@ -35,3 +35,5 @@ test('submission transport and independent UI gate; expiry read only',async()=>{
 test('candidate identity validates normalized required text',()=>{for(const x of [null,undefined,'',' ','\t',' A','A ','A\nB','a'.repeat(121),'e\u0301'])assert.equal(validCandidateField(x),false);for(const x of ['Nguyễn Văn A','Đơn vị 1','A'])assert.equal(validCandidateField(x),true);});
 
 test('session identity is optional for old sessions, strict and paired for new sessions',()=>{const withIdentity={...view,session:{...session,candidateName:'Nguyễn Văn A',unitName:'Đơn vị A'}};assert.deepEqual(decodeSessionView(withIdentity,publicationId),withIdentity);for(const patch of [{candidateName:'A'},{unitName:'B'},{candidateName:' ',unitName:'B'},{candidateName:'A',unitName:''}])assert.throws(()=>decodeSessionView({...view,session:{...session,...patch}},publicationId),/BAD_RESPONSE/);});
+
+test('student honor projection rejects private fields and malformed scores',()=>{const row={candidateName:'Nguyễn Văn A',unitName:'Đơn vị A',title:'Đề thi',questionCount:2,correctCount:1,score:5,startedAt:1000,submittedAt:1020};assert.deepEqual(decodeStudentHonor({rows:[row]}),[row]);for(const patch of [{username:'private'},{sessionId:'private'},{answers:[]},{score:10},{candidateName:''}])assert.throws(()=>decodeStudentHonor({rows:[{...row,...patch}]}),/BAD_RESPONSE/);});

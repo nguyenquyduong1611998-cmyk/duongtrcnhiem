@@ -51,7 +51,7 @@ export async function requestPhase10Session({getToken,isCurrent,body,signal,send
  if(typeof token!=='string'||!token||token.length>8192)throw Error('SESSION_CHANGED');
  const r=await send('/api/phase10/session',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+token},body:JSON.stringify(body),credentials:'same-origin',cache:'no-store',redirect:'error',signal});check();
  if(r.redirected||!(r.headers.get('content-type')||'').toLowerCase().startsWith('application/json'))return bad();
- const raw=await r.text();check();if(new TextEncoder().encode(raw).byteLength>655360)return bad();
+ const raw=await r.text();check();if(new TextEncoder().encode(raw).byteLength>(body?.action==='honor-list'?4194304:655360))return bad();
  let data;try{data=JSON.parse(raw);}catch{return bad();}
  if(!r.ok){const code=exact(data,'error')?data.error:null;if(r.status===409&&['PROGRESS_CONFLICT','PROGRESS_LIMIT','DEADLINE_EXPIRED','SESSION_LIMIT_REACHED','SESSION_SUBMITTED'].includes(code))throw Error(code);if(r.status===404)throw Error('NOT_FOUND');if(r.status===401)throw Error('UNAUTHORIZED');throw Error('REQUEST_FAILED');}
  return data;
@@ -74,4 +74,15 @@ export function decodeSessionPage(x,cursor=null){
  const next=x.nextCursor;
  if(next!==null&&(!cursorOK(next)||sessions.length!==50||next.sessionId!==previous?.sessionId||next.startedAt!==previous?.startedAt))return bad();
  return {sessions,nextCursor:next};
+}
+
+/** @typedef {{candidateName:string,unitName:string,title:string,questionCount:number,correctCount:number,score:number,startedAt:number,submittedAt:number}} HonorRow */
+/** @param {any} x @returns {HonorRow[]} */
+export function decodeStudentHonor(x){
+ const field=v=>typeof v==='string'&&v.length>=1&&v.length<=120&&v===v.trim().normalize('NFC')&&!/[\u0000-\u001f\u007f-\u009f]/u.test(v);
+ if(!exact(x,'rows')||!Array.isArray(x.rows)||x.rows.length>2000)return bad();
+ for(const r of x.rows){
+  if(!exact(r,'candidateName,correctCount,questionCount,score,startedAt,submittedAt,title,unitName')||!field(r.candidateName)||!field(r.unitName)||!field(r.title)||!Number.isInteger(r.questionCount)||r.questionCount<1||r.questionCount>500||!Number.isInteger(r.correctCount)||r.correctCount<0||r.correctCount>r.questionCount||r.score!==Math.round(r.correctCount*100/r.questionCount)/10||!stamp(r.startedAt)||!stamp(r.submittedAt)||r.submittedAt<r.startedAt||r.submittedAt-r.startedAt>14400)return bad();
+ }
+ return x.rows;
 }

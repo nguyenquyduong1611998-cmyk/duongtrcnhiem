@@ -106,6 +106,19 @@ export async function handlePhase10Session(db,identity,data,enabled=false,requir
  const uid=identity?.firebase_uid,ver=identity?.credential_version;
  if(!uidOK(uid)||!Number.isInteger(ver)||ver<0||ver>2147483647)return denied();
  const installed=await hasResults(db);if(enabled&&!installed)return failSafe();
+ if(exact(data,'action')&&data.action==='honor-list'){
+  if(!requireCandidate||!enabled)return missing();
+  if(!await authorized(db,uid,ver))return denied();
+  // Shared completed results only; no account, session identifiers, answer or mapping data.
+  const records=await db.prepare('SELECT s.candidate_name,s.unit_name,p.title,s.question_count,s.started_at,r.correct_count,r.score_tenths,r.submitted_at FROM phase10_exam_results r JOIN phase10_exam_sessions s ON s.session_id=r.session_id JOIN phase9_exam_publications p ON p.publication_id=s.publication_id WHERE s.candidate_name IS NOT NULL AND s.unit_name IS NOT NULL AND '+fence+' ORDER BY r.submitted_at DESC,s.session_id ASC LIMIT 2001').bind(uid,ver).all();
+  if(!await authorized(db,uid,ver))return denied();
+  if(records?.success!==true||!Array.isArray(records.results)||records.results.length>2000)return failSafe();
+  const rows=records.results.map(x=>{
+   if(!validCandidateField(x.candidate_name)||!validCandidateField(x.unit_name)||typeof x.title!=='string'||x.title.length<1||x.title.length>120||!Number.isInteger(x.question_count)||x.question_count<1||x.question_count>500||!Number.isInteger(x.correct_count)||x.correct_count<0||x.correct_count>x.question_count||x.score_tenths!==Math.round(x.correct_count*100/x.question_count)||!int(x.started_at)||!int(x.submitted_at)||x.submitted_at<x.started_at||x.submitted_at-x.started_at>14400)throw Error('HONOR_ROW_INVALID');
+   return {candidateName:x.candidate_name,unitName:x.unit_name,title:x.title,questionCount:x.question_count,correctCount:x.correct_count,score:x.score_tenths/10,startedAt:x.started_at,submittedAt:x.submitted_at};
+  });
+  return json({rows});
+ }
  if(exact(data,'action')&&data.action==='list'){
   const r=await db.prepare('SELECT s.session_id,s.publication_id,s.question_count,s.started_at,s.expires_at,s.progress_revision,p.title,p.minutes,unixepoch() AS now'+(requireCandidate?',s.candidate_name,s.unit_name':'')+' FROM phase10_exam_sessions s JOIN phase9_exam_publications p ON p.publication_id=s.publication_id WHERE s.student_uid=? AND '+fence+' ORDER BY s.started_at DESC,s.session_id LIMIT 101').bind(uid,uid,ver).all();
   if(r?.success!==true||!Array.isArray(r.results)||r.results.length>100)return failSafe();

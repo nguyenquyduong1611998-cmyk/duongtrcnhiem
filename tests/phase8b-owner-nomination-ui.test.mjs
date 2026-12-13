@@ -433,14 +433,16 @@ test('PR164 Admin entry refuses Observer, unlocked, stale, non-JSON or denied re
 test('Production management renders verification only within active Owner session; separate candidate link',()=>{
  const login=read('src/components/LoginScreen.tsx'),workspace=read('src/components/Phase12bOwnerWorkspace.tsx'),admin=read('src/components/Phase12bOwnerAdminPanel.tsx');
  assert.match(login,/releaseManagement=ownerWorkspace&&typeof window!==/);
- assert.match(login,/\(!releaseManagement\|\|managementView\)&&ownerWorkspace&&<Phase12bOwnerWorkspace/);
- assert.match(workspace,/if\(release\)return candidateOnly\?<Phase12bCandidateConsentPanel disabled=\{disabled\}\/>:<Phase12bOwnerAdminPanel disabled=\{disabled\} ownerPresentation=\{ownerPresentation\}\/>;/);
+ assert.match(login,/managementView=releaseManagement&&candidateOnly/);
+ assert.match(login,/\{ownerWorkspace&&<Phase12bOwnerWorkspace/);
+ assert.doesNotMatch(login,/setManagementOpen|Đăng nhập quản trị viên/);
+ assert.match(workspace,/if\(release\)return candidateOnly\?<Phase12bCandidateConsentPanel disabled=\{disabled\}\/>:<Phase12bOwnerAdminPanel disabled=\{disabled\} ownerPresentation=\{ownerPresentation\} onStartGoogle=\{onStartGoogle\}\/>;/);
  assert.doesNotMatch(workspace,/<details/);
  assert.match(admin,/\{session&&session.context.isCurrent\(\)&&<OwnerPanelContext.Provider/);
  assert.ok(admin.indexOf('aria-label="Xác minh Owner / Observer"')>admin.indexOf('const adminContent='));
  assert.match(admin,/const adminContent=session&&session.context.isCurrent\(\)/);
  assert.match(admin,/if\(session&&session.context.isCurrent\(\)\)return createPortal/);
- assert.match(admin,/if\(release\)\{[\s\S]*?<ReleaseOwnerShell[\s\S]*?Đăng nhập bằng Google/);
+ assert.match(admin,/if\(release\)\{[\s\S]*?<ReleaseOwnerShell[\s\S]*?Đăng nhập Google Admin/);
  assert.match(admin,/signInWithPopup\(r.secondary,provider\)/);
  assert.match(admin,/createOwnerAdminTransport\(/);
  assert.match(admin,/\?candidate=1/);

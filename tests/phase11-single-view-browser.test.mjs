@@ -210,7 +210,7 @@ test('PR150 actual student catalog in both panels: 51 entries, dirty exam preser
  import {Phase9StudentCatalogPanel} from './src/components/Phase9ExamPublicationPanel';
  import {auth} from '../firebase';
  const users=['a','b'].map(uid=>({uid,getIdToken:async()=>uid}));auth.currentUser=users[0];
- const row=(i,who)=>({publicationId:'p9_exam_'+i.toString(16).padStart(32,'0')+':1',title:'Catalog '+who+' '+i,minutes:30,publishedAt:1700000000,questionCount:1});
+ const row=(i,who)=>({publicationId:'p9_exam_'+i.toString(16).padStart(32,'0')+':1',title:'Catalog '+who+' '+i,minutes:30,publishedAt:1700000000,questionCount:2});
  const cursor=p=>({publishedAt:p.publishedAt,publicationId:p.publicationId});
  globalThis.calls=[];globalThis.fail=false;window.confirm=()=>true;
  globalThis.fetch=async(path,init)=>{
@@ -225,7 +225,7 @@ test('PR150 actual student catalog in both panels: 51 entries, dirty exam preser
     if(globalThis.fail)data.publications=[{...row(1,who),withdrawnAt:null}];
    }else throw Error('unexpected catalog action');
   }else if(path==='/api/phase10/session'&&body.action==='start'){
-   data={session:{sessionId:'p10_session_'+'a'.repeat(32),publicationId:body.publicationId,title:'Active fixture',questionCount:1,startedAt:1700000000,expiresAt:1700001800,serverNow:1700000010,revision:1,status:'active'},questions:[{text:'Local question',options:['One','Two','Three','Four']}],answers:[null],result:null};
+   data={session:{sessionId:'p10_session_'+'a'.repeat(32),publicationId:body.publicationId,title:'Active fixture',questionCount:2,startedAt:1700000000,expiresAt:1700001800,serverNow:1700000010,revision:1,status:'active'},questions:[{text:'Local question',options:['One','Two','Three','Four']},{text:'Second local question',options:['One','Two','Three','Four']}],answers:[null,null],result:null};
   }else throw Error('unexpected request');
   return new Response(JSON.stringify(data),{headers:{'content-type':'application/json'}});
  };
@@ -236,11 +236,12 @@ test('PR150 actual student catalog in both panels: 51 entries, dirty exam preser
  try{
   const page=await browser.newPage({viewport:{width:390,height:844}}),errors=[];page.on('pageerror',e=>errors.push(e.message));await page.route('**/*',r=>r.abort());
   await page.setContent('<div id="root"></div>');await page.addScriptTag({content:outputFiles[0].text});
-  const load=page.getByRole('button',{name:'Tải đề đã công bố',exact:true}),next=page.getByRole('button',{name:'Trang sau đề',exact:true}),first=page.getByRole('button',{name:'Trang đầu đề',exact:true}),start=page.getByRole('button',{name:'Bắt đầu / mở phiên DEMO',exact:true}),save=page.getByRole('button',{name:'Lưu tiến độ',exact:true});
+  const load=page.getByRole('button',{name:'Tải đề đã công bố',exact:true}),next=page.getByRole('button',{name:'Trang sau đề',exact:true}),first=page.getByRole('button',{name:'Trang đầu đề',exact:true}),start=page.getByRole('button',{name:'Vào làm bài',exact:true}),save=page.getByRole('button',{name:'Lưu tiến độ',exact:true});
   await load.click();await page.getByText('1 đề đang công bố',{exact:true}).waitFor();assert.equal(await next.count(),0);
   await page.getByRole('button',{name:'Toggle catalog'}).click();assert.equal(await start.count(),0);
-  await load.click();await page.getByText('Trang đề 1 · 50 đề trên trang',{exact:true}).waitFor();assert.equal(await start.count(),50);
-  await start.first().click();const radio=page.getByRole('radio').first();await radio.check();assert.equal(await save.isEnabled(),true);
+  await load.click();await page.getByText('Trang đề 1 · 50 đề trên trang',{exact:true}).waitFor();assert.equal(await start.count(),50);assert.equal(await page.locator('.td3-original-catalog .td3-original-card').count(),50);assert.equal(await page.getByRole('button',{name:'Tải phiên của tôi',exact:true}).count(),0);
+  await start.first().click();const form=page.getByRole('form',{name:'Thông tin thí sinh'}),begin=form.getByRole('button',{name:'Bắt đầu làm bài'});assert.equal(await begin.isDisabled(),true);await form.getByLabel('Họ và tên thí sinh').fill('Nguyễn Văn A');assert.equal(await begin.isDisabled(),true);await form.getByLabel('Đơn vị công tác').fill('Đơn vị thử nghiệm');assert.equal(await begin.isEnabled(),true);await begin.click();const radio=page.getByRole('radio').first();await radio.check();assert.equal(await save.isEnabled(),true);const questionNav=page.getByRole('complementary',{name:'Danh sách câu hỏi'});assert.equal(await questionNav.getByRole('button',{name:'Câu 1',exact:true}).getAttribute('aria-current'),'step');assert.equal(await questionNav.getByRole('button',{name:'Câu 1',exact:true}).getAttribute('data-answered'),'true');
+  assert.equal(await page.getByRole('radio').count(),4);await questionNav.getByRole('button',{name:'Câu 2',exact:true}).click();await page.getByText('2. Second local question',{exact:true}).waitFor();assert.equal(await radio.isChecked(),false);await radio.check();assert.equal(await questionNav.getByRole('button',{name:'Câu 2',exact:true}).getAttribute('data-answered'),'true');await page.getByRole('button',{name:'Câu trước',exact:true}).click();await page.getByText('1. Local question',{exact:true}).waitFor();assert.equal(await radio.isChecked(),true);
   await page.getByRole('button',{name:'Change history tab'}).click();await page.getByRole('heading',{name:'Hồ Sơ & Lịch Sử'}).waitFor();assert.equal(await load.count(),0);assert.equal(await radio.isChecked(),true);assert.equal(await save.isEnabled(),true);
   await page.getByRole('button',{name:'Change history tab'}).click();await load.waitFor();assert.equal(await radio.isChecked(),true);
   await next.click();await page.getByText('Trang đề 2 · 1 đề trên trang',{exact:true}).waitFor();assert.equal(await next.isDisabled(),true);assert.equal(await radio.isChecked(),true);assert.equal(await save.isEnabled(),true);
@@ -253,7 +254,7 @@ test('PR150 actual student catalog in both panels: 51 entries, dirty exam preser
   await next.click();await page.getByText('Trang đề 2 · 1 đề trên trang',{exact:true}).waitFor();assert.equal(await page.locator('article').count(),1);assert.equal(await next.isDisabled(),true);
   await page.getByRole('button',{name:'Switch account'}).click();assert.equal(await page.locator('article').count(),0);
   await read.click();await page.getByText('Catalog b 1',{exact:true}).waitFor();assert.equal(await next.isDisabled(),true);
-  const calls=await page.evaluate(()=>globalThis.calls);assert.deepEqual(calls[0].body,{action:'list'});assert.deepEqual(calls[1].body,{action:'catalog-page',cursor:null});assert.deepEqual(calls[3].body,{action:'catalog-page',cursor:{publishedAt:1700000000,publicationId:'p9_exam_'+(50).toString(16).padStart(32,'0')+':1'}});assert.equal(calls.filter(c=>c.path==='/api/phase10/session').length,1);assert.equal(calls.at(-1).who,'b');assert.deepEqual(errors,[]);
+  const calls=await page.evaluate(()=>globalThis.calls);assert.deepEqual(calls[0].body,{action:'list'});assert.deepEqual(calls[1].body,{action:'catalog-page',cursor:null});assert.deepEqual(calls[3].body,{action:'catalog-page',cursor:{publishedAt:1700000000,publicationId:'p9_exam_'+(50).toString(16).padStart(32,'0')+':1'}});assert.equal(calls.filter(c=>c.path==='/api/phase10/session').length,1);assert.deepEqual(calls.find(c=>c.path==='/api/phase10/session').body,{action:'start',publicationId:'p9_exam_'+(1).toString(16).padStart(32,'0')+':1',candidateName:'Nguyễn Văn A',unitName:'Đơn vị thử nghiệm'});assert.equal(calls.at(-1).who,'b');assert.deepEqual(errors,[]);
  }finally{await browser.close();}
 });
 
@@ -357,20 +358,20 @@ test('Production actual Preview Navbar, four Owner tabs, D1 data and verificatio
    const page=await browser.newPage({viewport:{width:390,height:844}}),errors=[];page.on('pageerror',e=>errors.push(e.message));
    await page.route('**/*',route=>route.request().url()===url?route.fulfill({contentType:'text/html',body:'<div id="root"></div>'}):route.abort());
    await page.goto(url);await page.addScriptTag({content:outputFiles[0].text});
-   const student=page.getByLabel('Tên đăng nhập',{exact:true}),password=page.locator('#login-password'),manage=page.getByRole('button',{name:'Đăng nhập quản trị viên',exact:true}),google=page.getByRole('button',{name:'Đăng nhập bằng Google',exact:true}),verification=page.getByText('Xác minh Owner / Observer',{exact:true}),invitation=page.getByRole('button',{name:'Nhận lời mời / đề cử nhiệm kỳ mới',exact:true}),back=page.getByRole('button',{name:'← Quay lại đăng nhập học viên',exact:true});
+   const student=page.getByLabel('Tên đăng nhập',{exact:true}),password=page.locator('#login-password'),manage=page.getByRole('button',{name:'Đăng nhập quản trị viên',exact:true}),google=page.getByRole('button',{name:'Đăng nhập Google Admin',exact:true}),verification=page.getByText('Xác minh Owner / Observer',{exact:true}),invitation=page.getByRole('button',{name:'Nhận lời mời / đề cử nhiệm kỳ mới',exact:true}),back=page.getByRole('button',{name:'← Quay lại đăng nhập học viên',exact:true});
    if(candidate){
     await invitation.waitFor();assert.equal(await google.count(),0);assert.equal(await verification.count(),0);assert.equal(await student.count(),0);
     await back.click();await student.waitFor();assert.equal(await invitation.count(),0);
    }else if(release){
-    await student.waitFor();assert.equal(await google.count(),0);assert.equal(await verification.count(),0);
-    await student.fill('synthetic');await password.fill('fake-password');await manage.click();
-    await google.waitFor();assert.equal(await student.count(),0);assert.equal(await verification.count(),0);assert.equal(await invitation.count(),0);
+    await student.waitFor();await google.waitFor();assert.equal(await manage.count(),0);assert.equal(await verification.count(),0);assert.equal(await back.count(),0);
+    await student.fill('synthetic');await password.fill('fake-password');
+    assert.equal(await invitation.count(),0);assert.equal(await page.getByRole('link',{name:'Bạn có lời mời quản trị?'}).getAttribute('href'),'?candidate=1');assert.equal(await page.getByRole('link',{name:'Bạn có đề cử tiếp nhận Owner?'}).getAttribute('href'),'?candidate=1');
     assert.equal(await page.locator('details').count(),0);
     assert.equal(await page.evaluate(()=>globalThis.roleRequests),0);
     await google.click();await page.getByText('Mã bước: ROLE.',{exact:false}).waitFor();assert.equal(await verification.count(),0);
     assert.equal(await page.getByRole('navigation',{name:'Điều hướng chính'}).count(),0);
     await page.evaluate(()=>{globalThis.allowOwner=true;globalThis.ownerAuthAgeMs=3600000;});await google.click();
-    const shell=page.getByLabel('Ứng dụng Tiểu đoàn 3',{exact:true});
+    const shell=page.getByLabel('Ứng dụng Tiểu đoàn tên lửa 3',{exact:true});
     await shell.waitFor({timeout:8000});assert.equal(await page.locator('dialog[open]').count(),0);
     assert.equal(await page.evaluate(()=>globalThis.roleRequests),2);
     const nav=shell.getByRole('navigation',{name:'Điều hướng chính',exact:true});
@@ -400,8 +401,8 @@ test('Production actual Preview Navbar, four Owner tabs, D1 data and verificatio
     await nav.getByRole('button',{name:'Quản Trị',exact:true}).click();assert.ok(await verification.isVisible());
     await shell.getByRole('button',{name:'Chế độ tối',exact:false}).click();assert.equal(await shell.getAttribute('data-td3-theme'),'dark');
     page.once('dialog',d=>d.accept());await shell.getByRole('button',{name:'Đăng xuất',exact:true}).click();assert.equal(await shell.count(),0);assert.equal(await verification.count(),0);
-    await back.click();await student.waitFor();assert.equal(await password.inputValue(),'');assert.equal(await google.count(),0);
-    await password.fill('synthetic-password');await page.getByRole('button',{name:'Đăng nhập học viên',exact:true}).click();
+    await student.waitFor();assert.equal(await password.inputValue(),'');assert.equal(await google.count(),1);
+    await password.fill('synthetic-password');await page.getByRole('button',{name:'Đăng nhập',exact:true}).click();
     assert.deepEqual(await page.evaluate(()=>globalThis.logins),[['synthetic','synthetic-password']]);
    }else{
     await student.waitFor();assert.equal(await manage.count(),0);assert.equal(await google.count(),0);

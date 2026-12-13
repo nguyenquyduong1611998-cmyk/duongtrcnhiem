@@ -32,6 +32,7 @@ import { Phase7PreviewPreflightPanel } from './components/Phase7PreviewPreflight
 import { CloudStorageModal } from './components/CloudStorageModal';
 import { HistoryView } from './components/HistoryView';
 import { HonorBoardView } from './components/HonorBoardView';
+import { ReleaseStudentHonor } from './components/ReleaseStudentHonor';
 import { LoginScreen } from './components/LoginScreen';
 import { loginWithStagingUsername, provisionDemoStudent, deleteDemoStudent, listPreviewDemoAccounts, changePreviewDemoAccountStatus, resetPreviewDemoAccountPassword, listSyntheticD1Accounts, createSyntheticD1Account, changeSyntheticD1AccountStatus, deleteSyntheticD1Account, resetSyntheticD1AccountPassword, verifySyntheticD1TemporaryPassword, changeSyntheticD1Password, SYNTHETIC_RESET_REQUIRED } from './utils/serverlessAuth';
 import { createDemoResultProbe, readDemoResultProbe, deleteDemoResultProbe, assertOtherDemoStudentDenied } from './utils/stagingResultProbe';
@@ -1310,7 +1311,7 @@ const handleCompleteAttempt = (newAttempt: QuizAttempt) => {
   const phase11Ui=isPhase11ShellUiEnabled(typeof window!=='undefined'?window.location.hostname:'',import.meta.env.VITE_PHASE11_SHELL_UI,IS_FIREBASE_STAGING);
   const phase11AdminUi=isPhase11AdminUiEnabled(typeof window!=='undefined'?window.location.hostname:'',import.meta.env.VITE_PHASE11_SHELL_UI,import.meta.env.VITE_PHASE11_ADMIN_UI,IS_FIREBASE_STAGING)&&activeTab==='admin'&&currentUser?.role==='admin'&&adminAccessAllowed&&legacyFirestorePaused;
   const releaseStudentShell=releaseUi&&currentUser?.role==='student'&&legacyFirestorePaused;
-  useEffect(()=>{if(releaseStudentShell&&(activeTab==='honor'||activeTab==='admin'))setActiveTab('topics');},[releaseStudentShell,activeTab]);
+  useEffect(()=>{if(releaseStudentShell&&activeTab==='admin')setActiveTab('topics');},[releaseStudentShell,activeTab]);
   const phase11StudentUi=isPhase11StudentUiEnabled(typeof window!=='undefined'?window.location.hostname:'',import.meta.env.VITE_PHASE11_SHELL_UI,import.meta.env.VITE_PHASE11_STUDENT_UI,IS_FIREBASE_STAGING)&&(activeTab==='topics'||releaseStudentShell)&&currentUser?.role==='student'&&legacyFirestorePaused;
   const themeEnabled=isPhase11DarkModeEnabled(typeof window!=='undefined'?window.location.hostname:'',import.meta.env.VITE_PHASE11_SHELL_UI,import.meta.env.VITE_PHASE11_DARK_MODE_UI,IS_FIREBASE_STAGING);
   const {theme,toggleTheme}=usePhase11Theme(themeEnabled);
@@ -1371,9 +1372,9 @@ const handleCompleteAttempt = (newAttempt: QuizAttempt) => {
               cloudConnected={cloudState.connected}
               legacyFirestorePaused={legacyFirestorePaused}
               adminAccessAllowed={adminAccessAllowed}
-              honorAdminOnly={releaseUi}
+              honorAdminOnly={releaseUi&&!releaseStudentShell}
               onSelectTab={(tab) => {
-                if(releaseStudentShell&&tab==='honor')return;
+                if(releaseStudentShell&&tab==='admin')return;
                 if (tab === 'admin' && !adminAccessAllowed) {
                   setShowCloudModal(true);
                   return;
@@ -1481,6 +1482,7 @@ const handleCompleteAttempt = (newAttempt: QuizAttempt) => {
                          ) && (
                            <Phase6ResultsPanel key={firebaseUser.uid} role="student" user={firebaseUser}/>
                          )}
+                      {releaseStudentShell && activeTab === 'honor' && firebaseUser && currentUser.id===firebaseUser.uid && <ReleaseStudentHonor key={firebaseUser.uid} user={firebaseUser} account={currentUser}/>}
                       {!legacyFirestorePaused && activeTab === 'honor' && (
                         <HonorBoardView
                           currentUser={currentUser}
@@ -1565,7 +1567,7 @@ const handleCompleteAttempt = (newAttempt: QuizAttempt) => {
 
             <footer className="border-t border-[#DDE3DC] bg-white py-4 px-6">
               <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[#64756A]">
-                <span>Tin Học Số Lữ Đoàn Tên Lửa 490 · Tiểu Đoàn 3</span>
+                <span>Tin Học Số Lữ Đoàn Tên Lửa 490 · Tiểu Đoàn Tên Lửa 3</span>
                 <span>Tích cực, chủ động, tiến bộ toàn diện</span>
               </div>
             </footer>

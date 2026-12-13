@@ -31,7 +31,7 @@ type Resources={app:FirebaseApp|null;secondary:Auth|null;abort:AbortController;l
 type Session={user:User;epoch:number;context:OwnerPanelContextValue};
 const lost='Phiên Owner đã đóng. Nếu vừa gửi thao tác ghi, kết quả có thể chưa xác định. Xác minh lại rồi đọc trạng thái D1 trước khi thao tác tiếp.';
 
-export function Phase12bOwnerAdminPanel({disabled,ownerPresentation}:{disabled:boolean;ownerPresentation?:ReleaseOwnerPresentation}){
+export function Phase12bOwnerAdminPanel({disabled,ownerPresentation,onStartGoogle}:{disabled:boolean;ownerPresentation?:ReleaseOwnerPresentation;onStartGoogle?:()=>void}){
  const dialog=useRef<HTMLDialogElement>(null),resources=useRef<Resources|null>(null),mounted=useRef(false),pending=useRef(false);
  const [session,setSession]=useState<Session|null>(null),[busy,setBusy]=useState(false),[notice,setNotice]=useState('');
  const closeResources=(r:Resources)=>{
@@ -58,6 +58,7 @@ export function Phase12bOwnerAdminPanel({disabled,ownerPresentation}:{disabled:b
  useLayoutEffect(()=>{onOpenChange?.(release&&!!session&&session.context.isCurrent());return()=>onOpenChange?.(false);},[release,session,onOpenChange]);
  const start=async()=>{
   if(disabled||pending.current||resources.current||!enabled()||needsPreviewSafariNow(IS_FIREBASE_STAGING)||navigator.onLine===false||(!release&&!dialog.current))return;
+  onStartGoogle?.();
   pending.current=true;setBusy(true);setSession(null);setNotice('');
   const r:Resources={app:null,secondary:null,abort:new AbortController(),live:true};resources.current=r;
   const original=primaryAuth.currentUser;
@@ -133,9 +134,10 @@ export function Phase12bOwnerAdminPanel({disabled,ownerPresentation}:{disabled:b
    <OwnerPanelContext.Provider value={session.context}>
     <ReleaseOwnerShell user={session.user} onLogout={close} theme={ownerPresentation?.theme} onToggleTheme={ownerPresentation?.onToggleTheme} notice={notice}>{adminContent}</ReleaseOwnerShell>
    </OwnerPanelContext.Provider>,document.body);
-  return <section className="mt-4 space-y-2">
-   <button type="button" disabled={disabled||busy} onClick={()=>void start()} className="w-full rounded-lg border px-3 py-2 text-sm font-semibold disabled:opacity-50">Đăng nhập bằng Google</button>
-   <p role="status" className="text-sm">{busy?'Đang xác minh Google…':notice}</p>
+  return <section className="mt-5 pt-4 border-t border-[#DDE3DC] space-y-2">
+   <button type="button" disabled={disabled||busy} onClick={()=>void start()} className="w-full py-2.5 px-4 border border-[#1F4D36] rounded-lg text-sm font-semibold text-[#1F4D36] disabled:opacity-50">Đăng nhập Google Admin</button>
+   <p className="text-xs text-[#526357] text-center">Chỉ dành cho Google Admin đã được máy chủ xác nhận.</p>
+   {(busy||notice)&&<p role="status" className="text-sm">{busy?'Đang xác minh Google…':notice}</p>}
   </section>;
  }
  return <section className="mt-4 border-t pt-3 space-y-2">

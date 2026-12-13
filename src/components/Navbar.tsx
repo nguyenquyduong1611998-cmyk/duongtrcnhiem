@@ -45,14 +45,14 @@ export const Navbar: React.FC<NavbarProps> = ({
           type="button"
           whileTap={{ scale: 0.97 }}
           onClick={() => onSelectTab('topics')}
-          aria-label="Tiểu đoàn 3 – Mục Chuyên Đề"
-          className="flex items-center gap-2.5 text-left whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none group"
+          aria-label="Tiểu đoàn tên lửa 3 – Mục Chuyên Đề"
+          className="flex items-center gap-2.5 text-left min-w-0 cursor-pointer focus-visible:outline-none group"
         >
           <div className="w-8 h-8 rounded-md bg-[#1F4D36] text-[#F5E1A4] flex items-center justify-center shrink-0 transition-transform duration-200 group-hover:scale-105">
             <Shield className="w-4 h-4" />
           </div>
-          <span className="font-display text-base sm:text-lg font-bold tracking-wide text-[#1F4D36] whitespace-nowrap">
-            TIỂU ĐOÀN 3
+          <span className="font-display text-sm sm:text-base lg:text-lg font-bold tracking-wide text-[#1F4D36] leading-tight">
+            TIỂU ĐOÀN TÊN LỬA 3
           </span>
         </motion.button>
 

@@ -378,7 +378,7 @@ test('retained cutover lock or checkpoint prevents legacy fallback at all 15 act
  async function lockedFixture(initialChanged=now-100){
   const sqlite=new DatabaseSync(':memory:');
   sqlite.exec('PRAGMA foreign_keys=ON');
-  for(const p of ['d1-staging-schema','d1-phase2-staging-accounts','d1-phase4-synthetic-graded-quiz','d1-phase5-preview-additive-schema','d1-phase6-timed-sessions-draft','d1-phase6d-timed-submissions-draft','d1-phase8b-preview-google-admin-roles','d1-phase8b-preview-google-admin-invites','d1-phase8b-preview-owner-nominations','d1-phase9b-question-bank-draft','d1-phase9c-exam-drafts','d1-phase9c-exam-management','d1-phase9c-exam-publication','d1-phase10a-exam-sessions','d1-phase10b-exam-results','d1-phase10d-exam-policy'])
+  for(const p of ['d1-staging-schema','d1-phase2-staging-accounts','d1-phase4-synthetic-graded-quiz','d1-phase5-preview-additive-schema','d1-phase6-timed-sessions-draft','d1-phase6d-timed-submissions-draft','d1-phase8b-preview-google-admin-roles','d1-phase8b-preview-google-admin-invites','d1-phase8b-preview-owner-nominations','d1-phase9b-question-bank-draft','d1-phase9c-exam-drafts','d1-phase9c-exam-management','d1-phase9c-exam-publication','d1-phase10a-exam-sessions','d1-phase10b-exam-results','d1-phase10d-exam-policy','d1-release-candidate-identity'])
    sqlite.exec(readFileSync('serverless/'+p+'.sql','utf8'));
   sqlite.function('unixepoch',()=>initialChanged);
   sqlite.exec(readFileSync('serverless/d1-phase12b-preview-owner-authority.sql','utf8'));

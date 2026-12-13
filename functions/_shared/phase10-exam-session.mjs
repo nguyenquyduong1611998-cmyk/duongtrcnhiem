@@ -50,7 +50,8 @@ const readPub=(db,id)=>db.prepare('SELECT * FROM phase9_exam_publications WHERE 
 const readSession=(db,uid,ver,id)=>db.prepare('SELECT s.*,p.title,p.minutes,unixepoch() AS now FROM phase10_exam_sessions s JOIN phase9_exam_publications p ON p.publication_id=s.publication_id WHERE s.student_uid=? AND s.publication_id=? AND '+fence).bind(uid,id,uid,ver).first();
 function meta(row){
  if(!row||!sidOK(row.session_id)||!pubOK(row.publication_id)||typeof row.title!=='string'||row.title.length<1||row.title.length>120||!Number.isInteger(row.question_count)||row.question_count<1||row.question_count>500||!Number.isInteger(row.minutes)||row.minutes<1||row.minutes>240||!int(row.started_at)||row.expires_at!==row.started_at+row.minutes*60||!int(row.now)||row.now<row.started_at||!revOK(row.progress_revision))throw Error('SESSION_CORRUPT');
- return {sessionId:row.session_id,publicationId:row.publication_id,title:row.title,questionCount:row.question_count,startedAt:row.started_at,expiresAt:row.expires_at,serverNow:row.now,revision:row.progress_revision,status:row.now>=row.expires_at?'expired':'active'};
+ if((row.candidate_name!=null||row.unit_name!=null)&&(!validCandidateField(row.candidate_name)||!validCandidateField(row.unit_name)))throw Error('SESSION_CORRUPT');
+ return {sessionId:row.session_id,publicationId:row.publication_id,title:row.title,questionCount:row.question_count,startedAt:row.started_at,expiresAt:row.expires_at,serverNow:row.now,revision:row.progress_revision,status:row.now>=row.expires_at?'expired':'active',...(row.candidate_name!=null?{candidateName:row.candidate_name,unitName:row.unit_name}:{})};
 }
 // New table is optional when PR102 is OFF; once installed, terminal lock also applies to old clients.
 const hasResults=async db=>!!await db.prepare("SELECT 1 AS ok FROM sqlite_master WHERE type='table' AND name='phase10_exam_results'").first();
@@ -100,12 +101,26 @@ async function response(db,row,uid,ver,enabled=false,installed=false){
  if(latest.status==='expired')return enabled?finish(db,current,uid,ver,null):json({session:latest,questions:[],answers:[]});
  return json({session:latest,questions:map.map(([i,...opts])=>({text:exam.questions[i].text,options:opts.map(o=>exam.questions[i].options[o])})),answers,...(enabled?{result:null}:{})});
 }
-export async function handlePhase10Session(db,identity,data,enabled=false){
+export const validCandidateField=x=>typeof x==='string'&&x.length>=1&&x.length<=120&&x===x.trim().normalize('NFC')&&!/[\u0000-\u001f\u007f-\u009f]/u.test(x);
+export async function handlePhase10Session(db,identity,data,enabled=false,requireCandidate=false){
  const uid=identity?.firebase_uid,ver=identity?.credential_version;
  if(!uidOK(uid)||!Number.isInteger(ver)||ver<0||ver>2147483647)return denied();
  const installed=await hasResults(db);if(enabled&&!installed)return failSafe();
+ if(exact(data,'action')&&data.action==='honor-list'){
+  if(!requireCandidate||!enabled)return missing();
+  if(!await authorized(db,uid,ver))return denied();
+  // Shared completed results only; no account, session identifiers, answer or mapping data.
+  const records=await db.prepare('SELECT s.candidate_name,s.unit_name,p.title,s.question_count,s.started_at,r.correct_count,r.score_tenths,r.submitted_at FROM phase10_exam_results r JOIN phase10_exam_sessions s ON s.session_id=r.session_id JOIN phase9_exam_publications p ON p.publication_id=s.publication_id WHERE s.candidate_name IS NOT NULL AND s.unit_name IS NOT NULL AND '+fence+' ORDER BY r.submitted_at DESC,s.session_id ASC LIMIT 2001').bind(uid,ver).all();
+  if(!await authorized(db,uid,ver))return denied();
+  if(records?.success!==true||!Array.isArray(records.results)||records.results.length>2000)return failSafe();
+  const rows=records.results.map(x=>{
+   if(!validCandidateField(x.candidate_name)||!validCandidateField(x.unit_name)||typeof x.title!=='string'||x.title.length<1||x.title.length>120||!Number.isInteger(x.question_count)||x.question_count<1||x.question_count>500||!Number.isInteger(x.correct_count)||x.correct_count<0||x.correct_count>x.question_count||x.score_tenths!==Math.round(x.correct_count*100/x.question_count)||!int(x.started_at)||!int(x.submitted_at)||x.submitted_at<x.started_at||x.submitted_at-x.started_at>14400)throw Error('HONOR_ROW_INVALID');
+   return {candidateName:x.candidate_name,unitName:x.unit_name,title:x.title,questionCount:x.question_count,correctCount:x.correct_count,score:x.score_tenths/10,startedAt:x.started_at,submittedAt:x.submitted_at};
+  });
+  return json({rows});
+ }
  if(exact(data,'action')&&data.action==='list'){
-  const r=await db.prepare('SELECT s.session_id,s.publication_id,s.question_count,s.started_at,s.expires_at,s.progress_revision,p.title,p.minutes,unixepoch() AS now FROM phase10_exam_sessions s JOIN phase9_exam_publications p ON p.publication_id=s.publication_id WHERE s.student_uid=? AND '+fence+' ORDER BY s.started_at DESC,s.session_id LIMIT 101').bind(uid,uid,ver).all();
+  const r=await db.prepare('SELECT s.session_id,s.publication_id,s.question_count,s.started_at,s.expires_at,s.progress_revision,p.title,p.minutes,unixepoch() AS now'+(requireCandidate?',s.candidate_name,s.unit_name':'')+' FROM phase10_exam_sessions s JOIN phase9_exam_publications p ON p.publication_id=s.publication_id WHERE s.student_uid=? AND '+fence+' ORDER BY s.started_at DESC,s.session_id LIMIT 101').bind(uid,uid,ver).all();
   if(r?.success!==true||!Array.isArray(r.results)||r.results.length>100)return failSafe();
   if(!await authorized(db,uid,ver))return denied();
   if(!installed)return json({sessions:r.results.map(meta)});
@@ -116,7 +131,7 @@ export async function handlePhase10Session(db,identity,data,enabled=false){
  }
  if(!pubOK(data?.publicationId))return invalid();
  const id=data.publicationId;
- const start=data.action==='start'&&exact(data,'action,publicationId');
+ const start=data.action==='start'&&(requireCandidate?exact(data,'action,candidateName,publicationId,unitName')&&validCandidateField(data.candidateName)&&validCandidateField(data.unitName):exact(data,'action,publicationId'));
  const read=data.action==='read'&&exact(data,'action,publicationId');
  const submit=enabled&&data.action==='submit'&&exact(data,'action,answers,publicationId,revision,sessionId')&&sidOK(data.sessionId)&&revOK(data.revision)&&Array.isArray(data.answers)&&data.answers.length>=1&&data.answers.length<=500&&answersOK(data.answers,data.answers.length);
  const save=data.action==='save'&&exact(data,'action,answers,publicationId,revision,sessionId')&&sidOK(data.sessionId)&&revOK(data.revision)&&Array.isArray(data.answers)&&data.answers.length>=1&&data.answers.length<=500&&answersOK(data.answers,data.answers.length);
@@ -131,7 +146,7 @@ export async function handlePhase10Session(db,identity,data,enabled=false){
   const policy=publicationPolicy(pub,exam.questions.length);
   const n=policy.count, mapping=JSON.stringify(buildSessionMapping(exam.questions.length,randomBelow,policy)), answers=JSON.stringify(Array(n).fill(null));
   const sid='p10_session_'+crypto.randomUUID().replaceAll('-','');
-  const r=await db.prepare('INSERT INTO phase10_exam_sessions(session_id,student_uid,publication_id,question_count,started_at,expires_at,mapping_json,answers_json) SELECT ?,?,publication_id,?,unixepoch(),unixepoch()+minutes*60,?,? FROM phase9_exam_publications WHERE publication_id=? AND withdrawn_at IS NULL AND '+fence+' AND (SELECT COUNT(*) FROM phase10_exam_sessions)<2000 ON CONFLICT(student_uid,publication_id) DO NOTHING').bind(sid,uid,n,mapping,answers,id,uid,ver).run();
+  const r=await db.prepare('INSERT INTO phase10_exam_sessions(session_id,student_uid,publication_id,question_count,started_at,expires_at,mapping_json,answers_json'+(requireCandidate?',candidate_name,unit_name':'')+') SELECT ?,?,publication_id,?,unixepoch(),unixepoch()+minutes*60,?,?'+(requireCandidate?',?,?':'')+' FROM phase9_exam_publications WHERE publication_id=? AND withdrawn_at IS NULL AND '+fence+' AND (SELECT COUNT(*) FROM phase10_exam_sessions)<2000 ON CONFLICT(student_uid,publication_id) DO NOTHING').bind(sid,uid,n,mapping,answers,...(requireCandidate?[data.candidateName,data.unitName]:[]),id,uid,ver).run();
   if(r?.success!==true||![0,1].includes(r.meta?.changes))return failSafe();
   row=await readSession(db,uid,ver,id);
   if(!row){
@@ -167,7 +182,7 @@ export async function handlePhase10Session(db,identity,data,enabled=false){
  * Caller must pass the same verified active student identity as the existing route.
  * The cursor is a position in this student's history, never an authorization token.
  */
-export async function handlePhase10SessionPage(db,identity,data){
+export async function handlePhase10SessionPage(db,identity,data,requireCandidate=false){
  const uid=identity?.firebase_uid,ver=identity?.credential_version;
  if(!uidOK(uid)||!Number.isInteger(ver)||ver<0||ver>2147483647)return denied();
  if(!exact(data,'action,cursor')||data.action!=='list-page')return invalid();
@@ -180,7 +195,7 @@ export async function handlePhase10SessionPage(db,identity,data){
   if(!own)return await authorized(db,uid,ver)?invalid():denied();
  }
  const after=c?' AND (s.started_at<? OR (s.started_at=? AND s.session_id>?))':'';
- const sql='SELECT s.session_id,s.publication_id,s.question_count,s.started_at,s.expires_at,s.progress_revision,p.title,p.minutes,unixepoch() AS now,r.session_id AS result_id FROM phase10_exam_sessions AS s INDEXED BY phase12c_student_history_idx JOIN phase9_exam_publications p ON p.publication_id=s.publication_id LEFT JOIN phase10_exam_results r ON r.session_id=s.session_id WHERE s.student_uid=? AND '+fence+after+' ORDER BY s.started_at DESC,s.session_id ASC LIMIT 51';
+ const sql='SELECT s.session_id,s.publication_id,s.question_count,s.started_at,s.expires_at,s.progress_revision,p.title,p.minutes,unixepoch() AS now,r.session_id AS result_id'+(requireCandidate?',s.candidate_name,s.unit_name':'')+' FROM phase10_exam_sessions AS s INDEXED BY phase12c_student_history_idx JOIN phase9_exam_publications p ON p.publication_id=s.publication_id LEFT JOIN phase10_exam_results r ON r.session_id=s.session_id WHERE s.student_uid=? AND '+fence+after+' ORDER BY s.started_at DESC,s.session_id ASC LIMIT 51';
  const r=await db.prepare(sql).bind(uid,uid,ver,...(c?[c.startedAt,c.startedAt,c.sessionId]:[])).all();
  if(r?.success!==true||!Array.isArray(r.results)||r.results.length>51)return failSafe();
  if(!await authorized(db,uid,ver))return denied();

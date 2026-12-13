@@ -5,14 +5,15 @@ const int=(x,a,b)=>Number.isSafeInteger(x)&&x>=a&&x<=b;
 const stamp=x=>int(x,1,253402300799);
 const bad=()=>{throw Error('BAD_RESPONSE');};
 /** @typedef {{answeredCount:number,correctCount:number,score:number,reason:'manual'|'expired',submittedAt:number}} Result */
-/** @typedef {{sessionId:string,publicationId:string,title:string,username:string|null,studentActive:boolean|null,withdrawn:boolean,questionCount:number,startedAt:number,expiresAt:number,status:'active'|'expired-pending'|'submitted',result:Result|null}} ReportRow */
+/** @typedef {{sessionId:string,publicationId:string,title:string,username:string|null,studentActive:boolean|null,withdrawn:boolean,questionCount:number,startedAt:number,expiresAt:number,status:'active'|'expired-pending'|'submitted',result:Result|null,candidateName?:string,unitName?:string}} ReportRow */
 /** @typedef {{serverNow:number,rows:ReportRow[]}} Report */
 /** @returns {Report} */
 export function decodeAdminResults(x){
  if(!exact(x,'rows,serverNow')||!stamp(x.serverNow)||!Array.isArray(x.rows)||x.rows.length>2000)return bad();
  const seen=new Set();
  for(const r of x.rows){
-  if(!exact(r,'expiresAt,publicationId,questionCount,result,sessionId,startedAt,status,studentActive,title,username,withdrawn')||typeof r.sessionId!=='string'||!/^p10_session_[0-9a-f]{32}$/.test(r.sessionId)||seen.has(r.sessionId)||typeof r.publicationId!=='string'||!/^p9_exam_[0-9a-f]{32}:[1-9][0-9]{0,9}$/.test(r.publicationId)||Number(r.publicationId.split(':')[1])>2147483647||typeof r.title!=='string'||r.title.length<1||r.title.length>120||r.title!==r.title.trim().normalize('NFC')||!(r.username===null&&r.studentActive===null||typeof r.username==='string'&&/^test_hv_[a-f0-9]{12}$/.test(r.username)&&typeof r.studentActive==='boolean')||typeof r.withdrawn!=='boolean'||!int(r.questionCount,1,500)||!stamp(r.startedAt)||!stamp(r.expiresAt)||r.startedAt>x.serverNow||!int(r.expiresAt-r.startedAt,60,14400)||(r.expiresAt-r.startedAt)%60!==0)return bad();
+  const field=v=>typeof v==='string'&&v.length>=1&&v.length<=120&&v===v.trim().normalize('NFC')&&!/[\u0000-\u001f\u007f-\u009f]/u.test(v);
+  if(!(exact(r,'expiresAt,publicationId,questionCount,result,sessionId,startedAt,status,studentActive,title,username,withdrawn')||exact(r,'candidateName,expiresAt,publicationId,questionCount,result,sessionId,startedAt,status,studentActive,title,unitName,username,withdrawn')&&field(r.candidateName)&&field(r.unitName))||typeof r.sessionId!=='string'||!/^p10_session_[0-9a-f]{32}$/.test(r.sessionId)||seen.has(r.sessionId)||typeof r.publicationId!=='string'||!/^p9_exam_[0-9a-f]{32}:[1-9][0-9]{0,9}$/.test(r.publicationId)||Number(r.publicationId.split(':')[1])>2147483647||typeof r.title!=='string'||r.title.length<1||r.title.length>120||r.title!==r.title.trim().normalize('NFC')||!(r.username===null&&r.studentActive===null||typeof r.username==='string'&&/^test_hv_[a-f0-9]{12}$/.test(r.username)&&typeof r.studentActive==='boolean')||typeof r.withdrawn!=='boolean'||!int(r.questionCount,1,500)||!stamp(r.startedAt)||!stamp(r.expiresAt)||r.startedAt>x.serverNow||!int(r.expiresAt-r.startedAt,60,14400)||(r.expiresAt-r.startedAt)%60!==0)return bad();
   seen.add(r.sessionId);
   if(r.result===null){if(r.status!==(x.serverNow>=r.expiresAt?'expired-pending':'active'))return bad();continue;}
   const g=r.result;
@@ -23,7 +24,7 @@ export function decodeAdminResults(x){
 /** @param {ReportRow[]} rows @param {{publicationId:string,query:string,status:string}} filter @returns {ReportRow[]} */
 export function filterAdminResults(rows,{publicationId,query,status}){
  const q=query.trim().normalize('NFC').toLocaleLowerCase('vi');
- return rows.filter(r=>(!publicationId||r.publicationId===publicationId)&&(!q||(r.username??'').toLowerCase().includes(q)||r.title.toLocaleLowerCase('vi').includes(q))&&(!status||r.status===status));
+ return rows.filter(r=>(!publicationId||r.publicationId===publicationId)&&(!q||(r.username??'').toLowerCase().includes(q)||r.title.toLocaleLowerCase('vi').includes(q)||(r.candidateName??'').toLocaleLowerCase('vi').includes(q)||(r.unitName??'').toLocaleLowerCase('vi').includes(q))&&(!status||r.status===status));
 }
 /** @param {ReportRow[]} rows */
 export function summarizeAdminResults(rows){
@@ -34,8 +35,9 @@ const cell=v=>{let s=String(v??'');if(/^[\s\uFEFF]*[=+\-@]|\t|\r|\n/.test(s))s="
 const iso=x=>new Date(x*1000).toISOString();
 /** @param {ReportRow[]} rows */
 export function makeAdminResultsCsv(rows){
- const header=['Học viên DEMO','Trạng thái tài khoản','Đề thi','Mã công bố','Mã phiên','Đã thu hồi','Trạng thái phiên','Số câu','Đã trả lời','Số đúng','Điểm / 10','Lý do nộp','Bắt đầu (UTC)','Hết hạn (UTC)','Nộp (UTC)'];
- return '\uFEFF'+[header,...rows.map(r=>[r.username??'Không còn tài khoản',r.studentActive===null?'Không rõ':r.studentActive?'Hoạt động':'Đã khóa',r.title,r.publicationId,r.sessionId,r.withdrawn?'Có':'Không',r.status==='submitted'?'Đã nộp':r.status==='active'?'Đang thi':'Hết giờ chưa chốt',r.questionCount,r.result?.answeredCount??'',r.result?.correctCount??'',r.result?.score.toFixed(1)??'',r.result?.reason??'',iso(r.startedAt),iso(r.expiresAt),r.result?iso(r.result.submittedAt):''])].map(row=>row.map(cell).join(',')).join('\r\n')+'\r\n';
+ const includeIdentity=rows.some(r=>r.candidateName!==undefined);
+ const header=['Học viên DEMO',...(includeIdentity?['Họ và tên','Đơn vị công tác']:[]),'Trạng thái tài khoản','Đề thi','Mã công bố','Mã phiên','Đã thu hồi','Trạng thái phiên','Số câu','Đã trả lời','Số đúng','Điểm / 10','Lý do nộp','Bắt đầu (UTC)','Hết hạn (UTC)','Nộp (UTC)'];
+ return '\uFEFF'+[header,...rows.map(r=>[r.username??'Không còn tài khoản',...(includeIdentity?[r.candidateName??'',r.unitName??'']:[]),r.studentActive===null?'Không rõ':r.studentActive?'Hoạt động':'Đã khóa',r.title,r.publicationId,r.sessionId,r.withdrawn?'Có':'Không',r.status==='submitted'?'Đã nộp':r.status==='active'?'Đang thi':'Hết giờ chưa chốt',r.questionCount,r.result?.answeredCount??'',r.result?.correctCount??'',r.result?.score.toFixed(1)??'',r.result?.reason??'',iso(r.startedAt),iso(r.expiresAt),r.result?iso(r.result.submittedAt):''])].map(row=>row.map(cell).join(',')).join('\r\n')+'\r\n';
 }
 /** @typedef {{startedAt:number,sessionId:string}} AdminHistoryCursor */
 /** @typedef {{serverNow:number,rows:ReportRow[],nextCursor:AdminHistoryCursor|null}} AdminHistoryPage */

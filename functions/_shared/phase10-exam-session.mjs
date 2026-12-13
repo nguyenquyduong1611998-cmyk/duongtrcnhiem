@@ -106,6 +106,28 @@ export async function handlePhase10Session(db,identity,data,enabled=false,requir
  const uid=identity?.firebase_uid,ver=identity?.credential_version;
  if(!uidOK(uid)||!Number.isInteger(ver)||ver<0||ver>2147483647)return denied();
  const installed=await hasResults(db);if(enabled&&!installed)return failSafe();
+ if(data?.action==='review'){
+  if(!requireCandidate||!enabled)return missing();
+  if(!exact(data,'action,offset,publicationId,sessionId')||!pubOK(data.publicationId)||!sidOK(data.sessionId)||!Number.isInteger(data.offset)||data.offset<0||data.offset>=500||data.offset%10!==0)return invalid();
+  const row=await readSession(db,uid,ver,data.publicationId);
+  if(!row||row.session_id!==data.sessionId)return await authorized(db,uid,ver)?missing():denied();
+  const result=await resultRow(db,row,uid,ver);
+  if(!result)return await authorized(db,uid,ver)?missing():denied();
+  const summary=receipt(result,row);
+  if(data.offset>=summary.questionCount)return invalid();
+  const pub=await readPub(db,row.publication_id),exam=decodePhase9SavedExam(pub);
+  if(!exam||exam.minutes!==row.minutes)return failSafe();
+  const policy=publicationPolicy(pub,exam.questions.length),map=JSON.parse(row.mapping_json),answers=JSON.parse(result.answers_json);
+  if(policy.count!==row.question_count||JSON.stringify(map)!==row.mapping_json||!validSessionMapping(map,exam.questions.length,policy))return failSafe();
+  const grade=gradeSessionAnswers(exam.questions,map,answers,policy);
+  if(grade.correct!==summary.correctCount||grade.answered!==summary.answeredCount||grade.scoreTenths!==result.score_tenths)return failSafe();
+  const questions=map.slice(data.offset,data.offset+10).map(([index,...opts],j)=>{
+   const q=exam.questions[index];
+   return {number:data.offset+j+1,text:q.text,options:opts.map(o=>q.options[o]),chosenOption:answers[data.offset+j],correctOption:opts.indexOf(q.correctIndex),note:q.explanation};
+  });
+  if(!await authorized(db,uid,ver))return denied();
+  return json({sessionId:row.session_id,publicationId:row.publication_id,questionCount:summary.questionCount,offset:data.offset,questions});
+ }
  if(exact(data,'action')&&data.action==='honor-list'){
   if(!requireCandidate||!enabled)return missing();
   if(!await authorized(db,uid,ver))return denied();

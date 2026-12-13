@@ -86,3 +86,17 @@ export function decodeStudentHonor(x){
  }
  return x.rows;
 }
+
+/** @typedef {{number:number,text:string,options:string[],chosenOption:number|null,correctOption:number,note:string}} ReviewQuestion */
+/** @typedef {{sessionId:string,publicationId:string,questionCount:number,offset:number,questions:ReviewQuestion[]}} ReviewPage */
+/** @param {any} x @param {SessionResult} result @param {number} offset @returns {ReviewPage} */
+export function decodeReviewPage(x,result,offset){
+ const option=v=>Number.isInteger(v)&&v>=0&&v<=3;
+ const text=(v,max,min=1)=>typeof v==='string'&&v.length>=min&&v.length<=max;
+ if(!result||!sidOK(result.sessionId)||!pubOK(result.publicationId)||!Number.isInteger(result.questionCount)||result.questionCount<1||result.questionCount>500||!Number.isInteger(offset)||offset<0||offset%10!==0||offset>=result.questionCount||
+ !exact(x,'offset,publicationId,questionCount,questions,sessionId')||x.sessionId!==result.sessionId||x.publicationId!==result.publicationId||x.questionCount!==result.questionCount||x.offset!==offset||!Array.isArray(x.questions)||x.questions.length!==Math.min(10,result.questionCount-offset))return bad();
+ for(const [i,q] of x.questions.entries()){
+  if(!exact(q,'chosenOption,correctOption,note,number,options,text')||q.number!==offset+i+1||!text(q.text,2000)||!Array.isArray(q.options)||q.options.length!==4||new Set(q.options).size!==4||!q.options.every(o=>text(o,1000))||!option(q.correctOption)||!(q.chosenOption===null||option(q.chosenOption))||!text(q.note,3000,0))return bad();
+ }
+ return x;
+}

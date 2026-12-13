@@ -1374,6 +1374,7 @@ const handleCompleteAttempt = (newAttempt: QuizAttempt) => {
               adminAccessAllowed={adminAccessAllowed}
               honorAdminOnly={releaseUi&&!releaseStudentShell}
               hideCloudTools={releaseUi}
+              displayUsername={releaseStudentShell?currentUser.fullName:undefined}
               onSelectTab={(tab) => {
                 if(releaseStudentShell&&tab==='admin')return;
                 if (tab === 'admin' && !adminAccessAllowed) {

@@ -1199,6 +1199,7 @@ test('release Owner runtime requires independent floor, locked mode and canonica
 
 test('release existing question bank and exam HTTP use canonical locked Owner proof and isolated D1',async()=>{
  const f=await lockedFixture();try{
+  for(const file of ['d1-phase12b-managed-demo-directory','d1-release-student-login-name'])f.sqlite.exec(readFileSync('serverless/'+file+'.sql','utf8'));
   const {PHASE4_PINNED_STAGING_HOST:canonical}=await import('../functions/_shared/phase4-host-guard.mjs');
   const {createHash}=await import('node:crypto');
   const changed=now-100;
@@ -1446,6 +1447,14 @@ test('release managed student directory retains lock/unlock and fails closed on 
 
 test('release existing Phase12C Owner report and publication reads retain proof and opt-in',async()=>{
  const f=await lockedFixture();try{
+  for(const file of ['d1-phase12b-managed-demo-directory','d1-release-student-login-name'])f.sqlite.exec(readFileSync('serverless/'+file+'.sql','utf8'));
+  const username='test_hv_'+'d'.repeat(12),uid='student_'+'d'.repeat(32),examId='p9_exam_'+'d'.repeat(32),pub=examId+':1',sid='p10_session_'+'d'.repeat(32),t=now-1200;
+  f.sqlite.prepare('INSERT INTO demo_students(username,firebase_uid,password_salt,password_hash,active,created_at,credential_version,managed_email,login_name) VALUES(?,?,?,?,0,?,1,?,?)').run(username,uid,'firebase-password-v1','firebase-password-v1',t,'alias@example.invalid','hocvien01');
+  f.sqlite.prepare('UPDATE demo_students SET active=1 WHERE username=?').run(username);
+  const questions=JSON.stringify([{text:'Synthetic question',options:['A','B','C','D'],correctIndex:0,explanation:''}]);
+  f.sqlite.prepare("INSERT INTO phase9_exam_publications(publication_id,exam_id,draft_revision,source_version,title,minutes,selection_mode,indices_json,questions_json,created_at,published_at) VALUES(?,?,1,1,'Synthetic',20,'manual','[0]',?,?,?)").run(pub,examId,questions,t,t);
+  f.sqlite.prepare("INSERT INTO phase10_exam_sessions(session_id,student_uid,publication_id,question_count,started_at,expires_at,mapping_json,answers_json,candidate_name,unit_name) VALUES(?,?,?,1,?,?,'[[0,0,1,2,3]]','[0]',?,?)").run(sid,uid,pub,t,t+1200,'Fixture A','Fixture unit');
+  f.sqlite.prepare("INSERT INTO phase10_exam_results(session_id,progress_revision,answers_json,question_count,answered_count,correct_count,score_tenths,reason,submitted_at) VALUES(?,1,'[0]',1,1,1,100,'expired',?)").run(sid,t+1200);
   for(const file of ['d1-phase12c-history-page-indexes','d1-phase12c-publication-history-index'])f.sqlite.exec(readFileSync('serverless/'+file+'.sql','utf8'));
   const {PHASE4_PINNED_STAGING_HOST:canonical}=await import('../functions/_shared/phase4-host-guard.mjs');
   const {createHash}=await import('node:crypto');
@@ -1457,11 +1466,16 @@ test('release existing Phase12C Owner report and publication reads retain proof 
   for(const [body,flag,status] of [[{action:'results-page',cursor:null},'PHASE12C_HISTORY_PAGE_ENABLED',200],[{action:'results-range',from:now-3600,to:now+3600},'PHASE12C_REPORT_RANGE_ENABLED',200],[{action:'publication-page',cursor:null},'PHASE12C_PUBLICATION_PAGE_ENABLED',200],[{action:'publication-get',publicationId:'p9_exam_'+'a'.repeat(32)+':1'},'PHASE12C_PUBLICATION_LOOKUP_ENABLED',404]]){
    f.account(ADMIN_UID);const res=await f.call(examRoute,root,{...body,proof},config,canonical);assert.equal(res.status,status,body.action);
    if(body.action==='publication-get')assert.deepEqual(await res.json(),{error:'PUBLICATION_NOT_FOUND'});
+   if(body.action.startsWith('results-')){const report=await res.json();assert.equal(report.rows[0].loginName,'hocvien01');assert.equal(report.rows[0].sessionId,sid);assert.equal(report.rows[0].result.score,10);}
    f.account(ADMIN_UID);assert.equal((await f.call(examRoute,root,{...body,proof},{...config,[flag]:'false'},canonical)).status,404);
    f.account(ADMIN_UID);assert.equal((await f.call(examRoute,root,{...body,proof:previewProof},config,canonical)).status,403);
    f.account(observer);assert.equal((await f.call(examRoute,obs,{...body,proof},config,canonical)).status,403);
   }
   assert.deepEqual(f.snapshot(),before);assert.equal(f.counts().wrong,0);
+  const saved=f.sqlite.prepare('SELECT * FROM phase10_exam_results WHERE session_id=?').get(sid);
+  f.sqlite.prepare('UPDATE demo_students SET login_name=?,credential_version=credential_version+1 WHERE username=?').run('hocvien02',username);
+  for(const body of [{action:'results-list'},{action:'results-page',cursor:null},{action:'results-range',from:now-3600,to:now+3600}]){f.account(ADMIN_UID);const res=await f.call(examRoute,root,{...body,proof},config,canonical);assert.equal(res.status,200);const row=(await res.json()).rows[0];assert.equal(row.loginName,'hocvien02');assert.equal(row.username,username);assert.equal(row.sessionId,sid);assert.equal(row.result.score,10);}
+  assert.deepEqual(f.sqlite.prepare('SELECT * FROM phase10_exam_results WHERE session_id=?').get(sid),saved);
  }finally{lookupMock=null;f.sqlite.close();}
 });
 

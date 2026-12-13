@@ -358,14 +358,14 @@ test('Production actual Preview Navbar, four Owner tabs, D1 data and verificatio
    const page=await browser.newPage({viewport:{width:390,height:844}}),errors=[];page.on('pageerror',e=>errors.push(e.message));
    await page.route('**/*',route=>route.request().url()===url?route.fulfill({contentType:'text/html',body:'<div id="root"></div>'}):route.abort());
    await page.goto(url);await page.addScriptTag({content:outputFiles[0].text});
-   const student=page.getByLabel('Tên đăng nhập',{exact:true}),password=page.locator('#login-password'),manage=page.getByRole('button',{name:'Đăng nhập quản trị viên',exact:true}),google=page.getByRole('button',{name:'Đăng nhập bằng Google',exact:true}),verification=page.getByText('Xác minh Owner / Observer',{exact:true}),invitation=page.getByRole('button',{name:'Nhận lời mời / đề cử nhiệm kỳ mới',exact:true}),back=page.getByRole('button',{name:'← Quay lại đăng nhập học viên',exact:true});
+   const student=page.getByLabel('Tên đăng nhập',{exact:true}),password=page.locator('#login-password'),manage=page.getByRole('button',{name:'Đăng nhập quản trị viên',exact:true}),google=page.getByRole('button',{name:'Đăng nhập Google Admin',exact:true}),verification=page.getByText('Xác minh Owner / Observer',{exact:true}),invitation=page.getByRole('button',{name:'Nhận lời mời / đề cử nhiệm kỳ mới',exact:true}),back=page.getByRole('button',{name:'← Quay lại đăng nhập học viên',exact:true});
    if(candidate){
     await invitation.waitFor();assert.equal(await google.count(),0);assert.equal(await verification.count(),0);assert.equal(await student.count(),0);
     await back.click();await student.waitFor();assert.equal(await invitation.count(),0);
    }else if(release){
-    await student.waitFor();assert.equal(await google.count(),0);assert.equal(await verification.count(),0);
-    await student.fill('synthetic');await password.fill('fake-password');await manage.click();
-    await google.waitFor();assert.equal(await student.count(),0);assert.equal(await verification.count(),0);assert.equal(await invitation.count(),0);
+    await student.waitFor();await google.waitFor();assert.equal(await manage.count(),0);assert.equal(await verification.count(),0);assert.equal(await back.count(),0);
+    await student.fill('synthetic');await password.fill('fake-password');
+    assert.equal(await invitation.count(),0);assert.equal(await page.getByRole('link',{name:'Bạn có lời mời quản trị?'}).getAttribute('href'),'?candidate=1');assert.equal(await page.getByRole('link',{name:'Bạn có đề cử tiếp nhận Owner?'}).getAttribute('href'),'?candidate=1');
     assert.equal(await page.locator('details').count(),0);
     assert.equal(await page.evaluate(()=>globalThis.roleRequests),0);
     await google.click();await page.getByText('Mã bước: ROLE.',{exact:false}).waitFor();assert.equal(await verification.count(),0);
@@ -401,8 +401,8 @@ test('Production actual Preview Navbar, four Owner tabs, D1 data and verificatio
     await nav.getByRole('button',{name:'Quản Trị',exact:true}).click();assert.ok(await verification.isVisible());
     await shell.getByRole('button',{name:'Chế độ tối',exact:false}).click();assert.equal(await shell.getAttribute('data-td3-theme'),'dark');
     page.once('dialog',d=>d.accept());await shell.getByRole('button',{name:'Đăng xuất',exact:true}).click();assert.equal(await shell.count(),0);assert.equal(await verification.count(),0);
-    await back.click();await student.waitFor();assert.equal(await password.inputValue(),'');assert.equal(await google.count(),0);
-    await password.fill('synthetic-password');await page.getByRole('button',{name:'Đăng nhập học viên',exact:true}).click();
+    await student.waitFor();assert.equal(await password.inputValue(),'');assert.equal(await google.count(),1);
+    await password.fill('synthetic-password');await page.getByRole('button',{name:'Đăng nhập',exact:true}).click();
     assert.deepEqual(await page.evaluate(()=>globalThis.logins),[['synthetic','synthetic-password']]);
    }else{
     await student.waitFor();assert.equal(await manage.count(),0);assert.equal(await google.count(),0);

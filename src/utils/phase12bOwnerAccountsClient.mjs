@@ -34,7 +34,7 @@ export function decodeOwnerAccountReceipt(kind,body,x){
    if(!exact(x,'account,mode'))return bad();
    const a=row(kind,x.account);if(a.active||!a.resetRequired||a.version!==1)return bad();return null;
   }
-  if(!exact(x,'credentialVersion,mode,password,role,username')||!name(kind,x.username)||x.role!=='student'||x.credentialVersion!==0||!password(x.password))return bad();
+  if(!exact(x,'credentialVersion,mode,password,role,username')||!name(kind,x.username)||x.role!=='student'||![0,1].includes(x.credentialVersion)||!password(x.password))return bad();
   return {username:x.username,password:x.password,kind};
  }
  if(!('username' in body)||!name(kind,body.username)||x.username!==body.username||!version(kind,body.expectedVersion)||body.expectedVersion>=2147483647)return bad();
@@ -64,6 +64,6 @@ export async function requestOwnerAccounts({kind,body,getToken,isCurrent,signal,
  if(r.redirected||!(r.headers.get('content-type')||'').toLowerCase().startsWith('application/json'))return bad();
  const raw=await r.text();check();if(new TextEncoder().encode(raw).length>65536)return bad();
  let data;try{data=JSON.parse(raw);}catch{return bad();}
- if(!r.ok)throw Error(r.status===409?'ACCOUNT_CONFLICT':r.status===403?'ADMIN_AUTH_REQUIRED':'REQUEST_FAILED');
+ if(!r.ok)throw Error(r.status===422&&data?.error==='MANAGED_CREATE_PROVIDER_FAILED'?'MANAGED_CREATE_PROVIDER_FAILED':r.status===409?'ACCOUNT_CONFLICT':r.status===403?'ADMIN_AUTH_REQUIRED':'REQUEST_FAILED');
  return data;
 }

@@ -2,7 +2,7 @@ import {normalizeOwnerRuntimeConfig} from '../../../_shared/phase12b-packed-conf
 import {ownerDirectoryResultsPilot,verifyOwnerDirectoryRead,ownerReadDenied} from '../../../_shared/phase8b-owner-directory-results-read.mjs';
 import {legacyOwnerRoutesAllowed,ownerMaintenanceResponse} from '../../../_shared/phase8b-owner-runtime-diagnostic.mjs';
 import {PHASE4_PILOT_PREVIEW_HOST,isApprovedPhase4StagingHost,isApprovedPhase4ReleaseHost} from '../../../_shared/phase4-host-guard.mjs';
-import {listPreviewDemoAccounts,deleteUnusedPreviewDemoAccount,changePreviewDemoAccountStatus,resetPreviewDemoAccountPassword,mutateOwnerFencedDemoAccount} from '../../../_shared/phase8b-demo-directory.mjs';
+import {listPreviewDemoAccounts,deleteUnusedPreviewDemoAccount,changePreviewDemoAccountStatus,resetPreviewDemoAccountPassword,mutateOwnerFencedDemoAccount,provisionManagedStudent,commitManagedStudent} from '../../../_shared/phase8b-demo-directory.mjs';
 import {bindStagingDatabaseForRequest} from '../../../_shared/staging-db-binding.mjs';
 import {
   requireStaging,json,checkRequest,smallJson,verifiedGoogleAdmin,
@@ -28,14 +28,24 @@ export async function onRequestPost({request,env}){
       const actions={list:['action']};
       if(env.PHASE8B_OWNER_DEMO_MUTATIONS_ENABLED==='true'){
         Object.assign(actions,{lock:['action','username','expectedVersion'],unlock:['action','username','expectedVersion']});
+        if(release)Object.assign(actions,{create:['action']});
         if(!release)Object.assign(actions,{create:['action'],'reset-password':['action','username','expectedVersion'],delete:['action','username','expectedVersion']});
       }
       const verified=await verifyOwnerDirectoryRead(request,env,data,actions);
       if(!verified)return ownerReadDenied();
       const locked=env.PHASE8B_OWNER_CUTOVER_LOCK==='locked';
       if(verified.payload.action==='list')return await listPreviewDemoAccounts(env.AUTH_DB,verified.fence,locked,release);
+      if(release&&verified.payload.action==='create'){
+        if(!locked)return ownerReadDenied();
+        const account=await provisionManagedStudent(env);
+        if(!account)return json({error:'MANAGED_CREATE_PROVIDER_FAILED'},422);
+        // Provider work may outlive the five-second D1 fence; revalidate the same proof.
+        const renewed=await verifyOwnerDirectoryRead(request,env,data,actions);
+        if(!renewed)return ownerReadDenied();
+        return await commitManagedStudent(env.AUTH_DB,account,renewed.fence);
+      }
       return await mutateOwnerFencedDemoAccount(env.AUTH_DB,verified.payload,verified.fence,locked,release);
-    }catch{return json({error:'D1_DIRECTORY_FAILED'},503);}
+    }catch(error){console.warn('OWNER_DIRECTORY_FAILED',error?.name||'unknown');return json({error:'D1_DIRECTORY_FAILED'},503);}
   }
   const action=data.action;
   const preview=new URL(request.url).hostname===PHASE4_PILOT_PREVIEW_HOST;

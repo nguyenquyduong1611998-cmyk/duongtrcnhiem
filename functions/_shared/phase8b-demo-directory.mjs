@@ -1,6 +1,6 @@
 import {OWNER_FENCE,ownerDraftFenceBindings} from './phase6-synthetic-admin-drafts.mjs';
 import {readOwnerDirectoryRows,ownerReadDenied} from './phase8b-owner-directory-results-read.mjs';
-import {json,hashPassword,randomPassword,MANAGED_PASSWORD_MARKER} from './auth.mjs';
+import {json,hashPassword,randomPassword,MANAGED_PASSWORD_MARKER,PROJECT_ID,signJwt,verifyManagedDemoPassword} from './auth.mjs';
 // Exact lowercase synthetic identity only; never disclose UID, hash or salt.
 const name=/^test_hv_[a-f0-9]{12}$/;
 const synthetic="length(username)=20 AND username GLOB 'test_hv_*' AND substr(username,9) NOT GLOB '*[^a-f0-9]*' AND length(firebase_uid)=40 AND firebase_uid GLOB 'student_*' AND substr(firebase_uid,9) NOT GLOB '*[^a-f0-9]*'";
@@ -20,7 +20,7 @@ const noPhase10="NOT EXISTS (SELECT 1 FROM phase10_exam_sessions WHERE student_u
 const noRunningPhase10="NOT EXISTS (SELECT 1 FROM phase10_exam_sessions s WHERE s.student_uid=demo_students.firebase_uid AND s.expires_at>unixepoch() AND NOT EXISTS (SELECT 1 FROM phase10_exam_results r WHERE r.session_id=s.session_id))";
 const protectedExams=locked=>noExams+(locked?' AND '+noPhase10:'');
 export async function listPreviewDemoAccounts(db,fence,locked=false,release=false){
-  const sql=`SELECT username,active,created_at,credential_version,(${protectedExams(locked)}) AS no_exams${locked?`, (${legacyCredential}) AS legacy_credential`:``} FROM demo_students WHERE ${synthetic}${release?' AND '+managedCredential:''} ORDER BY created_at DESC,username DESC LIMIT 51`;
+  const sql=`SELECT username,active,created_at,credential_version,(${release?noPhase10:protectedExams(locked)}) AS no_exams${locked?`, (${legacyCredential}) AS legacy_credential`:``} FROM demo_students WHERE ${synthetic}${release?' AND '+managedCredential:''} ORDER BY created_at DESC,username DESC LIMIT 51`;
   const guarded=fence?await readOwnerDirectoryRows(db,sql,[],'created_at DESC,username DESC',fence):null;
   if(fence&&!guarded)return ownerReadDenied();
   const result=fence?{success:true,results:guarded}:await db.prepare(sql).all();
@@ -141,4 +141,45 @@ export async function mutateOwnerFencedDemoAccount(db,data,fence,locked=false,re
     ![0,1].includes(result[0].meta?.changes)||result[1].meta?.changes!==1||
     result[2].results?.length!==1||result[2].results[0].deleted!==1)throw Error('OWNER_DEMO_DELETE_UNCONFIRMED');
   return json({mode:'synthetic-only',deleted:true,username});
+}
+
+// Canonical managed provisioning. No browser-supplied credentials or project.
+// Provider creation precedes the fenced D1 transaction; failed/uncertain requests
+// never expose a password or create an active D1 account. An orphaned Firebase
+// identity is possible and must be reconciled by the operator, never auto-retried.
+export async function provisionManagedStudent(env){
+ const key=env?.PHASE12_MANAGED_DEMO_API_KEY;
+ if(env?.FIREBASE_PROJECT_ID!==PROJECT_ID||typeof key!=='string'||! /^[A-Za-z0-9_-]{20,100}$/.test(key))return null;
+ const username='test_hv_'+crypto.randomUUID().replaceAll('-','').slice(0,12),uid='student_'+crypto.randomUUID().replaceAll('-',''),email=username+'@example.invalid',password=randomPassword();
+ const tokenUrl='https://oauth2.googleapis.com/token',now=Math.floor(Date.now()/1000);
+ const ac=new AbortController(),timer=setTimeout(()=>ac.abort(),10000);
+ const read=async(url,init)=>{
+  const r=await fetch(url,{...init,method:'POST',redirect:'manual',cache:'no-store',signal:ac.signal});
+  if(r.status!==200||r.redirected||(r.url&&r.url!==url)||!r.body||!/^application\/json(?:;|$)/i.test(r.headers.get('content-type')||''))throw Error('PROVIDER_DENIED');
+  const reader=r.body.getReader(),chunks=[];let total=0;
+  try{while(true){const part=await reader.read();if(part.done)break;total+=part.value.byteLength;if(total>65536)throw Error('PROVIDER_LIMIT');chunks.push(part.value);}}finally{await reader.cancel().catch(()=>{});reader.releaseLock();}
+  const bytes=new Uint8Array(total);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.byteLength;}
+  return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
+ };
+ try{
+  const assertion=await signJwt(env,{iss:env.FIREBASE_SERVICE_ACCOUNT_EMAIL,aud:tokenUrl,scope:'https://www.googleapis.com/auth/identitytoolkit',iat:now,exp:now+300});
+  const token=await read(tokenUrl,{headers:{'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({grant_type:'urn:ietf:params:oauth:grant-type:jwt-bearer',assertion}).toString()});
+  if(typeof token?.access_token!=='string'||!token.access_token||token.access_token.length>8192||token.token_type!=='Bearer'||!Number.isFinite(token.expires_in)||token.expires_in<30)return null;
+  const response=await read('https://identitytoolkit.googleapis.com/v1/accounts:signUp?key='+encodeURIComponent(key),{headers:{'content-type':'application/json',authorization:'Bearer '+token.access_token},body:JSON.stringify({targetProjectId:PROJECT_ID,localId:uid,email,password})});
+  if(response?.localId!==uid||response?.email!==email)return null;
+  if(!await verifyManagedDemoPassword(env,{username,firebase_uid:uid,managed_email:email,credential_version:1,active:1,password_salt:MANAGED_PASSWORD_MARKER,password_hash:MANAGED_PASSWORD_MARKER},password))return null;
+  return {username,uid,email,password};
+ }catch{return null;}finally{clearTimeout(timer);ac.abort();}
+}
+export async function commitManagedStudent(db,account,fence){
+ const args=ownerDraftFenceBindings(fence);
+ if(!args||!account||!name.test(account.username)||!/^student_[a-f0-9]{32}$/.test(account.uid)||account.email!==account.username+'@example.invalid'||! /^[A-Za-z0-9_-]{24}$/.test(account.password)||typeof db.batch!=='function')return ownerReadDenied();
+ const result=await db.batch([
+  db.prepare(`INSERT INTO demo_students(username,firebase_uid,password_salt,password_hash,kdf_iterations,active,created_at,credential_version,managed_email)
+   SELECT ?,?,?,?,310000,0,unixepoch(),1,? WHERE ${OWNER_FENCE}`).bind(account.username,account.uid,MANAGED_PASSWORD_MARKER,MANAGED_PASSWORD_MARKER,account.email,...args),
+  db.prepare(`UPDATE demo_students SET active=1 WHERE username=? AND firebase_uid=? AND managed_email=? AND active=0 AND credential_version=1 AND changes()=1 AND ${OWNER_FENCE}`).bind(account.username,account.uid,account.email,...args),
+  db.prepare(`SELECT CASE WHEN changes()=1 AND ${OWNER_FENCE} THEN 1 ELSE json('') END AS activated`).bind(...args)
+ ]);
+ if(!Array.isArray(result)||result.length!==3||result.some(r=>r?.success!==true)||result[0].meta?.changes!==1||result[1].meta?.changes!==1||result[2].results?.[0]?.activated!==1)throw Error('MANAGED_CREATE_UNCONFIRMED');
+ return json({mode:'synthetic-only',username:account.username,password:account.password,role:'student',credentialVersion:1},201);
 }

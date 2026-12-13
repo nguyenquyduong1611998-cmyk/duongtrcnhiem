@@ -125,7 +125,7 @@ export function Phase12bOwnerAdminPanel({disabled,ownerPresentation,onStartGoogl
     </section></Phase11AdminGroup>}
     {!releaseReadsEnabled()&&rolesEnabled()&&<Phase12bOwnerRolesPanel user={session.user} epoch={session.epoch}/>} 
     {transferEnabled()&&<Phase11AdminGroup enabled={releaseReadsEnabled()} kind="roles" title="Chuyển giao quyền Owner" description="Đề cử, tiếp nhận và chuyển giao"><Phase12bOwnerTransferPanel user={session.user} epoch={session.epoch}/></Phase11AdminGroup>}
-    {accountsEnabled()&&<Phase11AdminGroup enabled={releaseReadsEnabled()} kind="system" title="Quản lý tài khoản học viên" description="Danh sách, khóa và mở khóa tài khoản"><Phase12bOwnerAccountsPanel user={session.user}/></Phase11AdminGroup>}
+    {accountsEnabled()&&<Phase11AdminGroup enabled={releaseReadsEnabled()} kind="system" title="Quản lý tài khoản học viên" description="Cấp tài khoản, danh sách, khóa và mở khóa"><Phase12bOwnerAccountsPanel user={session.user}/></Phase11AdminGroup>}
     {ui(import.meta.env.VITE_PHASE10_ADMIN_RESULTS_UI)&&<Phase11AdminGroup enabled={releaseReadsEnabled()} kind="results" title="Kết quả thi" description="Lịch sử, thống kê và xuất CSV"><Phase10AdminResultsPanel polished={releaseReadsEnabled()} user={session.user} historyPageEnabled={releaseReadsEnabled()&&ui(import.meta.env.VITE_PHASE12C_ADMIN_HISTORY_UI)} rangeReportEnabled={releaseReadsEnabled()&&ui(import.meta.env.VITE_PHASE12C_ADMIN_RANGE_UI)}/></Phase11AdminGroup>}
     </Phase11AdminWorkspace>
  </>;

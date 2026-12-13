@@ -53,7 +53,7 @@ function OwnerTopics({user}:{user:User}){
 function OwnerHonor({user,account}:{user:User;account:UserAccount}){
  const {data,busy,notice,run}=useRead<Report>(user);
  const attempts:QuizAttempt[]=(data?.rows??[]).flatMap(r=>r.result&&r.username?[{
-  id:r.sessionId,accountUsername:r.username,candidateName:r.username,unitName:'',topicId:r.publicationId,topicTitle:r.title,answers:{},
+  id:r.sessionId,accountUsername:r.username,candidateName:r.candidateName??r.username,unitName:r.unitName??'',topicId:r.publicationId,topicTitle:r.title,answers:{},
   correctCount:r.result.correctCount,totalCount:r.questionCount,score10:r.result.score,grade:getGradeLevel(r.result.score),
   durationSeconds:r.result.submittedAt-r.startedAt,timeLimitMinutes:(r.expiresAt-r.startedAt)/60,
   startedAt:new Date(r.startedAt*1000).toISOString(),submittedAt:new Date(r.result.submittedAt*1000).toISOString()
@@ -61,7 +61,7 @@ function OwnerHonor({user,account}:{user:User;account:UserAccount}){
  return <section className="space-y-4" aria-label="Bảng Tuyên Dương">
   <button className={btn} disabled={busy} onClick={()=>void run(requestPhase10AdminResults)}>Tải thành tích từ D1</button>
   <p role="status">{busy?'Đang tải…':notice}</p>
-  <p className="text-sm">Tổng hợp kết quả đã nộp theo tên tài khoản học viên; không có dữ liệu họ tên, đơn vị hoặc đáp án trong báo cáo hiện hành.</p>
+  <p className="text-sm">Tổng hợp kết quả đã nộp theo họ tên và đơn vị đã lưu khi bắt đầu thi. Phiên cũ chưa có thông tin sẽ hiển thị tên tài khoản; không hiển thị đáp án.</p>
   {data&&<HonorBoardView currentUser={account} attempts={attempts} accounts={[]} topics={[]}/>}
  </section>;
 }

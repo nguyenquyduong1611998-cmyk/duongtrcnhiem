@@ -95,3 +95,5 @@ test('PR146 inclusive Vietnam calendar dates, strict leap days and 31-day limit'
  assert.ok(ui.includes('if(rangeSnapshot){setReport(null);setRangeSnapshot(null)'));
  assert.ok(ui.includes('makeAdminResultsCsv(rows)'));
 });
+
+test('candidate report identity is paired, searchable and safely quoted in CSV',()=>{const row={...base,candidateName:'Nguyễn Văn A',unitName:'=Đơn vị A'};assert.deepEqual(decodeAdminResults({serverNow:1100,rows:[row]}).rows,[row]);assert.deepEqual(filterAdminResults([row],{publicationId:'',query:'nguyễn văn a',status:''}),[row]);assert.deepEqual(filterAdminResults([row],{publicationId:'',query:'đơn vị a',status:''}),[row]);assert.ok(makeAdminResultsCsv([row]).includes('"Họ và tên","Đơn vị công tác"'));assert.ok(makeAdminResultsCsv([row]).includes('"\'=Đơn vị A"'));for(const invalid of [{...base,candidateName:'A'},{...base,candidateName:'A',unitName:' '}])assert.throws(()=>decodeAdminResults({serverNow:1100,rows:[invalid]}),/BAD_RESPONSE/);});

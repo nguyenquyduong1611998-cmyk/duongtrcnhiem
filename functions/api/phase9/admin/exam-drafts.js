@@ -54,7 +54,7 @@ export async function onRequestPost({request,env}){
    if(data.action==='results-range'&&((pilot&&!release)||env.PHASE12C_REPORT_RANGE_ENABLED!=='true'||env.PHASE12C_HISTORY_PAGE_ENABLED!=='true'))return json({error:'NOT_FOUND'},404);
    if(data.action==='results-page'&&env.PHASE12C_HISTORY_PAGE_ENABLED!=='true')return json({error:'NOT_FOUND'},404);
    if(env.PHASE10_ADMIN_RESULTS_ENABLED!=='true'||env.PHASE10_EXAM_SESSION_ENABLED!=='true'||env.PHASE10_EXAM_SUBMISSION_ENABLED!=='true')return json({error:'NOT_FOUND'},404);
-   return await handlePhase10AdminResults(bound.AUTH_DB,data,fence);
+   return await handlePhase10AdminResults(bound.AUTH_DB,data,fence,release);
   }
   if(['publication-list','publication-page','publication-get','publish','publish-configured','withdraw'].includes(data?.action)){
    // PR147 fixed Admin only; locked Owner proof allowlist is deliberately unchanged.

@@ -9,14 +9,15 @@ const password=x=>typeof x==='string'&&/^[A-Za-z0-9_-]{24}$/.test(x);
 const stamp=x=>Number.isSafeInteger(x)&&x>0&&x<=253402300799;
 const bad=()=>{throw Error('BAD_RESPONSE');};
 /** @typedef {'demo'|'unit'} AccountKind */
-/** @typedef {{username:string,loginName?:string,active:boolean,version:number,createdAt:number,managed:boolean,hasExamData:boolean,resetRequired:boolean}} AccountRow */
-/** @typedef {{action:'list'|'create'}|{action:'create-custom',password:string}|{action:'create-named',loginName:string,password:string}|{action:'rename',username:string,expectedVersion:number,loginName:string}|{action:'lock'|'unlock'|'reset-password'|'delete',username:string,expectedVersion:number}} AccountAction */
+/** @typedef {{username:string,loginName?:string,passwordResetPending?:boolean,active:boolean,version:number,createdAt:number,managed:boolean,hasExamData:boolean,resetRequired:boolean}} AccountRow */
+/** @typedef {{action:'list'|'create'}|{action:'create-custom',password:string}|{action:'create-named',loginName:string,password:string}|{action:'rename',username:string,expectedVersion:number,loginName:string}|{action:'reset-managed-password',username:string,expectedVersion:number,password:string}|{action:'lock'|'unlock'|'reset-password'|'delete',username:string,expectedVersion:number}} AccountAction */
 /** @typedef {{username:string,password:string,kind:AccountKind}} Credential */
 function row(kind,x){
  if(!name(kind,x?.username)||typeof x.active!=='boolean'||!stamp(x.createdAt))return bad();
  if(kind==='demo'){
-  if(!(exact(x,'active,createdAt,credentialVersion,hasExamData,managedCredential,username')||exact(x,'active,createdAt,credentialVersion,hasExamData,loginName,managedCredential,username')&&validCustomStudentLoginName(x.loginName)&&x.managedCredential===true)||!version(kind,x.credentialVersion)||typeof x.hasExamData!=='boolean'||typeof x.managedCredential!=='boolean')return bad();
-  return {username:x.username,...(x.loginName?{loginName:x.loginName}:{}),active:x.active,version:x.credentialVersion,createdAt:x.createdAt,managed:x.managedCredential,hasExamData:x.hasExamData,resetRequired:false};
+  const keys='active,createdAt,credentialVersion,hasExamData'+(Object.hasOwn(x,'loginName')?',loginName':'')+',managedCredential'+(Object.hasOwn(x,'passwordResetPending')?',passwordResetPending':'')+',username';
+  if(!exact(x,keys)||(Object.hasOwn(x,'loginName')&&(!validCustomStudentLoginName(x.loginName)||x.managedCredential!==true))||(Object.hasOwn(x,'passwordResetPending')&&(x.passwordResetPending!==true||x.active!==false||x.managedCredential!==true))||!version(kind,x.credentialVersion)||typeof x.hasExamData!=='boolean'||typeof x.managedCredential!=='boolean')return bad();
+  return {username:x.username,...(x.loginName?{loginName:x.loginName}:{}),...(x.passwordResetPending?{passwordResetPending:true}:{}),active:x.active,version:x.credentialVersion,createdAt:x.createdAt,managed:x.managedCredential,hasExamData:x.hasExamData,resetRequired:false};
  }
  if(!exact(x,'active,authVersion,createdAt,passwordResetRequired,role,username')||x.role!=='student'||!version(kind,x.authVersion)||typeof x.passwordResetRequired!=='boolean')return bad();
  return {username:x.username,active:x.active,version:x.authVersion,createdAt:x.createdAt,managed:false,hasExamData:false,resetRequired:x.passwordResetRequired};
@@ -46,6 +47,7 @@ export function decodeOwnerAccountReceipt(kind,body,x){
   return {username:x.username,password:x.password,kind};
  }
  if(!('username' in body)||!name(kind,body.username)||x.username!==body.username||!version(kind,body.expectedVersion)||body.expectedVersion>=2147483647)return bad();
+ if(body.action==='reset-managed-password'){if(kind!=='demo'||!exact(x,'active,credentialVersion,mode,username')||typeof x.active!=='boolean'||x.credentialVersion!==body.expectedVersion+1)return bad();return null;}
  if(body.action==='rename'){if(kind!=='demo'||!exact(x,'credentialVersion,loginName,mode,username')||x.loginName!==body.loginName||x.credentialVersion!==body.expectedVersion+1)return bad();return null;}
  if(body.action==='delete'){if(!exact(x,'deleted,mode,username')||x.deleted!==true)return bad();return null;}
  const v=kind==='demo'?x.credentialVersion:x.authVersion;
@@ -65,8 +67,9 @@ export function decodeOwnerAccountReceipt(kind,body,x){
 export async function requestOwnerAccounts({kind,body,getToken,isCurrent,signal,send}){
  const check=()=>{if(!isCurrent()||signal.aborted)throw Error('SESSION_CHANGED');};
  check();
- if(!Object.hasOwn(paths,kind)||typeof send!=='function'||!body||!['list','create','create-custom','create-named','rename','lock','unlock','reset-password','delete'].includes(body.action))throw Error('INVALID_REQUEST');
+ if(!Object.hasOwn(paths,kind)||typeof send!=='function'||!body||!['list','create','create-custom','create-named','rename','reset-managed-password','lock','unlock','reset-password','delete'].includes(body.action))throw Error('INVALID_REQUEST');
  if(body.action==='create-named'){if(kind!=='demo'||!exact(body,'action,loginName,password')||!validCustomStudentLoginName(body.loginName)||!validCustomStudentPassword(body.password))throw Error('INVALID_REQUEST');}
+ else if(body.action==='reset-managed-password'){if(kind!=='demo'||!exact(body,'action,expectedVersion,password,username')||!name(kind,body.username)||!version(kind,body.expectedVersion)||body.expectedVersion>=2147483647||!validCustomStudentPassword(body.password))throw Error('INVALID_REQUEST');}
  else if(body.action==='rename'){if(kind!=='demo'||!exact(body,'action,expectedVersion,loginName,username')||!name(kind,body.username)||!version(kind,body.expectedVersion)||body.expectedVersion>=2147483647||!validCustomStudentLoginName(body.loginName))throw Error('INVALID_REQUEST');}
  else if(body.action==='create-custom'){if(kind!=='demo'||!exact(body,'action,password')||!validCustomStudentPassword(body.password))throw Error('INVALID_REQUEST');}
  else if(body.action==='list'||body.action==='create'){if(!exact(body,'action'))throw Error('INVALID_REQUEST');}
@@ -76,6 +79,6 @@ export async function requestOwnerAccounts({kind,body,getToken,isCurrent,signal,
  if(r.redirected||!(r.headers.get('content-type')||'').toLowerCase().startsWith('application/json'))return bad();
  const raw=await r.text();check();if(new TextEncoder().encode(raw).length>65536)return bad();
  let data;try{data=JSON.parse(raw);}catch{return bad();}
- if(!r.ok)throw Error(r.status===422&&data?.error==='MANAGED_CREATE_PROVIDER_FAILED'?'MANAGED_CREATE_PROVIDER_FAILED':r.status===409?'ACCOUNT_CONFLICT':r.status===403?'ADMIN_AUTH_REQUIRED':'REQUEST_FAILED');
+ if(!r.ok)throw Error(r.status===422&&data?.error==='MANAGED_RESET_UNCONFIRMED'?'MANAGED_RESET_UNCONFIRMED':r.status===422&&data?.error==='MANAGED_CREATE_PROVIDER_FAILED'?'MANAGED_CREATE_PROVIDER_FAILED':r.status===409?'ACCOUNT_CONFLICT':r.status===403?'ADMIN_AUTH_REQUIRED':'REQUEST_FAILED');
  return data;
 }

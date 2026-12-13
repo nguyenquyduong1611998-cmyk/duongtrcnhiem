@@ -273,7 +273,7 @@
     "functions/_shared/phase6-synthetic-publication.mjs": "0872ed03d32c194a04de88a9226c5aa0191aa2eb",
     "functions/_shared/phase6-timed-exam.mjs": "624a628ae8320e1dce54b936d37b4fa6f90b3b9c",
     "functions/_shared/phase7-preview-d1-schema-preflight.mjs": "06c2519d6ee4fad62c1461678866451f2ad750d7",
-    "functions/_shared/phase8b-demo-directory.mjs": "775545e4e175749877110c6bcbb52e7f7104f04f",
+    "functions/_shared/phase8b-demo-directory.mjs": "7f217ed51aca51a2d29dc5fa4de86a4479b0dc1e",
     "functions/_shared/phase8b-google-admin-invites.mjs": "0b1ab460249010ddfb52365599f090b43dac5200",
     "functions/_shared/phase8b-google-admin-roles.mjs": "d2381026cac10e6dbfd13863d67b0ea3a5af189f",
     "functions/_shared/phase8b-google-observer-management.mjs": "2834cb79fd0d04c12572abfcfdbd560fe4fe4a8d",
@@ -294,7 +294,7 @@
     "functions/_shared/phase9-question-bank-draft.mjs": "8a26b8c1dce3d4be60ab36b2a33879bf21bc9242",
     "functions/_shared/staging-db-binding.mjs": "2fe938628f44d3cb556126d84d701def59e30193",
     "functions/_shared/synthetic-quiz.mjs": "2bfc8bd5e9dfff86cc179cde55ba4b1591a7e217",
-    "functions/api/auth/admin/demo.js": "5d3371fe2b433759ceda0c1893ae257b1cee2aa2",
+    "functions/api/auth/admin/demo.js": "a54f82ed25a7f20fd6b2791285651f683acbf4af",
     "functions/api/auth/admin/preview-invite.js": "5d099bfa90d074267faabd903b57a90d091123ad",
     "functions/api/auth/admin/preview-observers.js": "f3f2691fe872f6ebe43872f67b2fb5a5c9e2ccf8",
     "functions/api/auth/admin/preview-owner-nomination.js": "adf0cbadab9009ce24f46613a8e69b6a96ad672d",
@@ -395,7 +395,7 @@
     "src/components/Phase11SingleView.tsx": "806632cba1f7027e5c29073884eee8a16010cd30",
     "src/components/Phase11ThemeToggle.tsx": "8b49569a7b8e20185b25c898061c5c12a5c93160",
     "src/components/Phase12bCandidateConsentPanel.tsx": "7a790db0478ebe43d9f6756a516a6159212e90fb",
-    "src/components/Phase12bOwnerAccountsPanel.tsx": "6aa05ba1b7ef107ef0c75b980ff4977a44450463",
+    "src/components/Phase12bOwnerAccountsPanel.tsx": "af44329c7c8bbaa00b115223913f53520d68776a",
     "src/components/Phase12bOwnerAdminPanel.tsx": "ddfb9c7d0e82800ce01dd8b471fde7f206a9fbdb",
     "src/components/Phase12bOwnerRolesPanel.tsx": "f44d7da4fa14c5800f2b9b48c650a82abacea964",
     "src/components/Phase12bOwnerTransferPanel.tsx": "045b0efc1343abdc9a28dc0effb98dcb1d09d4de",
@@ -433,8 +433,8 @@
     "src/utils/phase11DarkMode.mjs": "53664acaba8156f674056bb61648b78986f42349",
     "src/utils/phase11ShellUi.mjs": "a36293cd15c4ebb10a98a16b2ffc47a30b57a312",
     "src/utils/phase11StudentUi.mjs": "637ebd7a9835cbd48ee7bec6fb35d56bd4b6b7dd",
-    "src/utils/phase12bOwnerAccountsClient.mjs": "9e78f60247ccee732269251b8270519a13c63ca3",
-    "src/utils/phase12bOwnerAdminTransport.mjs": "5c6661b4568bea57b18bf461b4decf866f320fc8",
+    "src/utils/phase12bOwnerAccountsClient.mjs": "86b101a3ac1b37dad5270c59d1765a8f3e3fd9eb",
+    "src/utils/phase12bOwnerAdminTransport.mjs": "306e801d7d76aa269fc047f272d0b4c832d5d305",
     "src/utils/phase12bOwnerPanelContext.ts": "9cb01f0f1c0d1d8a5d66523673ec85e474e27ab8",
     "src/utils/phase12bOwnerRolesClient.mjs": "019df1b828724a6e94a97abbe2ff8bb1c8b49609",
     "src/utils/phase12bOwnerTransferClient.mjs": "8f71ee79cc3bee45c44fbd6b3d8da2acf9e3c6d8",
@@ -477,6 +477,6 @@
     "serverless/d1-release-candidate-identity.sql": "45e21e817b584c68f5a384ca87021c2b3631dc4d",
     "src/components/CandidateStartForm.tsx": "9b3f04bd92f7a163e7f6e65f6083a6b4e72a9ab4",
     "src/components/ReleaseStudentHonor.tsx": "5e5be09a61396a48e5389e7d9dcb6fc9e9db4f16",
-    "serverless/d1-release-student-login-name.sql": "e12dbc5758a97191182287a8817f23d920d43c09"
+    "serverless/d1-release-student-login-name.sql": "eb611c5876131bf33ef6dae9453fb5c79fb1f750"
   }
 }

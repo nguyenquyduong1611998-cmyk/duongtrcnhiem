@@ -11,3 +11,7 @@ CREATE UNIQUE INDEX phase4_student_login_name_unique ON demo_students(login_name
 CREATE TRIGGER phase4_student_login_name_version BEFORE UPDATE ON demo_students
 WHEN NEW.login_name IS NOT OLD.login_name AND NEW.credential_version<=OLD.credential_version
 BEGIN SELECT RAISE(ABORT,'LOGIN_NAME_VERSION_REQUIRED'); END;
+
+-- Block unlock/rename during an externally verified password reset.
+ALTER TABLE demo_students ADD COLUMN password_reset_pending INTEGER NOT NULL DEFAULT 0
+CHECK(password_reset_pending IN (0,1) AND (password_reset_pending=0 OR (active=0 AND managed_email IS NOT NULL)));

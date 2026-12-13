@@ -1389,6 +1389,9 @@ test('release managed student directory retains lock/unlock and fails closed on 
     created=JSON.parse(init.body);assert.deepEqual(Object.keys(created).sort(),['email','localId','password']);assert.match(created.localId,/^student_[a-f0-9]{32}$/);assert.match(created.email,/^test_hv_[a-f0-9]{12}@example\.invalid$/);assert.ok(/^[A-Za-z0-9_-]{24}$/.test(created.password)||created.password==='Fixture!Password123');
     providerCalls++;if(createError)return new Response(JSON.stringify({error:createError}),{status:400,headers:{'content-type':'application/json'}});return jsonResponse({localId:created.localId});
    }
+   if(url==='https://identitytoolkit.googleapis.com/v1/projects/'+PROJECT_ID+'/accounts:update'){
+    assert.equal(init.headers.authorization,'Bearer provisioner-token');const body=JSON.parse(init.body);assert.equal(body.localId,created.localId);assert.deepEqual(Object.keys(body).sort(),['localId','password']);created.password=body.password;providerCalls++;return jsonResponse({localId:created.localId});
+   }
    if(url==='https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key='+apiKey){
     assert.ok(created);assert.deepEqual(JSON.parse(init.body),{email:created.email,password:created.password,returnSecureToken:true});
     providerCalls++;return jsonResponse({localId:created.localId,email:created.email,idToken:await token(created.localId,{email:created.email,email_verified:false,firebase:{sign_in_provider:'password'}})});
@@ -1421,6 +1424,10 @@ test('release managed student directory retains lock/unlock and fails closed on 
    const namedLogin=await login({request:request(null,{username:'hocvien01',password:'Fixture!Password123'},'https://'+canonical+'/api/auth/student/login'),env:{...f.env,...configured}});assert.equal(namedLogin.status,200);const namedAccount=(await namedLogin.json()).account;assert.equal(namedAccount.username,customReceipt.username);assert.equal(namedAccount.loginName,'hocvien01');
    const oldLogin=await login({request:request(null,{username:customReceipt.username,password:'Fixture!Password123'},'https://'+canonical+'/api/auth/student/login'),env:{...f.env,...configured}});assert.equal(oldLogin.status,401);
    f.account(ADMIN_UID);const duplicate=await f.call(demoRoute135,root,{action:'create-named',loginName:'hocvien01',password:'Fixture!Password123',proof},configured,canonical);assert.equal(duplicate.status,409);
+   f.account(ADMIN_UID);const reset=await f.call(demoRoute135,root,{action:'reset-managed-password',username:customReceipt.username,expectedVersion:2,password:'Fixture!NewPassword456',proof},configured,canonical);assert.equal(reset.status,200);const resetReceipt=await reset.json();assert.equal(resetReceipt.credentialVersion,3);assert.equal(resetReceipt.active,true);assert.equal(Object.hasOwn(resetReceipt,'password'),false);assert.equal(decodeOwnerAccountReceipt('demo',{action:'reset-managed-password',username:customReceipt.username,expectedVersion:2,password:'Fixture!NewPassword456'},resetReceipt),null);
+   const afterReset=f.sqlite.prepare('SELECT firebase_uid,active,login_name,password_reset_pending,credential_version FROM demo_students WHERE username=?').get(customReceipt.username);assert.equal(afterReset.firebase_uid,namedAccount.id);assert.equal(afterReset.login_name,'hocvien01');assert.equal(afterReset.password_reset_pending,0);assert.equal(afterReset.credential_version,3);
+   const resetLogin=await login({request:request(null,{username:'hocvien01',password:'Fixture!NewPassword456'},'https://'+canonical+'/api/auth/student/login'),env:{...f.env,...configured}});assert.equal(resetLogin.status,200);
+   const previousPassword=await login({request:request(null,{username:'hocvien01',password:'Fixture!Password123'},'https://'+canonical+'/api/auth/student/login'),env:{...f.env,...configured}});assert.equal(previousPassword.status,401);
   }finally{globalThis.fetch=ordinaryFetch;}
 
  }finally{lookupMock=null;f.sqlite.close();}

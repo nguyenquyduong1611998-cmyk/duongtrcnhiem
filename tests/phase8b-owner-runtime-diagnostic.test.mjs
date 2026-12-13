@@ -1383,10 +1383,10 @@ test('release managed student directory retains lock/unlock and fails closed on 
     const assertion=new URLSearchParams(init.body).get('assertion'),claims=JSON.parse(Buffer.from(assertion.split('.')[1],'base64url'));
     if(claims.iss===providerEmail){const [h,b,sig]=assertion.split('.');assert.equal(await crypto.subtle.verify('RSASSA-PKCS1-v1_5',provisionerPair.publicKey,Buffer.from(sig,'base64url'),new TextEncoder().encode(h+'.'+b)),true);assert.equal(claims.aud,tokenUrl);assert.equal(claims.scope,'https://www.googleapis.com/auth/identitytoolkit');providerCalls++;return jsonResponse({access_token:'provisioner-token',token_type:'Bearer',expires_in:300});}
    }
-   if(url==='https://identitytoolkit.googleapis.com/v1/accounts:signUp?key='+apiKey){
+   if(url==='https://identitytoolkit.googleapis.com/v1/projects/'+PROJECT_ID+'/accounts'){
     assert.equal(init.headers.authorization,'Bearer provisioner-token');assert.equal(init.redirect,'manual');
-    created=JSON.parse(init.body);assert.equal(created.targetProjectId,PROJECT_ID);assert.match(created.localId,/^student_[a-f0-9]{32}$/);assert.match(created.email,/^test_hv_[a-f0-9]{12}@example\.invalid$/);assert.match(created.password,/^[A-Za-z0-9_-]{24}$/);
-    providerCalls++;return jsonResponse({localId:created.localId,email:created.email});
+    created=JSON.parse(init.body);assert.deepEqual(Object.keys(created).sort(),['email','localId','password']);assert.match(created.localId,/^student_[a-f0-9]{32}$/);assert.match(created.email,/^test_hv_[a-f0-9]{12}@example\.invalid$/);assert.match(created.password,/^[A-Za-z0-9_-]{24}$/);
+    providerCalls++;return jsonResponse({localId:created.localId});
    }
    if(url==='https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key='+apiKey){
     assert.ok(created);assert.deepEqual(JSON.parse(init.body),{email:created.email,password:created.password,returnSecureToken:true});

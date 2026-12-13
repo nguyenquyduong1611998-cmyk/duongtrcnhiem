@@ -273,7 +273,7 @@
     "functions/_shared/phase6-synthetic-publication.mjs": "0872ed03d32c194a04de88a9226c5aa0191aa2eb",
     "functions/_shared/phase6-timed-exam.mjs": "624a628ae8320e1dce54b936d37b4fa6f90b3b9c",
     "functions/_shared/phase7-preview-d1-schema-preflight.mjs": "06c2519d6ee4fad62c1461678866451f2ad750d7",
-    "functions/_shared/phase8b-demo-directory.mjs": "6f9c2a1867ff27c0f695d06b59da646dab356913",
+    "functions/_shared/phase8b-demo-directory.mjs": "9b213f31b21c4eb7d45243c74dba83c02d888b90",
     "functions/_shared/phase8b-google-admin-invites.mjs": "0b1ab460249010ddfb52365599f090b43dac5200",
     "functions/_shared/phase8b-google-admin-roles.mjs": "d2381026cac10e6dbfd13863d67b0ea3a5af189f",
     "functions/_shared/phase8b-google-observer-management.mjs": "2834cb79fd0d04c12572abfcfdbd560fe4fe4a8d",

@@ -148,28 +148,37 @@ export async function mutateOwnerFencedDemoAccount(db,data,fence,locked=false,re
 // never expose a password or create an active D1 account. An orphaned Firebase
 // identity is possible and must be reconciled by the operator, never auto-retried.
 export async function provisionManagedStudent(env){
+ let stage='config';
+ const deny=(status=0)=>{console.warn('MANAGED_CREATE_DENIED',stage,status);return null;};
  const key=env?.PHASE12_MANAGED_DEMO_API_KEY;
- if(env?.FIREBASE_PROJECT_ID!==PROJECT_ID||typeof key!=='string'||! /^[A-Za-z0-9_-]{20,100}$/.test(key))return null;
+ if(env?.FIREBASE_PROJECT_ID!==PROJECT_ID||typeof key!=='string'||! /^[A-Za-z0-9_-]{20,100}$/.test(key))return deny();
  const username='test_hv_'+crypto.randomUUID().replaceAll('-','').slice(0,12),uid='student_'+crypto.randomUUID().replaceAll('-',''),email=username+'@example.invalid',password=randomPassword();
  const tokenUrl='https://oauth2.googleapis.com/token',now=Math.floor(Date.now()/1000);
  const ac=new AbortController(),timer=setTimeout(()=>ac.abort(),10000);
  const read=async(url,init)=>{
+  if(ac.signal.aborted)throw Error('PROVIDER_TIMEOUT');
   const r=await fetch(url,{...init,method:'POST',redirect:'manual',cache:'no-store',signal:ac.signal});
-  if(r.status!==200||r.redirected||(r.url&&r.url!==url)||!r.body||!/^application\/json(?:;|$)/i.test(r.headers.get('content-type')||''))throw Error('PROVIDER_DENIED');
+  if(r.status!==200){deny(r.status);throw Error('PROVIDER_DENIED');}
+  if(ac.signal.aborted||r.redirected||(r.url&&r.url!==url)||!r.body||!/^application\/json(?:;|$)/i.test(r.headers.get('content-type')||''))throw Error('PROVIDER_DENIED');
   const reader=r.body.getReader(),chunks=[];let total=0;
-  try{while(true){const part=await reader.read();if(part.done)break;total+=part.value.byteLength;if(total>65536)throw Error('PROVIDER_LIMIT');chunks.push(part.value);}}finally{await reader.cancel().catch(()=>{});reader.releaseLock();}
+  try{while(true){const part=await reader.read();if(part.done)break;total+=part.value.byteLength;if(total>65536)throw Error('PROVIDER_LIMIT');chunks.push(part.value);}}finally{void reader.cancel().catch(()=>{});reader.releaseLock();}
   const bytes=new Uint8Array(total);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.byteLength;}
   return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
  };
  try{
+  stage='oauth-sign';
   const assertion=await signJwt(env,{iss:env.FIREBASE_SERVICE_ACCOUNT_EMAIL,aud:tokenUrl,scope:'https://www.googleapis.com/auth/identitytoolkit',iat:now,exp:now+300});
+  stage='oauth-exchange';
   const token=await read(tokenUrl,{headers:{'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({grant_type:'urn:ietf:params:oauth:grant-type:jwt-bearer',assertion}).toString()});
-  if(typeof token?.access_token!=='string'||!token.access_token||token.access_token.length>8192||token.token_type!=='Bearer'||!Number.isFinite(token.expires_in)||token.expires_in<30)return null;
-  const response=await read('https://identitytoolkit.googleapis.com/v1/accounts:signUp?key='+encodeURIComponent(key),{headers:{'content-type':'application/json',authorization:'Bearer '+token.access_token},body:JSON.stringify({targetProjectId:PROJECT_ID,localId:uid,email,password})});
-  if(response?.localId!==uid||response?.email!==email)return null;
-  if(!await verifyManagedDemoPassword(env,{username,firebase_uid:uid,managed_email:email,credential_version:1,active:1,password_salt:MANAGED_PASSWORD_MARKER,password_hash:MANAGED_PASSWORD_MARKER},password))return null;
+  if(typeof token?.access_token!=='string'||!token.access_token||token.access_token.length>8192||typeof token.token_type!=='string'||token.token_type.toLowerCase()!=='bearer'||!Number.isFinite(token.expires_in)||token.expires_in<30)return deny();
+  stage='firebase-create';
+  const response=await read('https://identitytoolkit.googleapis.com/v1/projects/'+PROJECT_ID+'/accounts',{headers:{'content-type':'application/json',authorization:'Bearer '+token.access_token},body:JSON.stringify({localId:uid,email,password})});
+  stage='firebase-create-response';
+  if(response?.localId!==uid||(response.email!==undefined&&response.email!==email))return deny();
+  stage='firebase-password-verify';
+  if(!await verifyManagedDemoPassword(env,{username,firebase_uid:uid,managed_email:email,credential_version:1,active:1,password_salt:MANAGED_PASSWORD_MARKER,password_hash:MANAGED_PASSWORD_MARKER},password))return deny();
   return {username,uid,email,password};
- }catch{return null;}finally{clearTimeout(timer);ac.abort();}
+ }catch{return deny();}finally{clearTimeout(timer);ac.abort();}
 }
 export async function commitManagedStudent(db,account,fence){
  const args=ownerDraftFenceBindings(fence);

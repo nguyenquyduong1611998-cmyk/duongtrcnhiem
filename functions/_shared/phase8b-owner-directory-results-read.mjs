@@ -22,12 +22,12 @@ export async function readOwnerDirectoryRows(db,sql,params,order,fence){
  return clean;
 }
 // Exact request shape is checked before issuing any business query.
-export async function verifyOwnerDirectoryRead(request,env,data,actions){
+export async function verifyOwnerDirectoryRead(request,env,data,actions,requireFresh=false){
  if(!ownerDirectoryResultsPilot(env)||!data||typeof data!=='object'||Array.isArray(data))return null;
  const fields=Object.hasOwn(actions,data.action)?actions[data.action]:null;
  if(!fields||Object.keys(data).sort().join(',')!==[...fields,'proof'].sort().join(','))return null;
  const {proof,...payload}=data;
- const fence=await verifyOwnerDraftWriteContext(request,env,proof);
+ const fence=await verifyOwnerDraftWriteContext(request,env,proof,requireFresh);
  return fence?{payload,fence}:null;
 }
 export const ownerReadDenied=()=>json({error:'ADMIN_AUTH_REQUIRED'},403);

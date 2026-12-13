@@ -38,5 +38,8 @@ test('App uses gate and ignores superseded async auth callbacks; login validates
   expect(app).toContain('observedGeneration !== generation || auth.currentUser?.uid !== user.uid');
   expect(login).toContain('result.account.active !== true');
   expect(login).toContain('result.account.username !== username.trim().toLowerCase()');
+  expect(login).toContain('(result.account.loginName??result.account.username) !== username.trim().toLowerCase()');
+  expect(login).toContain("!/^test_hv_[a-f0-9]{12}$/.test(result.account.username)");
+  expect(login.indexOf('(result.account.loginName??result.account.username)')).toBeLessThan(login.indexOf('await signInWithCustomToken'));
   expect(login.indexOf('result.account.active !== true')).toBeLessThan(login.indexOf('await signInWithCustomToken'));
 });

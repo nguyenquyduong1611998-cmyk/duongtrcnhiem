@@ -80,7 +80,7 @@ export async function loginWithStagingUsername(username: string, password: strin
   const result = await postStaging('/api/auth/student/login', {username,password});
   if (typeof result.customToken !== 'string' || !result.customToken ||
       !result.account || result.account.role !== 'student' || result.account.active !== true ||
-      !/^test_hv_[a-f0-9]{12}$/.test(result.account.username) || (release?(result.account.loginName??result.account.username):result.account.username) !== username.trim().toLowerCase() ||
+      !/^test_hv_[a-f0-9]{12}$/.test(result.account.username) || (release ? (result.account.loginName??result.account.username) !== username.trim().toLowerCase() : result.account.username !== username.trim().toLowerCase()) ||
       typeof result.account.id !== 'string' || !/^student_[a-f0-9]{32}$/.test(result.account.id))
     throw new Error('Máy chủ không trả về UID học viên hợp lệ.');
   const user = await signInWithCustomToken(auth, result.customToken);

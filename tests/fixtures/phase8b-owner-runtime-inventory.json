@@ -462,7 +462,7 @@
     "src/utils/phase9QuestionBankDraftClient.mjs": "908ffb85aa0d0ffbd5f88fdb263bafa35f959d38",
     "src/utils/phase9QuestionBankImport.mjs": "051aa96111b1a0d626abbe4ebcf103ad33949385",
     "src/utils/quizDuration.ts": "a31e0ed1858589fc01738b89ad146988d653fe68",
-    "src/utils/serverlessAuth.ts": "499570d0051978f2fc2abf32837559b5f940cebf",
+    "src/utils/serverlessAuth.ts": "0b917336b15290d8dce4b72df981f695600fa8ab",
     "src/utils/stagingD1Preflight.ts": "7d0276a2c59ede4f3ad07c51c5ee1d30cb592786",
     "src/utils/stagingResultProbe.ts": "a2a991aae405cba277cdc416fe668ed4092a71cb",
     "src/utils/storage.ts": "ccfc8d14659d4022a0a12bdb95940b9e81412d72",

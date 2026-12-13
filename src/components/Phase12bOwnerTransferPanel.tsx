@@ -1,3 +1,4 @@
+import {isCanonicalReleaseUiHost} from '../utils/releaseUiHost.mjs';
 import {useContext,useEffect,useRef,useState} from 'react';
 import type {User} from 'firebase/auth';
 import {OwnerPanelContext} from '../utils/phase12bOwnerPanelContext';
@@ -52,7 +53,7 @@ export function Phase12bOwnerTransferPanel({user,epoch}:{user:User;epoch:number}
  const disabled=busy||sent.current;
  return <section className="mt-4 space-y-3 rounded border p-3 text-sm" aria-label="Chuẩn bị và xác nhận chuyển giao Owner">
   <h3 className="font-bold">Chuyển giao Owner — kiểm soát độc lập</h3>
-  <p className="text-xs">Chỉ Preview. Không tự tạo reservation, không đọc hoặc cập nhật checkpoint từ trình duyệt. Không dùng hồ sơ này thay cho checkpoint lưu độc lập.</p>
+  <p className="text-xs">{typeof window!=='undefined'&&isCanonicalReleaseUiHost(window.location.hostname)?'Chuyển giao cần xác nhận độc lập.':'Chỉ Preview.'} Không tự tạo reservation, không đọc hoặc cập nhật checkpoint từ trình duyệt. Không dùng hồ sơ này thay cho checkpoint lưu độc lập.</p>
   <label className="block">ID đề cử đã chấp thuận<input className={field} value={nominationId} disabled={disabled} maxLength={32} autoComplete="off" onChange={e=>{setNominationId(e.target.value.trim());clear();}}/></label>
   <label className="block">ID thao tác (giữ nguyên khi kiểm tra lại)<input className={field} value={operationId} disabled={disabled} maxLength={32} autoComplete="off" onChange={e=>{setOperationId(e.target.value.trim());clear();}}/></label>
   <button type="button" className={btn} disabled={disabled||!!operationId} onClick={()=>{setOperationId(crypto.randomUUID().replaceAll('-',''));clear();}}>Tạo ID thao tác mới</button>{' '}

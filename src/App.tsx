@@ -1318,7 +1318,7 @@ const handleCompleteAttempt = (newAttempt: QuizAttempt) => {
   const [releaseOwnerOpen,setReleaseOwnerOpen]=useState(false);
   const studentLayout=currentUser&&(
                       <Phase11StudentLayout polished={phase11StudentUi}
-                        legacy={activeTab === 'topics' && currentUser.role === 'student' &&
+                        legacy={!releaseUi && activeTab === 'topics' && currentUser.role === 'student' &&
                          firebaseUser && currentUser.id === firebaseUser.uid &&
                          isPhase6StudentExamUiEnabled(
                            typeof window !== 'undefined' ? window.location.hostname : '',
@@ -1373,6 +1373,7 @@ const handleCompleteAttempt = (newAttempt: QuizAttempt) => {
               legacyFirestorePaused={legacyFirestorePaused}
               adminAccessAllowed={adminAccessAllowed}
               honorAdminOnly={releaseUi&&!releaseStudentShell}
+              hideCloudTools={releaseUi}
               onSelectTab={(tab) => {
                 if(releaseStudentShell&&tab==='admin')return;
                 if (tab === 'admin' && !adminAccessAllowed) {
@@ -1382,7 +1383,7 @@ const handleCompleteAttempt = (newAttempt: QuizAttempt) => {
                 setActiveQuizTopic(null);
                 setActiveTab(tab);
               }}
-              onOpenCloudStorage={() => setShowCloudModal(true)}
+              onOpenCloudStorage={() => {if(!releaseUi)setShowCloudModal(true);}}
               onLogout={handleLogout}
             />
             {themeEnabled&&<Phase11ThemeToggle theme={theme} onToggle={toggleTheme}/>}
@@ -1573,7 +1574,7 @@ const handleCompleteAttempt = (newAttempt: QuizAttempt) => {
             </footer>
 
             <AnimatePresence>
-              {showCloudModal && (
+              {!releaseUi && showCloudModal && (
                 <CloudStorageModal
                   polished={phase11AdminUi}
                   cloud={cloudState}

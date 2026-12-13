@@ -50,7 +50,7 @@ export function Phase10StudentSessionPanel({user,submissionEnabled=false,polishe
    if(body.action!=='list'&&body.action!=='list-page')setBlocked(true);
    const code=e instanceof Error?e.message:'REQUEST_FAILED';
    if(body.action==='list-page'){setNotice('Không tải được trang lịch sử. Tải lại từ đầu hoặc thử trang sau; không tự gửi lại.');return;}
-   setNotice(code==='PROGRESS_CONFLICT'?'Bài đã thay đổi trên thiết bị khác. Tải lại phiên để đọc bản đã lưu; không tự ghi đè.':code==='SESSION_SUBMITTED'?'Phiên đã nộp trên thiết bị khác. Tải lại để xem kết quả.':code==='DEADLINE_EXPIRED'?'Đã hết thời gian theo máy chủ. Tải lại phiên để kiểm tra.':code==='NOT_FOUND'?'Đề chưa công bố, đã thu hồi hoặc phiên không tồn tại. Tải lại danh sách.':code==='SESSION_LIMIT_REACHED'?'Đã đạt giới hạn phiên DEMO.':'Chưa xác nhận được kết quả. Tải lại phiên hoặc danh sách trước khi thao tác tiếp; không tự gửi lại.');
+   setNotice(code==='PROGRESS_CONFLICT'?'Bài đã thay đổi trên thiết bị khác. Tải lại phiên để đọc bản đã lưu; không tự ghi đè.':code==='SESSION_SUBMITTED'?'Phiên đã nộp trên thiết bị khác. Tải lại để xem kết quả.':code==='DEADLINE_EXPIRED'?'Đã hết thời gian theo máy chủ. Tải lại phiên để kiểm tra.':code==='NOT_FOUND'?'Đề chưa công bố, đã thu hồi hoặc phiên không tồn tại. Tải lại danh sách.':code==='SESSION_LIMIT_REACHED'?(viewTab?'Đã đạt giới hạn phiên thi.':'Đã đạt giới hạn phiên DEMO.'):'Chưa xác nhận được kết quả. Tải lại phiên hoặc danh sách trước khi thao tác tiếp; không tự gửi lại.');
   }finally{window.clearTimeout(timer);if(catalogLock.current===ac)catalogLock.current=null;if(lock.current===ac){lock.current=null;if(auth.currentUser===user)setBusy(false);}}
  };
  const accept=(data:unknown,id:string,elapsed:number)=>{
@@ -84,7 +84,7 @@ export function Phase10StudentSessionPanel({user,submissionEnabled=false,polishe
   if(busy||lock.current||auth.currentUser!==user)return;
   if(start&&viewTab&&!identity){setPendingStart(id);return;}
   if(dirty&&!window.confirm('Bỏ thay đổi chưa lưu trên thiết bị này để tải phiên từ máy chủ?'))return;
-  if(start&&!window.confirm('Bắt đầu phiên DEMO? Thời gian chạy ngay trên máy chủ; mở lại không được cấp thêm giờ. '+(submissionEnabled?'Nộp bài sẽ khóa phiên; khi hết giờ chỉ tính tiến độ đã lưu.':'Chưa có chức năng nộp bài/chấm điểm trong đợt thử này.')))return;
+  if(start&&!window.confirm((viewTab?'Bắt đầu làm bài? ':'Bắt đầu phiên DEMO? ')+'Thời gian chạy ngay trên máy chủ; mở lại không được cấp thêm giờ. '+(submissionEnabled?'Nộp bài sẽ khóa phiên; khi hết giờ chỉ tính tiến độ đã lưu.':'Chưa có chức năng nộp bài/chấm điểm trong đợt thử này.')))return;
   setPendingStart(null);setView(null);setReview(null);setAnswers([]);setAnchor(null);setRemaining(0);setBlocked(true);
   void run({action:start?'start':'read',publicationId:id,...(start&&identity?identity:{})},(x,t)=>accept(x,id,t));
  };
@@ -106,7 +106,7 @@ export function Phase10StudentSessionPanel({user,submissionEnabled=false,polishe
  const submit=()=>{
   if(!submissionEnabled||!view||blocked||busy||lock.current||view.session.status!=='active'||clock(anchor)<=0||auth.currentUser!==user)return;
   const unanswered=answers.filter(a=>a===null).length;
-  if(!window.confirm('Nộp bài DEMO? '+unanswered+' câu chưa chọn. Sau khi nộp không thể sửa đáp án. Nếu hết giờ trước khi máy chủ nhận, chỉ tính tiến độ đã lưu.'))return;
+  if(!window.confirm((viewTab?'Nộp bài? ':'Nộp bài DEMO? ')+unanswered+' câu chưa chọn. Sau khi nộp không thể sửa đáp án. Nếu hết giờ trước khi máy chủ nhận, chỉ tính tiến độ đã lưu.'))return;
   const m=view.session,body={action:'submit' as const,publicationId:m.publicationId,sessionId:m.sessionId,revision:m.revision,answers:[...answers]};
   void run(body,(x,t)=>{
    const loaded=decodeSessionView(x,m.publicationId);

@@ -1,3 +1,4 @@
+import {isCanonicalReleaseUiHost} from '../utils/releaseUiHost.mjs';
 import React from 'react';
 import {Phase11AdminGroup} from './Phase11AdminWorkspace';
 import type {User} from 'firebase/auth';
@@ -15,6 +16,7 @@ const btn='rounded-md border border-[#1F4D36] bg-white px-3 py-2 text-sm font-se
 const field='mt-1 block w-full rounded border border-gray-300 bg-white p-2 text-sm';
 const emptyQuestion=():Question=>({text:'',options:['','','',''],correctIndex:-1,explanation:''});
 export function Phase9QuestionBankImportPanel({polished=false,draftUser,examPreviewEnabled=false,examDraftEnabled=false,examManageEnabled=false,examPublicationEnabled=false,examPolicyEnabled=false,examPublicationHistoryEnabled=false,examPublicationLookupEnabled=false}:{polished?:boolean,draftUser?:User,examPreviewEnabled?:boolean,examDraftEnabled?:boolean,examManageEnabled?:boolean,examPublicationEnabled?:boolean,examPolicyEnabled?:boolean,examPublicationHistoryEnabled?:boolean,examPublicationLookupEnabled?:boolean}={}){
+ const release=typeof window!=='undefined'&&isCanonicalReleaseUiHost(window.location.hostname);
  const {auth,send}=useOwnerPanelContext();
  const [examPreview,setExamPreview]=React.useState<ExamPreview|null>(null);
  const [confirmed,setConfirmed]=React.useState(false);
@@ -54,7 +56,7 @@ export function Phase9QuestionBankImportPanel({polished=false,draftUser,examPrev
   if(action==='save'&&(version===null||!result?.ok||!dirty))return;
   const body=action==='load'?{action:'load'}:prepareDraftSave(version,questions);
   if(!body){setRemoteNotice('Bản nháp không hợp lệ hoặc vượt 512 KiB JSON. Không gửi dữ liệu.');return;}
-  if(action==='save'&&!window.confirm(questions.length?'Lưu toàn bộ bản nháp DEMO lên máy chủ?':'Lưu bản nháp rỗng và thay thế toàn bộ câu hỏi đã lưu?'))return;
+  if(action==='save'&&!window.confirm(questions.length?'Lưu toàn bộ bản nháp lên máy chủ?':'Lưu bản nháp rỗng và thay thế toàn bộ câu hỏi đã lưu?'))return;
   const current=generation.current,controller=new AbortController();
   remoteLock.current=controller;setRemoteBusy(true);setRemoteNotice('');
   const active=()=>current===generation.current&&auth.currentUser===draftUser&&remoteLock.current===controller;
@@ -133,11 +135,11 @@ export function Phase9QuestionBankImportPanel({polished=false,draftUser,examPrev
  const pages=Math.max(1,Math.ceil((result?.ok?indices.length:errors.length)/20));
  return <section className="space-y-3 rounded-xl border border-[#BDD7C5] bg-[#F2F9F3] p-4" aria-label="Phase 9B - quản lý bản nháp ngân hàng câu hỏi">
   <h2 className="text-base font-bold text-[#152019]">Ngân hàng câu hỏi — Nhập thử CSV/JSON</h2>
-  <p className="text-sm text-[#4B5B50]">Chỉ sử dụng dữ liệu DEMO không nhạy cảm. Tối đa {MAX_IMPORT_QUESTIONS} câu và 512 KiB/tệp, UTF-8. {draftUser?'Bản chưa lưu chỉ trong bộ nhớ; bản đã lưu có thể tải lại từ D1. Không tự đồng bộ hoặc xuất bản.':'Bản nháp chỉ trong bộ nhớ trình duyệt; tải lại hoặc đăng xuất sẽ mất. Chưa lưu, đồng bộ hoặc xuất bản.'}</p>
-  <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={confirmed} disabled={locked} onChange={e=>{if(remoteLock.current)return;clear();setVersion(null);setBaseline(null);setRemoteNotice('');setConfirmed(e.target.checked);}}/><span>Tôi xác nhận dữ liệu thử nghiệm không chứa thông tin nội bộ, dữ liệu cá nhân hoặc nội dung hạn chế.</span></label>
+  <p className="text-sm text-[#4B5B50]">{release?'Chỉ nhập nội dung được phép sử dụng trong ứng dụng nội bộ.':'Chỉ sử dụng dữ liệu DEMO không nhạy cảm.'} Tối đa {MAX_IMPORT_QUESTIONS} câu và 512 KiB/tệp, UTF-8. {draftUser?'Bản chưa lưu chỉ trong bộ nhớ; bản đã lưu có thể tải lại từ D1. Không tự đồng bộ hoặc xuất bản.':'Bản nháp chỉ trong bộ nhớ trình duyệt; tải lại hoặc đăng xuất sẽ mất. Chưa lưu, đồng bộ hoặc xuất bản.'}</p>
+  <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={confirmed} disabled={locked} onChange={e=>{if(remoteLock.current)return;clear();setVersion(null);setBaseline(null);setRemoteNotice('');setConfirmed(e.target.checked);}}/><span>{release?'Tôi xác nhận nội dung được phép sử dụng, không chứa dữ liệu cá nhân hoặc nội dung hạn chế.':'Tôi xác nhận dữ liệu thử nghiệm không chứa thông tin nội bộ, dữ liệu cá nhân hoặc nội dung hạn chế.'}</span></label>
   {confirmed&&<>
    {draftUser&&<div className="space-y-2 rounded-lg border border-[#BDD7C5] bg-white p-3 text-sm">
-    <p className="font-semibold">Lưu trữ tập trung D1 — DEMO</p>
+    <p className="font-semibold">{release?'Lưu trữ ngân hàng câu hỏi':'Lưu trữ tập trung D1 — DEMO'}</p>
     <p>{version===null?'Chưa xác nhận phiên bản máy chủ. Hãy tải bản đã lưu trước khi lưu.':'Phiên bản máy chủ đã biết: '+version}</p>
     <p>{dirty?'Có thay đổi cục bộ chưa lưu.':result?.ok?'Bản cục bộ khớp phiên bản đã tải/lưu.':'Chưa có bản xem trước cục bộ.'}</p>
     <div className="flex flex-wrap gap-2">
@@ -150,12 +152,12 @@ export function Phase9QuestionBankImportPanel({polished=false,draftUser,examPrev
    {draftUser&&examPreviewEnabled&&auth.currentUser===draftUser&&<Phase11AdminGroup enabled={polished} kind="exam" title="Tạo bản xem trước đề thi" description="Chọn câu hỏi và thời gian từ ngân hàng đã lưu" nested><div className="space-y-2">
     {!locked&&!busy&&!editor&&result?.ok&&version!==null&&canBuildPhase9Exam(questions,version,dirty)?
      <Phase9ExamPreviewPanel key={version} questions={questions} version={version} onPreviewChange={examDraftEnabled?setExamPreview:undefined}/>:
-     <p className="rounded-lg border bg-white p-3 text-sm">Tạo đề thi DEMO: cần tải hoặc lưu ngân hàng có ít nhất một câu, không có thay đổi chưa lưu và không đang chỉnh sửa. Bản xem trước đề thi sẽ bị xóa khi nguồn thay đổi.</p>}
+     <p className="rounded-lg border bg-white p-3 text-sm">{release?'Tạo đề thi:':'Tạo đề thi DEMO:'} cần tải hoặc lưu ngân hàng có ít nhất một câu, không có thay đổi chưa lưu và không đang chỉnh sửa. Bản xem trước đề thi sẽ bị xóa khi nguồn thay đổi.</p>}
    </div></Phase11AdminGroup>}
    {draftUser&&examPreviewEnabled&&examDraftEnabled&&auth.currentUser===draftUser&&<Phase11AdminGroup enabled={polished} kind="exam" title="Quản lý và công bố đề thi" description="Đề đã lưu, bản công bố và cấu hình mỗi lượt" nested><Phase9ExamDraftPanel user={draftUser} preview={cleanExamSource&&examPreview?.sourceVersion===version?examPreview:null} manageEnabled={examManageEnabled} publicationEnabled={examPublicationEnabled} policyEnabled={examPolicyEnabled} publicationHistoryEnabled={examPublicationHistoryEnabled} publicationLookupEnabled={examPublicationLookupEnabled}/></Phase11AdminGroup>}
    <div className="flex flex-wrap gap-2">
-    <button type="button" className={btn} disabled={locked||!!editor} onClick={()=>demo('csv')}>Thử mẫu CSV</button>
-    <button type="button" className={btn} disabled={locked||!!editor} onClick={()=>demo('json')}>Thử mẫu JSON</button>
+    {!release&&<><button type="button" className={btn} disabled={locked||!!editor} onClick={()=>demo('csv')}>Thử mẫu CSV</button>
+    <button type="button" className={btn} disabled={locked||!!editor} onClick={()=>demo('json')}>Thử mẫu JSON</button></>}
     <button type="button" className={btn} disabled={locked||!!editor} onClick={()=>{if(!remoteLock.current&&(!questions.length||window.confirm('Xóa toàn bộ bản nháp?')))clear();}}>Xóa bản xem trước</button>
     <button type="button" className={btn} disabled={locked||busy||!!editor||questions.length>=MAX_IMPORT_QUESTIONS} onClick={()=>openEditor(null)}>Thêm câu hỏi</button>
    </div>

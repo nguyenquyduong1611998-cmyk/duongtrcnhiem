@@ -46,3 +46,5 @@ test('review page is bound to submitted receipt, exact display order and bounded
 });
 
 test('release hides only legacy Preview banner; no Firestore runtime change',()=>{const app=readFileSync('src/App.tsx','utf8');assert.ok(app.includes('{legacyFirestorePaused && !releaseUi && <p role="status"'));});
+
+test('canonical UI does not mount old cloud test modal or legacy student tools',()=>{const app=readFileSync('src/App.tsx','utf8'),nav=readFileSync('src/components/Navbar.tsx','utf8'),bank=readFileSync('src/components/Phase9QuestionBankImportPanel.tsx','utf8');assert.ok(app.includes('hideCloudTools={releaseUi}'));assert.ok(app.includes('{!releaseUi && showCloudModal && ('));assert.ok(app.includes("legacy={!releaseUi && activeTab === 'topics'"));assert.ok(nav.includes('{!hideCloudTools&&<motion.button'));assert.ok(bank.includes("{!release&&<><button"));assert.ok(bank.includes('Định dạng tệp mẫu'));});

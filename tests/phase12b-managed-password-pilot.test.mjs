@@ -213,6 +213,22 @@ test('release catalog and session HTTP preserve host, managed token and feature 
   for(const patch of [{PHASE4_RELEASE_HOST_OPT_IN:'false'},{AUTH_DB_PREVIEW:f.db},{PHASE12_MANAGED_DEMO_ENABLED:'false'}])assert.equal((await send(handler,body,claims,patch)).status,404);
   assert.equal((await send(handler,body,claims,{},'other.'+releaseHost)).status,404);
  }
+ const examId='p9_exam_'+'c'.repeat(32),publicationId=examId+':1';
+ f.sqlite.exec(readFileSync('serverless/d1-release-candidate-identity.sql','utf8'));
+ const questions=JSON.stringify([{text:'Fixture question',options:['One','Two','Three','Four'],correctIndex:0,explanation:''}]);
+ f.sqlite.prepare('INSERT INTO phase9_exam_publications(publication_id,exam_id,draft_revision,source_version,title,minutes,selection_mode,indices_json,questions_json,created_at,published_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)').run(publicationId,examId,1,1,'Fixture exam',30,'manual','[0]',questions,1700000000,1700000000);
+ const start={action:'start',publicationId};
+ for(const invalid of [start,{...start,candidateName:'Nguyễn Văn A'},{...start,candidateName:' ',unitName:'Đơn vị A'},{...start,candidateName:'Nguyễn Văn A',unitName:''},{...start,candidateName:'Nguyễn Văn A',unitName:'a'.repeat(121)}])assert.equal((await send(exam,invalid)).status,400);
+ assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM phase10_exam_sessions').get()?.n,0);
+ const valid={...start,candidateName:'Nguyễn Văn A',unitName:'Đơn vị A'};
+ const first=await send(exam,valid);assert.equal(first.status,200);const firstBody=await first.json();
+ const before=f.sqlite.prepare('SELECT candidate_name,unit_name,started_at,expires_at FROM phase10_exam_sessions').get();
+ assert.equal(before?.candidate_name,valid.candidateName);assert.equal(before?.unit_name,valid.unitName);
+ const again=await send(exam,{...valid,candidateName:'Tên khác',unitName:'Đơn vị khác'});assert.equal(again.status,200);assert.equal((await again.json()).session.sessionId,firstBody.session.sessionId);
+ assert.deepEqual(f.sqlite.prepare('SELECT candidate_name,unit_name,started_at,expires_at FROM phase10_exam_sessions').get(),before);
+ assert.equal((await send(exam,{action:'read',publicationId})).status,200);
+ assert.throws(()=>f.sqlite.exec("UPDATE phase10_exam_sessions SET candidate_name='Changed',progress_revision=progress_revision+1"),/CANDIDATE_IDENTITY_IMMUTABLE/);
+ assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM phase10_exam_sessions').get()?.n,1);
  assert.equal((await send(exam,{action:'list'},claims,{PHASE10_EXAM_SESSION_ENABLED:'false'})).status,404);
  f.sqlite.exec('UPDATE demo_students SET active=0,credential_version=4');
  assert.equal((await send(catalog,{action:'catalog-page',cursor:null})).status,401);

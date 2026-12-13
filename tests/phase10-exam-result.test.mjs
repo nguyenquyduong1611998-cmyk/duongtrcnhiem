@@ -33,3 +33,5 @@ test('submission transport and independent UI gate; expiry read only',async()=>{
 });
 
 test('candidate identity validates normalized required text',()=>{for(const x of [null,undefined,'',' ','\t',' A','A ','A\nB','a'.repeat(121),'e\u0301'])assert.equal(validCandidateField(x),false);for(const x of ['Nguyễn Văn A','Đơn vị 1','A'])assert.equal(validCandidateField(x),true);});
+
+test('session identity is optional for old sessions, strict and paired for new sessions',()=>{const withIdentity={...view,session:{...session,candidateName:'Nguyễn Văn A',unitName:'Đơn vị A'}};assert.deepEqual(decodeSessionView(withIdentity,publicationId),withIdentity);for(const patch of [{candidateName:'A'},{unitName:'B'},{candidateName:' ',unitName:'B'},{candidateName:'A',unitName:''}])assert.throws(()=>decodeSessionView({...view,session:{...session,...patch}},publicationId),/BAD_RESPONSE/);});

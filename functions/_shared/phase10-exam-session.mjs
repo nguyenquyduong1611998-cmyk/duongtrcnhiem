@@ -50,7 +50,8 @@ const readPub=(db,id)=>db.prepare('SELECT * FROM phase9_exam_publications WHERE 
 const readSession=(db,uid,ver,id)=>db.prepare('SELECT s.*,p.title,p.minutes,unixepoch() AS now FROM phase10_exam_sessions s JOIN phase9_exam_publications p ON p.publication_id=s.publication_id WHERE s.student_uid=? AND s.publication_id=? AND '+fence).bind(uid,id,uid,ver).first();
 function meta(row){
  if(!row||!sidOK(row.session_id)||!pubOK(row.publication_id)||typeof row.title!=='string'||row.title.length<1||row.title.length>120||!Number.isInteger(row.question_count)||row.question_count<1||row.question_count>500||!Number.isInteger(row.minutes)||row.minutes<1||row.minutes>240||!int(row.started_at)||row.expires_at!==row.started_at+row.minutes*60||!int(row.now)||row.now<row.started_at||!revOK(row.progress_revision))throw Error('SESSION_CORRUPT');
- return {sessionId:row.session_id,publicationId:row.publication_id,title:row.title,questionCount:row.question_count,startedAt:row.started_at,expiresAt:row.expires_at,serverNow:row.now,revision:row.progress_revision,status:row.now>=row.expires_at?'expired':'active'};
+ if((row.candidate_name!=null||row.unit_name!=null)&&(!validCandidateField(row.candidate_name)||!validCandidateField(row.unit_name)))throw Error('SESSION_CORRUPT');
+ return {sessionId:row.session_id,publicationId:row.publication_id,title:row.title,questionCount:row.question_count,startedAt:row.started_at,expiresAt:row.expires_at,serverNow:row.now,revision:row.progress_revision,status:row.now>=row.expires_at?'expired':'active',...(row.candidate_name!=null?{candidateName:row.candidate_name,unitName:row.unit_name}:{})};
 }
 // New table is optional when PR102 is OFF; once installed, terminal lock also applies to old clients.
 const hasResults=async db=>!!await db.prepare("SELECT 1 AS ok FROM sqlite_master WHERE type='table' AND name='phase10_exam_results'").first();

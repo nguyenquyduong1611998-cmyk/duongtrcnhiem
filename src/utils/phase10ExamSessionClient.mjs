@@ -6,13 +6,14 @@ const sidOK=x=>typeof x==='string'&&/^p10_session_[0-9a-f]{32}$/.test(x);
 const stamp=x=>Number.isSafeInteger(x)&&x>0&&x<=253402300799;
 const revOK=x=>Number.isInteger(x)&&x>=1&&x<=2147483647;
 const bad=()=>{throw Error('BAD_RESPONSE');};
-/** @typedef {{sessionId:string,publicationId:string,title:string,questionCount:number,startedAt:number,expiresAt:number,serverNow:number,revision:number,status:'active'|'expired'|'submitted'}} SessionMeta */
+/** @typedef {{sessionId:string,publicationId:string,title:string,questionCount:number,startedAt:number,expiresAt:number,serverNow:number,revision:number,status:'active'|'expired'|'submitted',candidateName?:string,unitName?:string}} SessionMeta */
 /** @typedef {{text:string,options:string[]}} PublicQuestion */
 /** @typedef {{sessionId:string,publicationId:string,questionCount:number,answeredCount:number,correctCount:number,score:number,maxScore:10,reason:'manual'|'expired',submittedAt:number}} SessionResult */
 /** @typedef {{session:SessionMeta,questions:PublicQuestion[],answers:(number|null)[],result?:SessionResult|null}} SessionView */
 /** @param {any} x @returns {SessionMeta} */
 function meta(x){
- if(!exact(x,'expiresAt,publicationId,questionCount,revision,serverNow,sessionId,startedAt,status,title')||!sidOK(x.sessionId)||!pubOK(x.publicationId)||typeof x.title!=='string'||x.title.length<1||x.title.length>120||!Number.isInteger(x.questionCount)||x.questionCount<1||x.questionCount>500||!stamp(x.startedAt)||!stamp(x.expiresAt)||!stamp(x.serverNow)||x.serverNow<x.startedAt||x.expiresAt-x.startedAt<60||x.expiresAt-x.startedAt>14400||(x.expiresAt-x.startedAt)%60!==0||!revOK(x.revision)||!(x.status==='submitted'||x.status===(x.serverNow>=x.expiresAt?'expired':'active')))return bad();
+ const validField=v=>typeof v==='string'&&v.length>=1&&v.length<=120&&v===v.trim().normalize('NFC')&&!/[\u0000-\u001f\u007f-\u009f]/u.test(v);
+ if(!(exact(x,'expiresAt,publicationId,questionCount,revision,serverNow,sessionId,startedAt,status,title')||exact(x,'candidateName,expiresAt,publicationId,questionCount,revision,serverNow,sessionId,startedAt,status,title,unitName')&&validField(x.candidateName)&&validField(x.unitName))||!sidOK(x.sessionId)||!pubOK(x.publicationId)||typeof x.title!=='string'||x.title.length<1||x.title.length>120||!Number.isInteger(x.questionCount)||x.questionCount<1||x.questionCount>500||!stamp(x.startedAt)||!stamp(x.expiresAt)||!stamp(x.serverNow)||x.serverNow<x.startedAt||x.expiresAt-x.startedAt<60||x.expiresAt-x.startedAt>14400||(x.expiresAt-x.startedAt)%60!==0||!revOK(x.revision)||!(x.status==='submitted'||x.status===(x.serverNow>=x.expiresAt?'expired':'active')))return bad();
  return x;
 }
 /** @returns {SessionMeta[]} */

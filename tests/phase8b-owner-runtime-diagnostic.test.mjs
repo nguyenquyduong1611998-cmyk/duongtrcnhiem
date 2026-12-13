@@ -1374,12 +1374,14 @@ test('release managed student directory retains lock/unlock and fails closed on 
   // Owner proof and password-provider verifier; no remote account is created.
   const ordinaryFetch=globalThis.fetch,apiKey='fixture_key_not_real_12345';
   const providerEmail='provisioner@example.invalid';
-  const configured={...config,FIREBASE_SERVICE_ACCOUNT_EMAIL:providerEmail,FIREBASE_PRIVATE_KEY:readerKey,PHASE12_MANAGED_DEMO_API_KEY:apiKey};
+  const provisionerPair=await crypto.subtle.generateKey({name:'RSASSA-PKCS1-v1_5',hash:'SHA-256',modulusLength:2048,publicExponent:new Uint8Array([1,0,1])},true,['sign','verify']);
+  const provisionerKey='-----BEGIN PRIVATE KEY-----\n'+Buffer.from(await crypto.subtle.exportKey('pkcs8',provisionerPair.privateKey)).toString('base64')+'\n-----END PRIVATE KEY-----';
+  const configured={...config,FIREBASE_SERVICE_ACCOUNT_EMAIL:providerEmail,FIREBASE_PRIVATE_KEY:provisionerKey,PHASE12_MANAGED_DEMO_API_KEY:apiKey};
   let created=null,providerCalls=0;
   globalThis.fetch=async(url,init)=>{
    if(url===tokenUrl){
     const assertion=new URLSearchParams(init.body).get('assertion'),claims=JSON.parse(Buffer.from(assertion.split('.')[1],'base64url'));
-    if(claims.iss===providerEmail){assert.equal(claims.aud,tokenUrl);assert.equal(claims.scope,'https://www.googleapis.com/auth/identitytoolkit');providerCalls++;return jsonResponse({access_token:'provisioner-token',token_type:'Bearer',expires_in:300});}
+    if(claims.iss===providerEmail){const [h,b,sig]=assertion.split('.');assert.equal(await crypto.subtle.verify('RSASSA-PKCS1-v1_5',provisionerPair.publicKey,Buffer.from(sig,'base64url'),new TextEncoder().encode(h+'.'+b)),true);assert.equal(claims.aud,tokenUrl);assert.equal(claims.scope,'https://www.googleapis.com/auth/identitytoolkit');providerCalls++;return jsonResponse({access_token:'provisioner-token',token_type:'Bearer',expires_in:300});}
    }
    if(url==='https://identitytoolkit.googleapis.com/v1/accounts:signUp?key='+apiKey){
     assert.equal(init.headers.authorization,'Bearer provisioner-token');assert.equal(init.redirect,'manual');

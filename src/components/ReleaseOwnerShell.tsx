@@ -53,7 +53,7 @@ function OwnerTopics({user}:{user:User}){
 function OwnerHonor({user,account}:{user:User;account:UserAccount}){
  const {data,busy,notice,run}=useRead<Report>(user);
  const attempts:QuizAttempt[]=(data?.rows??[]).flatMap(r=>r.result&&r.username?[{
-  id:r.sessionId,accountUsername:r.username,candidateName:r.candidateName??r.username,unitName:r.unitName??'',topicId:r.publicationId,topicTitle:r.title,answers:{},
+  id:r.sessionId,accountUsername:r.loginName??r.username,candidateName:r.candidateName??r.loginName??r.username,unitName:r.unitName??'',topicId:r.publicationId,topicTitle:r.title,answers:{},
   correctCount:r.result.correctCount,totalCount:r.questionCount,score10:r.result.score,grade:getGradeLevel(r.result.score),
   durationSeconds:r.result.submittedAt-r.startedAt,timeLimitMinutes:(r.expiresAt-r.startedAt)/60,
   startedAt:new Date(r.startedAt*1000).toISOString(),submittedAt:new Date(r.result.submittedAt*1000).toISOString()

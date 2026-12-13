@@ -7,6 +7,7 @@ interface NavbarProps {
   polished?: boolean;
   honorAdminOnly?: boolean;
   hideCloudTools?: boolean;
+  displayUsername?: string;
   currentUser: UserAccount;
   activeTab: MainTab;
   cloudConnected: boolean;
@@ -23,6 +24,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   polished=false,
   honorAdminOnly=false,
   hideCloudTools=false,
+  displayUsername,
   currentUser,
   activeTab,
   cloudConnected,
@@ -115,7 +117,7 @@ export const Navbar: React.FC<NavbarProps> = ({
         {/* Zone 3: User action */}
         <div className={`flex items-center gap-2 sm:gap-3 shrink-0${polished?' td3-nav-actions':''}`}>
           <span className="hidden lg:inline text-xs text-[#4B5B50] whitespace-nowrap">
-            {currentUser.username}
+            {displayUsername??currentUser.username}
           </span>
           {!hideCloudTools&&<motion.button
             type="button"

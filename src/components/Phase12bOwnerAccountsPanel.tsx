@@ -47,7 +47,7 @@ export function Phase12bOwnerAccountsPanel({user}:{user:User}){
  const mutate=(a:AccountRow,action:'lock'|'unlock'|'reset-password'|'delete')=>{
   if(!current()||lock.current||!rows?.includes(a)||(release?(!a.managed||!['lock','unlock'].includes(action)):a.managed)||a.version>=2147483647||action==='delete'&&a.hasExamData||action==='reset-password'&&kind==='demo'&&!a.active)return;
   const label={lock:'Khóa (phiên học viên có thể mất hiệu lực)',unlock:'Mở khóa',delete:'Xóa vĩnh viễn tài khoản giả không có dữ liệu thi', 'reset-password':'Cấp mật khẩu mới và vô hiệu thông tin đăng nhập cũ'}[action];
-  if(window.confirm(label+' '+a.username+'?'))void run({action,username:a.username,expectedVersion:a.version});
+  if(window.confirm(label+' '+(a.loginName??a.username)+'?'))void run({action,username:a.username,expectedVersion:a.version});
  };
  if(!context||context.auth.currentUser!==user||!context.isCurrent())return null;
  return <section className="mt-4 space-y-3 rounded border p-3 text-sm" aria-label="Quản lý tài khoản Owner">

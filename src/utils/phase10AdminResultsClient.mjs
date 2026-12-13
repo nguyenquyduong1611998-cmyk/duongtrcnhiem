@@ -1,6 +1,6 @@
-import {validCustomStudentLoginName} from './phase12bOwnerAccountsClient.mjs';
 import {isPhase9ImportPreviewEnabled} from './phase9QuestionBankImport.mjs';
 export const isPhase10AdminResultsUiEnabled=isPhase9ImportPreviewEnabled;
+const validCustomStudentLoginName=x=>typeof x==='string'&&/^[a-z][a-z0-9_]{2,39}$/.test(x)&&!x.startsWith('test_hv_')&&!x.startsWith('test_unit_')&&!['owner','admin','observer'].includes(x);
 const exact=(x,k)=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).sort().join(',')===k;
 const int=(x,a,b)=>Number.isSafeInteger(x)&&x>=a&&x<=b;
 const stamp=x=>int(x,1,253402300799);

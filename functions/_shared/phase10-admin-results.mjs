@@ -1,8 +1,8 @@
 // PR103: bounded, read-only Admin snapshot. Never finalize expired sessions here.
 import {json,failSafe} from './auth.mjs';
-import {validCustomStudentLoginName} from '../../src/utils/phase12bOwnerAccountsClient.mjs';
 import {validCandidateField} from './phase10-exam-session.mjs';
 import {withOwnerDraftFence,readRows} from './phase9-exam-draft.mjs';
+const validCustomStudentLoginName=x=>typeof x==='string'&&/^[a-z][a-z0-9_]{2,39}$/.test(x)&&!x.startsWith('test_hv_')&&!x.startsWith('test_unit_')&&!['owner','admin','observer'].includes(x);
 const integer=(x,a,b)=>Number.isSafeInteger(x)&&x>=a&&x<=b;
 const stamp=x=>integer(x,1,253402300799);
 const pubOK=x=>typeof x==='string'&&/^p9_exam_[0-9a-f]{32}:[1-9][0-9]{0,9}$/.test(x)&&Number(x.split(':')[1])<=2147483647;

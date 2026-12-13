@@ -236,10 +236,10 @@ test('PR150 actual student catalog in both panels: 51 entries, dirty exam preser
  try{
   const page=await browser.newPage({viewport:{width:390,height:844}}),errors=[];page.on('pageerror',e=>errors.push(e.message));await page.route('**/*',r=>r.abort());
   await page.setContent('<div id="root"></div>');await page.addScriptTag({content:outputFiles[0].text});
-  const load=page.getByRole('button',{name:'Tải đề đã công bố',exact:true}),next=page.getByRole('button',{name:'Trang sau đề',exact:true}),first=page.getByRole('button',{name:'Trang đầu đề',exact:true}),start=page.getByRole('button',{name:'Bắt đầu / mở phiên DEMO',exact:true}),save=page.getByRole('button',{name:'Lưu tiến độ',exact:true});
+  const load=page.getByRole('button',{name:'Tải đề đã công bố',exact:true}),next=page.getByRole('button',{name:'Trang sau đề',exact:true}),first=page.getByRole('button',{name:'Trang đầu đề',exact:true}),start=page.getByRole('button',{name:'Vào làm bài',exact:true}),save=page.getByRole('button',{name:'Lưu tiến độ',exact:true});
   await load.click();await page.getByText('1 đề đang công bố',{exact:true}).waitFor();assert.equal(await next.count(),0);
   await page.getByRole('button',{name:'Toggle catalog'}).click();assert.equal(await start.count(),0);
-  await load.click();await page.getByText('Trang đề 1 · 50 đề trên trang',{exact:true}).waitFor();assert.equal(await start.count(),50);
+  await load.click();await page.getByText('Trang đề 1 · 50 đề trên trang',{exact:true}).waitFor();assert.equal(await start.count(),50);assert.equal(await page.locator('.td3-original-catalog .td3-original-card').count(),50);assert.equal(await page.getByRole('button',{name:'Tải phiên của tôi',exact:true}).count(),0);
   await start.first().click();const radio=page.getByRole('radio').first();await radio.check();assert.equal(await save.isEnabled(),true);
   await page.getByRole('button',{name:'Change history tab'}).click();await page.getByRole('heading',{name:'Hồ Sơ & Lịch Sử'}).waitFor();assert.equal(await load.count(),0);assert.equal(await radio.isChecked(),true);assert.equal(await save.isEnabled(),true);
   await page.getByRole('button',{name:'Change history tab'}).click();await load.waitFor();assert.equal(await radio.isChecked(),true);
@@ -370,7 +370,7 @@ test('Production actual Preview Navbar, four Owner tabs, D1 data and verificatio
     await google.click();await page.getByText('Mã bước: ROLE.',{exact:false}).waitFor();assert.equal(await verification.count(),0);
     assert.equal(await page.getByRole('navigation',{name:'Điều hướng chính'}).count(),0);
     await page.evaluate(()=>{globalThis.allowOwner=true;globalThis.ownerAuthAgeMs=3600000;});await google.click();
-    const shell=page.getByLabel('Ứng dụng Tiểu đoàn 3',{exact:true});
+    const shell=page.getByLabel('Ứng dụng Tiểu đoàn tên lửa 3',{exact:true});
     await shell.waitFor({timeout:8000});assert.equal(await page.locator('dialog[open]').count(),0);
     assert.equal(await page.evaluate(()=>globalThis.roleRequests),2);
     const nav=shell.getByRole('navigation',{name:'Điều hướng chính',exact:true});

@@ -404,7 +404,9 @@ test('PR163 slow response crossing local proof expiry still blocks dispatch or d
  await assert.rejects(()=>f.send(bank134,init134({action:'save'})));
  assert.equal(f.calls.filter(x=>x.body.action==='save').length,1);
  assert.match(read('src/components/Phase12bOwnerAdminPanel.tsx'),/proofTimeout=window\.setTimeout\(\(\)=>r\.abort\.abort\(\),30000\)/);
- assert.match(read('src/components/Phase12bOwnerAdminPanel.tsx'),/expires=authAt\+240000/);
+ const sessionPanel=read('src/components/Phase12bOwnerAdminPanel.tsx');
+ assert.match(sessionPanel,/maxAge=release\?86400000:240000/);
+ assert.match(sessionPanel,/expires=authAt\+maxAge/);
 });
 
 import {readOwnerAdminEntry} from '../src/utils/phase12bOwnerWorkspace.mjs';

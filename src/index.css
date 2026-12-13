@@ -305,3 +305,11 @@
  .td3-phase11[data-td3-theme="dark"] .group:hover [class~="group-hover:text-[#1F4D36]"]{color:var(--td3-primary)}
  .td3-phase11[data-td3-theme="dark"] :is([class~="hover:border-[#BFD8C7]"],[class~="hover:border-[#1F4D36]"],[class~="hover:border-[#9FB0A5]"]):hover{border-color:var(--td3-primary)}
 }
+
+/* Release: original responsive topic cards; existing theme tokens and server state. */
+.td3-student-workspace.td3-original-workspace{max-width:none}
+.td3-original-heading{font-size:clamp(20px,3vw,28px);padding-bottom:12px;border-bottom:1px solid var(--td3-border)}
+.td3-student-entry.td3-original-card{display:flex;flex-direction:column;align-items:stretch;justify-content:space-between;padding:24px;gap:20px}
+.td3-original-card>button{align-self:flex-end}
+.td3-original-workspace .td3-student-view{max-width:960px;margin-inline:auto;width:100%}
+@media(max-width:479px){.td3-student-entry.td3-original-card{padding:16px}.td3-original-card>button{align-self:stretch}}

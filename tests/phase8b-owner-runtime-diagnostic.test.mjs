@@ -1377,7 +1377,7 @@ test('release managed student directory retains lock/unlock and fails closed on 
   const provisionerPair=await crypto.subtle.generateKey({name:'RSASSA-PKCS1-v1_5',hash:'SHA-256',modulusLength:2048,publicExponent:new Uint8Array([1,0,1])},true,['sign','verify']);
   const provisionerKey='-----BEGIN PRIVATE KEY-----\n'+Buffer.from(await crypto.subtle.exportKey('pkcs8',provisionerPair.privateKey)).toString('base64')+'\n-----END PRIVATE KEY-----';
   const configured={...config,FIREBASE_SERVICE_ACCOUNT_EMAIL:providerEmail,FIREBASE_PRIVATE_KEY:provisionerKey,PHASE12_MANAGED_DEMO_API_KEY:apiKey};
-  let created=null,providerCalls=0;
+  let created=null,providerCalls=0,createError=null;
   globalThis.fetch=async(url,init)=>{
    if(url===tokenUrl){
     const assertion=new URLSearchParams(init.body).get('assertion'),claims=JSON.parse(Buffer.from(assertion.split('.')[1],'base64url'));
@@ -1386,7 +1386,7 @@ test('release managed student directory retains lock/unlock and fails closed on 
    if(url==='https://identitytoolkit.googleapis.com/v1/projects/'+PROJECT_ID+'/accounts'){
     assert.equal(init.headers.authorization,'Bearer provisioner-token');assert.equal(init.redirect,'manual');
     created=JSON.parse(init.body);assert.deepEqual(Object.keys(created).sort(),['email','localId','password']);assert.match(created.localId,/^student_[a-f0-9]{32}$/);assert.match(created.email,/^test_hv_[a-f0-9]{12}@example\.invalid$/);assert.match(created.password,/^[A-Za-z0-9_-]{24}$/);
-    providerCalls++;return jsonResponse({localId:created.localId});
+    providerCalls++;if(createError)return new Response(JSON.stringify({error:createError}),{status:400,headers:{'content-type':'application/json'}});return jsonResponse({localId:created.localId});
    }
    if(url==='https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key='+apiKey){
     assert.ok(created);assert.deepEqual(JSON.parse(init.body),{email:created.email,password:created.password,returnSecureToken:true});
@@ -1395,6 +1395,16 @@ test('release managed student directory retains lock/unlock and fails closed on 
    return ordinaryFetch(url,init);
   };
   try{
+   const warn=console.warn,denials=[],beforeCreate=f.snapshot();
+   console.warn=(...args)=>{if(args[0]==='MANAGED_CREATE_DENIED')denials.push(args);};
+   try{
+    for(const [error,code] of [[{message:'INVALID_EMAIL : private@example.invalid'},'INVALID_EMAIL'],[{message:'secret diagnostic text',status:'INVALID_ARGUMENT'},'INVALID_ARGUMENT'],[{message:'secret diagnostic text',details:[{'@type':'type.googleapis.com/google.rpc.ErrorInfo',reason:'API_KEY_INVALID'}]},'API_KEY_INVALID'],[{message:'unrecognized private content'},'UNCLASSIFIED']]){
+     createError=error;f.account(ADMIN_UID);
+     const failed=await f.call(demoRoute135,root,{action:'create',proof},configured,canonical);
+     assert.equal(failed.status,422);assert.deepEqual(denials.splice(0),[['MANAGED_CREATE_DENIED','firebase-create',400,code]]);
+     assert.deepEqual(f.snapshot(),beforeCreate);
+    }
+   }finally{console.warn=warn;createError=null;providerCalls=0;}
    f.account(ADMIN_UID);const createdResponse=await f.call(demoRoute135,root,{action:'create',proof},configured,canonical);assert.equal(createdResponse.status,201);
    const receipt=await createdResponse.json();assert.equal(receipt.credentialVersion,1);assert.equal(receipt.password,created.password);assert.equal(decodeOwnerAccountReceipt('demo',{action:'create'},receipt).username,receipt.username);assert.equal(providerCalls,3);
    const stored=f.sqlite.prepare('SELECT active,credential_version,password_salt,password_hash,managed_email FROM demo_students WHERE username=?').get(receipt.username);

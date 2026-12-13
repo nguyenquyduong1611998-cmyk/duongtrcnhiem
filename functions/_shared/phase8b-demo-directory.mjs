@@ -149,7 +149,18 @@ export async function mutateOwnerFencedDemoAccount(db,data,fence,locked=false,re
 // identity is possible and must be reconciled by the operator, never auto-retried.
 export async function provisionManagedStudent(env){
  let stage='config';
- const deny=(status=0)=>{console.warn('MANAGED_CREATE_DENIED',stage,status);return null;};
+ let reported=false;
+ const deny=(status=0,code='UNCLASSIFIED')=>{if(!reported){reported=true;console.warn('MANAGED_CREATE_DENIED',stage,status,code);}return null;};
+ // Only fixed, documented error identifiers may reach logs. Never log the
+ // full provider message, body, URL, credentials or any interpolated details.
+ const allowedCodes=new Set(['INVALID_EMAIL','INVALID_PASSWORD','WEAK_PASSWORD','PASSWORD_DOES_NOT_MEET_REQUIREMENTS','MISSING_EMAIL','MISSING_PASSWORD','INVALID_LOCAL_ID','INVALID_UID','DUPLICATE_LOCAL_ID','EMAIL_EXISTS','UID_ALREADY_EXISTS','ADMIN_ONLY_OPERATION','OPERATION_NOT_ALLOWED','CONFIGURATION_NOT_FOUND','PROJECT_NOT_FOUND','INSUFFICIENT_PERMISSION','PERMISSION_DENIED','INVALID_ARGUMENT','UNAUTHENTICATED','API_KEY_INVALID','INVALID_API_KEY','MISSING_API_KEY','API_KEY_SERVICE_BLOCKED','API_KEY_HTTP_REFERRER_BLOCKED','API_KEY_IP_ADDRESS_BLOCKED','SERVICE_DISABLED','QUOTA_EXCEEDED','RESOURCE_EXHAUSTED','TOO_MANY_ATTEMPTS_TRY_LATER','MISSING_RECAPTCHA_TOKEN','CAPTCHA_CHECK_FAILED','INVALID_RECAPTCHA_TOKEN','MISSING_CLIENT_TYPE','MISSING_RECAPTCHA_VERSION','INVALID_RECAPTCHA_VERSION','RECAPTCHA_NOT_ENABLED','INVALID_REQ_TYPE']);
+ const providerCode=x=>{
+  const raw=typeof x?.error?.message==='string'?x.error.message.split(/\s*:\s*/,1)[0]:'';
+  if(allowedCodes.has(raw))return raw;
+  const reason=x?.error?.details?.find?.(d=>d?.['@type']==='type.googleapis.com/google.rpc.ErrorInfo')?.reason;
+  if(allowedCodes.has(reason))return reason;
+  return allowedCodes.has(x?.error?.status)?x.error.status:'UNCLASSIFIED';
+ };
  const key=env?.PHASE12_MANAGED_DEMO_API_KEY;
  if(env?.FIREBASE_PROJECT_ID!==PROJECT_ID||typeof key!=='string'||! /^[A-Za-z0-9_-]{20,100}$/.test(key))return deny();
  const username='test_hv_'+crypto.randomUUID().replaceAll('-','').slice(0,12),uid='student_'+crypto.randomUUID().replaceAll('-',''),email=username+'@example.invalid',password=randomPassword();
@@ -158,12 +169,13 @@ export async function provisionManagedStudent(env){
  const read=async(url,init)=>{
   if(ac.signal.aborted)throw Error('PROVIDER_TIMEOUT');
   const r=await fetch(url,{...init,method:'POST',redirect:'manual',cache:'no-store',signal:ac.signal});
-  if(r.status!==200){deny(r.status);throw Error('PROVIDER_DENIED');}
   if(ac.signal.aborted||r.redirected||(r.url&&r.url!==url)||!r.body||!/^application\/json(?:;|$)/i.test(r.headers.get('content-type')||''))throw Error('PROVIDER_DENIED');
   const reader=r.body.getReader(),chunks=[];let total=0;
   try{while(true){const part=await reader.read();if(part.done)break;total+=part.value.byteLength;if(total>65536)throw Error('PROVIDER_LIMIT');chunks.push(part.value);}}finally{void reader.cancel().catch(()=>{});reader.releaseLock();}
   const bytes=new Uint8Array(total);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.byteLength;}
-  return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
+  let data;try{data=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));}catch{deny(r.status);throw Error('PROVIDER_DENIED');}
+  if(r.status!==200){deny(r.status,providerCode(data));throw Error('PROVIDER_DENIED');}
+  return data;
  };
  try{
   stage='oauth-sign';
